@@ -23,9 +23,12 @@ import json
 import math
 import os
 import subprocess
+import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import gamestats  # noqa: E402
 
 
 def build_sim():
@@ -33,37 +36,6 @@ def build_sim():
     if out.returncode != 0:
         raise SystemExit(out.stdout + out.stderr)
     return out.stdout.strip().splitlines()[-1]
-
-
-def held_difference(run_dir, ticks):
-    """Returns the mean over the game of the bases of the first player minus
-    those of the second, from the base events of a duel."""
-    owners = {}
-    last_tick = 0
-    area = 0.0
-    difference = 0
-    with open(os.path.join(run_dir, "events.jsonl")) as f:
-        for line in f:
-            event = json.loads(line)
-            if event["event"] != "base":
-                continue
-            area += difference * (event["tick"] - last_tick)
-            last_tick = event["tick"]
-            owners[event["base"]] = event["owner"]
-            difference = sum(1 for o in owners.values() if o == "friendly") \
-                - sum(1 for o in owners.values() if o == "hostile")
-    area += difference * max(ticks - last_tick, 0)
-    return area / ticks if ticks else 0.0
-
-
-def mean_and_error(values):
-    """Returns the mean of `values` and the standard error of the mean."""
-    n = len(values)
-    mean = sum(values) / n
-    if n < 2:
-        return mean, 0.0
-    variance = sum((v - mean) ** 2 for v in values) / (n - 1)
-    return mean, math.sqrt(variance / n)
 
 
 def run_one(sim, first, second, scenario, seed, run_dir, game_type, keep_trace):
@@ -86,8 +58,8 @@ def run_one(sim, first, second, scenario, seed, run_dir, game_type, keep_trace):
         summary = json.load(f)
     with open(os.path.join(run_dir, "opponent-1.json")) as f:
         opponent = json.load(f)
-    held = held_difference(run_dir, summary["ticks"])
-    return summary["deaths"], summary["bases"]["friendly"], opponent["deaths"], summary["bases"]["hostile"], held
+    stats = gamestats.holdings(run_dir, summary["ticks"])
+    return summary["deaths"], summary["bases"]["friendly"], opponent["deaths"], summary["bases"]["hostile"], stats
 
 
 def main():
@@ -120,8 +92,13 @@ def main():
     totals = {"A": [0, 0], "B": [0, 0]}
     end_differences = []
     held_differences = []
+    pill_differences = []
+    # The losses and the base cover of each robot in each duel. In a duel, the
+    # takes of the first player are the losses of the second.
+    losses = {"A": [], "B": []}
+    cover = {"A": [], "B": []}
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        for order, (d1, b1, d2, b2, held) in pool.map(play, jobs):
+        for order, (d1, b1, d2, b2, stats) in pool.map(play, jobs):
             a, b = ("A", "B") if order == "ab" else ("B", "A")
             totals[a][0] += d1
             totals[a][1] += b1
@@ -129,16 +106,34 @@ def main():
             totals[b][1] += b2
             sign = 1 if order == "ab" else -1
             end_differences.append(sign * (b1 - b2))
-            held_differences.append(sign * held)
+            held_differences.append(sign * stats["bases"])
+            pill_differences.append(sign * stats["pills"])
+            losses[a].append((stats["baseLosses"], stats["pillLosses"]))
+            losses[b].append((stats["baseTakes"], stats["pillTakes"]))
+            cover[a].append(stats["cover"])
+            cover[b].append(stats["otherCover"])
 
     print(f"{len(jobs)} duels. Runs in {out_dir}")
     for name in ("A", "B"):
         deaths, bases = totals[name]
         print(f"{name}: {deaths} deaths, {bases} bases held at the end")
-    end_mean, end_error = mean_and_error(end_differences)
-    held_mean, held_error = mean_and_error(held_differences)
+    end_mean, end_error = gamestats.mean_and_error(end_differences)
+    held_mean, held_error = gamestats.mean_and_error(held_differences)
+    pill_mean, pill_error = gamestats.mean_and_error(pill_differences)
     print(f"A minus B per game: {end_mean:+.2f} ± {end_error:.2f} bases at the end, "
-          f"{held_mean:+.2f} ± {held_error:.2f} bases held over the game")
+          f"{held_mean:+.2f} ± {held_error:.2f} bases held over the game, "
+          f"{pill_mean:+.2f} ± {pill_error:.2f} pillboxes held over the game")
+    base_loss = [a[0] - b[0] for a, b in zip(losses["A"], losses["B"])]
+    pill_loss = [a[1] - b[1] for a, b in zip(losses["A"], losses["B"])]
+    per_game = {name: [sum(x[k] for x in losses[name]) / len(losses[name]) for k in (0, 1)] for name in ("A", "B")}
+    base_mean, base_error = gamestats.mean_and_error(base_loss)
+    loss_mean, loss_error = gamestats.mean_and_error(pill_loss)
+    print(f"Lost per game: A {per_game['A'][0]:.2f} bases and {per_game['A'][1]:.2f} pillboxes, "
+          f"B {per_game['B'][0]:.2f} and {per_game['B'][1]:.2f}; A minus B {base_mean:+.2f} ± {base_error:.2f} bases, "
+          f"{loss_mean:+.2f} ± {loss_error:.2f} pillboxes")
+    shares = {name: gamestats.share(cover[name]) for name in ("A", "B")}
+    print("Time in which a pillbox of the owner covers a base: "
+          + ", ".join(f"{name} {shares[name]:.0f}%" if shares[name] is not None else f"{name} -" for name in ("A", "B")))
 
 
 if __name__ == "__main__":

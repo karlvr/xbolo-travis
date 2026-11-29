@@ -24,9 +24,12 @@ import json
 import math
 import os
 import subprocess
+import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import gamestats  # noqa: E402
 OPPONENTS = 3
 
 
@@ -37,26 +40,8 @@ def build_sim():
     return out.stdout.strip().splitlines()[-1]
 
 
-def held(run_dir, ticks):
-    """Returns the mean over the game of the first player's bases minus a third
-    of the bases of the other players, from the base events."""
-    owners, last_tick, area, difference = {}, 0, 0.0, 0.0
-    with open(os.path.join(run_dir, "events.jsonl")) as f:
-        for line in f:
-            event = json.loads(line)
-            if event["event"] != "base":
-                continue
-            area += difference * (event["tick"] - last_tick)
-            last_tick = event["tick"]
-            owners[event["base"]] = event["owner"]
-            difference = sum(o == "friendly" for o in owners.values()) \
-                - sum(o == "hostile" for o in owners.values()) / OPPONENTS
-    area += difference * max(ticks - last_tick, 0)
-    return area / ticks if ticks else 0.0
-
-
 def run_one(sim, first, others, scenario, seed, run_dir, game_type, keep_trace):
-    """Plays one game and returns (held of the first player, deaths of the first player)."""
+    """Plays one game and returns (the holdings of the first player, its deaths)."""
     os.makedirs(run_dir, exist_ok=True)
     command = [sim, "--scenario", scenario, "--seed", str(seed), "--out", run_dir, "--opponents", str(OPPONENTS)]
     if first:
@@ -72,7 +57,7 @@ def run_one(sim, first, others, scenario, seed, run_dir, game_type, keep_trace):
             os.remove(trace)
     with open(os.path.join(run_dir, "summary.json")) as f:
         summary = json.load(f)
-    return held(run_dir, summary["ticks"]), summary["deaths"]
+    return gamestats.holdings(run_dir, summary["ticks"], OPPONENTS), summary["deaths"]
 
 
 def main():
@@ -106,15 +91,27 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for job, result in pool.map(play, jobs):
             results[job] = result
-    differences = [results[(s, "a")][0] - results[(s, "b")][0] for s in seeds]
-    n = len(differences)
-    mean = sum(differences) / n
-    error = math.sqrt(sum((d - mean) ** 2 for d in differences) / (n - 1) / n) if n > 1 else 0.0
+    def difference(key):
+        return gamestats.mean_and_error([results[(s, "a")][0][key] - results[(s, "b")][0][key] for s in seeds])
+
+    def per_game(first, key):
+        return sum(results[(s, first)][0][key] for s in seeds) / len(seeds)
+
+    mean, error = difference("bases")
+    pill_mean, pill_error = difference("pills")
+    loss_mean, loss_error = difference("baseLosses")
     deaths_a = sum(results[(s, "a")][1] for s in seeds)
     deaths_b = sum(results[(s, "b")][1] for s in seeds)
-    print(f"{2 * n} games. Runs in {out_dir}")
+    print(f"{2 * len(seeds)} games. Runs in {out_dir}")
     print(f"First player A: {deaths_a} deaths. First player B: {deaths_b} deaths.")
-    print(f"A minus B per game, as the first of four players: {mean:+.2f} ± {error:.2f} bases held over the game")
+    print(f"A minus B per game, as the first of four players: {mean:+.2f} ± {error:.2f} bases held over the game, "
+          f"{pill_mean:+.2f} ± {pill_error:.2f} pillboxes held over the game")
+    print(f"Bases lost per game as the first player: A {per_game('a', 'baseLosses'):.2f}, "
+          f"B {per_game('b', 'baseLosses'):.2f}; A minus B {loss_mean:+.2f} ± {loss_error:.2f}")
+    shares = {first: gamestats.share([results[(s, first)][0]["cover"] for s in seeds]) for first in ("a", "b")}
+    print("Time in which a pillbox of the first player covers its base: "
+          + ", ".join(f"{name.upper()} {shares[name]:.0f}%" if shares[name] is not None else f"{name.upper()} -"
+                      for name in ("a", "b")))
 
 
 if __name__ == "__main__":

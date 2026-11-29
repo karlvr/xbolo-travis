@@ -81,6 +81,41 @@ Next.
    deaths, over its limit of 5. The fix of the explore loop has no test in
    a game against a person yet.
 
+## Defence first (from the user, 2026-11-29)
+
+The robot holds bases, but it must defend them. A good player values a
+balance of bases and pillboxes, cares most for the bases that it defends,
+and expands outwards from a defended core. In a game on 2026-11-29, the user
+and the robot traded one base 12 times in 11 minutes. In tournament duels,
+each robot loses about 8 bases per game, and a pillbox of the owner covers a
+base only 2% of the time.
+
+1. **Measure defence.** Done: `duel.py` and `ffa.py` print the bases and
+   pillboxes held, the bases and pillboxes lost, and the pillbox cover of
+   the bases.
+2. **Defend bases and pillboxes.** A first form is on the branch
+   `claude/defence-wip`, not on the brain branch: the state `defending` goes
+   to a friendly base within 30 tiles, or else a friendly pillbox, that a
+   visible enemy tank threatens, and fights from there. Against the robot
+   without it, it lost 17% fewer bases in four-player games (8.75 against
+   10.58 per game) and died about 8% less in duels, but it held slightly
+   fewer bases everywhere (-0.13 ± 0.14 in tournament duels, -0.14 ± 0.12
+   in open duels, -0.20 ± 0.13 in four-player games), because each defence
+   leaves a capture. With pillbox cover of 2 to 9%, the tank defends alone.
+   Test it again after step 5.
+3. **Get destroyed pillboxes back.** When an enemy destroys a friendly
+   pillbox at a known place, catch the tank that carries it away, or pick
+   the pillbox up when that tank dies in the capture.
+4. **Take enemy bases near friendly bases first.** An enemy base near a
+   friendly base is where the enemy refuels to attack it. Then expand
+   outwards, defending each new base.
+5. **Cover before expansion.** A friendly base without a pillbox in range is
+   unfinished work: bring a pillbox to it before capturing more bases, but
+   keep early captures of cheap neutral bases.
+6. **No retake loop.** When an enemy has just taken a friendly base and is
+   still near it, do not drive back alone into its fire. Defend the bases
+   still held, or come back with pillbox cover.
+
 ## Next
 
 1. **Learn from games against people.** Read the recordings of robot

@@ -163,8 +163,11 @@ source and the license of each map.
 `duel.py` plays a duel scenario between two robots in both directions and
 prints the deaths of each robot and the bases that each holds at the end.
 It also prints the mean difference per game between robot A and robot B of
-the bases at the end and of the bases held over the whole game, each with
-its standard error:
+the bases at the end, and of the bases and the pillboxes held over the whole
+game, each with its standard error. For defence, it prints the bases and the
+pillboxes that each robot loses per game, and the share of the time in
+which a live pillbox of a base's owner stands within 8.5 tiles of the base
+(`gamestats.py` reads these from the events):
 
 ```bash
 Simulator/duel.py --a "path/to/new.xbolorobot" --b "path/to/old.xbolorobot" --seeds 128
@@ -180,8 +183,9 @@ earlier robot. `--first-seed` gives other seeds for a second test.
 
 `ffa.py` plays four-player games. On each seed it plays one game with
 robot A and one with robot B as the first player, each time against three B
-robots, and prints the mean difference of the first player's bases held,
-with its standard error:
+robots, and prints the mean difference of the first player's bases and
+pillboxes held, and of the bases that it loses, with the standard errors,
+and the pillbox cover of its bases:
 
 ```bash
 Simulator/ffa.py --a "path/to/new.xbolorobot" --b "path/to/old.xbolorobot" --seeds 64

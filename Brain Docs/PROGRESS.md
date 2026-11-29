@@ -221,6 +221,12 @@ it.
   need a robot built with `build-tuning.sh`.
 - The trace records the builder while it is out of the tank: its status
   (`bs`) and its position (`bx`, `by`).
+- `duel.py` and `ffa.py` measure defence too (`gamestats.py`): the
+  pillboxes held over the game, the bases and pillboxes lost per game, and
+  the share of the time in which a live pillbox of a base's owner covers the
+  base. In 256 tournament duels between equal robots, each robot loses about
+  6.6 bases per game, and a pillbox of the owner covers a base about 2% of
+  the time.
 
 ### Robot players
 
