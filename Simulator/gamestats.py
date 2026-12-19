@@ -25,6 +25,9 @@ def holdings(run_dir, ticks, opponents=1):
 
     - bases, pills: the mean over the game of its bases (pillboxes) minus the
       bases (pillboxes) of the others divided by `opponents`;
+    - defended: the same for defended bases, the bases that a live pillbox of
+      the same side covers. A base without a pillbox falls to any tank with
+      some shells, so the defended bases count most;
     - baseLosses, pillLosses: its bases (pillboxes) that the others took;
     - baseTakes, pillTakes: the bases (pillboxes) of the others that it took;
     - cover, otherCover: the share of the time of its bases (and of the bases
@@ -34,7 +37,8 @@ def holdings(run_dir, ticks, opponents=1):
     bases = {}
     pills = {}
     last_tick = 0
-    totals = {"bases": 0.0, "pills": 0.0, "covered": 0.0, "baseTime": 0.0, "otherCovered": 0.0, "otherBaseTime": 0.0}
+    totals = {"bases": 0.0, "pills": 0.0, "defended": 0.0, "covered": 0.0, "baseTime": 0.0, "otherCovered": 0.0,
+              "otherBaseTime": 0.0}
     counts = {"baseLosses": 0, "pillLosses": 0, "baseTakes": 0, "pillTakes": 0}
 
     def covered(base, side):
@@ -49,9 +53,12 @@ def holdings(run_dir, ticks, opponents=1):
         totals["bases"] += (len(friendly) - len(hostile) / opponents) * dt
         totals["pills"] += (sum(p[0] == "friendly" for p in pills.values())
                             - sum(p[0] == "hostile" for p in pills.values()) / opponents) * dt
-        totals["covered"] += sum(covered(b, "friendly") for b in friendly) * dt
+        own_covered = sum(covered(b, "friendly") for b in friendly)
+        other_covered = sum(covered(b, "hostile") for b in hostile)
+        totals["defended"] += (own_covered - other_covered / opponents) * dt
+        totals["covered"] += own_covered * dt
         totals["baseTime"] += len(friendly) * dt
-        totals["otherCovered"] += sum(covered(b, "hostile") for b in hostile) * dt
+        totals["otherCovered"] += other_covered * dt
         totals["otherBaseTime"] += len(hostile) * dt
 
     with open(os.path.join(run_dir, "events.jsonl")) as f:
@@ -78,6 +85,7 @@ def holdings(run_dir, ticks, opponents=1):
     result = dict(counts)
     result["bases"] = totals["bases"] / ticks if ticks else 0.0
     result["pills"] = totals["pills"] / ticks if ticks else 0.0
+    result["defended"] = totals["defended"] / ticks if ticks else 0.0
     result["cover"] = totals["covered"] / totals["baseTime"] if totals["baseTime"] else None
     result["otherCover"] = totals["otherCovered"] / totals["otherBaseTime"] if totals["otherBaseTime"] else None
     return result

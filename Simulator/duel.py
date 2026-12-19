@@ -93,6 +93,7 @@ def main():
     end_differences = []
     held_differences = []
     pill_differences = []
+    defended_differences = []
     # The losses and the base cover of each robot in each duel. In a duel, the
     # takes of the first player are the losses of the second.
     losses = {"A": [], "B": []}
@@ -108,6 +109,7 @@ def main():
             end_differences.append(sign * (b1 - b2))
             held_differences.append(sign * stats["bases"])
             pill_differences.append(sign * stats["pills"])
+            defended_differences.append(sign * stats["defended"])
             losses[a].append((stats["baseLosses"], stats["pillLosses"]))
             losses[b].append((stats["baseTakes"], stats["pillTakes"]))
             cover[a].append(stats["cover"])
@@ -120,6 +122,9 @@ def main():
     end_mean, end_error = gamestats.mean_and_error(end_differences)
     held_mean, held_error = gamestats.mean_and_error(held_differences)
     pill_mean, pill_error = gamestats.mean_and_error(pill_differences)
+    defended_mean, defended_error = gamestats.mean_and_error(defended_differences)
+    print(f"A minus B per game: {defended_mean:+.2f} ± {defended_error:.2f} defended bases held over the game "
+          f"(bases that a pillbox of the owner covers)")
     print(f"A minus B per game: {end_mean:+.2f} ± {end_error:.2f} bases at the end, "
           f"{held_mean:+.2f} ± {held_error:.2f} bases held over the game, "
           f"{pill_mean:+.2f} ± {pill_error:.2f} pillboxes held over the game")

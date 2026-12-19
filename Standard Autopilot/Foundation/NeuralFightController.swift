@@ -136,8 +136,9 @@ struct FightChoice: Equatable {
 }
 
 /// The input values of the fight network on one tick: what the player sees of
-/// the fight, from the side of the own tank, and the keys that the classical
-/// controller chooses. Most values lie between -1 and 1.
+/// the fight, from the side of the own tank, the terrain around the tank, and
+/// the keys that the classical controller chooses. Most values lie between -1
+/// and 1.
 enum FightFeatures {
     /// The seconds within which an incoming shell counts.
     static let shellHorizon: Float = 1.5
@@ -145,8 +146,12 @@ enum FightFeatures {
     static let shellSlots = 2
     /// The number of values for each incoming shell.
     static let valuesPerShell = 7
+    /// The tiles whose terrain the inputs give, in tiles from the tank along
+    /// its heading (forward) and to its left: under the tank, 1 and 2 tiles
+    /// ahead, and 1 tile to each side.
+    static let terrainOffsets: [(forward: Float, left: Float)] = [(0, 0), (1, 0), (2, 0), (0, 1), (0, -1)]
     /// The number of input values.
-    static let count = 18 + shellSlots * valuesPerShell + FightChoice.optionCount
+    static let count = 18 + terrainOffsets.count + shellSlots * valuesPerShell + FightChoice.optionCount
 
     /// Returns the input values for `situation`, with `classical`, the choice
     /// of the classical controller.
@@ -185,6 +190,14 @@ enum FightFeatures {
             x += [0, 0, 1, 0, 1, 0, 0]
         }
         x.append(clamp(Float(situation.enemies.count - 1) / 3))
+
+        // The terrain: the top speed of the tank on the tiles around it, as a
+        // part of the speed on road.
+        for offset in terrainOffsets {
+            let point = Vec2f(x: tank.position.x + forward.x * offset.forward + left.x * offset.left,
+                              y: tank.position.y + forward.y * offset.forward + left.y * offset.left)
+            x.append(situation.terrainSpeed(tilePosFromVec2f(point)) / kRoadMaxSpeed)
+        }
 
         // The incoming shells, the nearest in time first.
         let tankVelocity = Vec2f(x: forward.x * tank.speed, y: forward.y * tank.speed)

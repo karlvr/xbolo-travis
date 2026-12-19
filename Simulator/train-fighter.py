@@ -24,9 +24,14 @@ the opponents in turn. One opponent is easy to beat with one trick: a network
 that always brakes wins all fights against the tuned classical controller,
 so give several.
 
+Each `--self-play-every` generations, the current network joins the pool of
+opponents, and the pool keeps the last `--self-play-keep` of these networks,
+so that a trick that beats only the fixed opponents stops paying.
+
 Each `--check-every` generations, the current network plays a fixed set of
-`--check-fights` fights, the same each time. The best network by this check
-goes to best.json. The tool appends each generation to log.jsonl, writes the
+`--check-fights` fights against the fixed opponents, the same each time. The
+best network by this check goes to best.json, and the scorecard of the check
+(`arena.scorecard`) goes to checks.txt. The tool appends each generation to log.jsonl, writes the
 current network to network.json and its state to state.json. `--resume`
 goes on from state.json.
 
@@ -54,7 +59,7 @@ import arena  # noqa: E402
 # The shape of the network. INPUTS must be FightFeatures.count and OUTPUTS
 # FightChoice.optionCount in NeuralFightController.swift. A robot stops on a
 # network of another shape.
-INPUTS = 43
+INPUTS = 48
 OUTPUTS = 11
 # The first seed of the fights of the check. They are far from the seeds of
 # the generations.
@@ -88,13 +93,14 @@ def parse_opponent(spec):
     return tuple(part or None for part in parts)
 
 
-def evaluate(args, networks, first_seed, fights, work):
+def evaluate(args, networks, first_seed, fights, work, opponents=None, keep_results=False):
     """Plays each network of `networks` (JSON files) in the same `fights`
     fights, all in one pool of jobs, and returns the fitness and the score of
     each. Fight i goes to opponent i modulo the number of opponents. Stops the
     tool when more than half of the games crash, as they do when the network
     does not fit the robot."""
-    plan = [(n, first_seed + i, arena.LAYOUTS[i % len(arena.LAYOUTS)], args.opponents[i % len(args.opponents)])
+    opponents = opponents or args.opponents
+    plan = [(n, first_seed + i, arena.LAYOUTS[i % len(arena.LAYOUTS)], opponents[i % len(opponents)])
             for n in range(len(networks)) for i in range(fights)]
     runs = os.path.join(work, "runs")
     shutil.rmtree(runs, ignore_errors=True)
@@ -109,6 +115,8 @@ def evaluate(args, networks, first_seed, fights, work):
                              opponent_params, args.params, False, opponent_net, networks[n])
         shutil.rmtree(base + "-ab", ignore_errors=True)
         shutil.rmtree(base + "-ba", ignore_errors=True)
+        for game in (ab, ba):
+            game.start_armour = [stock[0] for stock in fight["stocks"]] if "stocks" in fight else [40, 40]
         return n, (layout, ab, ba)
 
     results = [[] for _ in networks]
@@ -125,7 +133,7 @@ def evaluate(args, networks, first_seed, fights, work):
     for r in results:
         score, balance = arena.fitness(r)
         out.append((score + arena.DAMAGE_WEIGHT * balance, score))
-    return out
+    return (out, results) if keep_results else out
 
 
 def centred_ranks(values):
@@ -172,6 +180,9 @@ def main():
     p.add_argument("--rate", type=float, default=0.02, help="the step size of Adam (default 0.02)")
     p.add_argument("--decay", type=float, default=0.005, help="the weight decay (default 0.005)")
     p.add_argument("--check-every", type=int, default=10, help="the generations between checks (default 10)")
+    p.add_argument("--self-play-every", type=int, default=20,
+                   help="the generations after which the current network joins the opponents (default 20, 0 for never)")
+    p.add_argument("--self-play-keep", type=int, default=3, help="the earlier networks in the pool (default 3)")
     p.add_argument("--check-fights", type=int, default=240, help="the fights of a check (default 240)")
     p.add_argument("--first-seed", type=int, default=200000, help="the seed of the first fight of the search")
     p.add_argument("--ticks", type=int, default=2500)
@@ -192,9 +203,12 @@ def main():
             state = json.load(f)
         theta, adam.m, adam.v, adam.t = state["theta"], state["m"], state["v"], state["t"]
         start, best_check = state["generation"], state["bestCheck"]
+        snapshots = state.get("snapshots", [])
     else:
         theta = initial_parameters(args.hidden, random.Random(args.seed))
-        start, best_check = 0, None
+        start, best_check, snapshots = 0, None, []
+    fixed_opponents = list(args.opponents)
+    os.makedirs(os.path.join(args.out, "snapshots"), exist_ok=True)
 
     for generation in range(start, args.generations):
         began = time.time()
@@ -209,7 +223,8 @@ def main():
         current = os.path.join(work, "current.json")
         write_network(current, args.hidden, theta)
         first_seed = args.first_seed + generation * args.fights
-        results = evaluate(args, paths + [current], first_seed, args.fights, work)
+        pool = fixed_opponents + [(args.robot, args.params, path) for path in snapshots]
+        results = evaluate(args, paths + [current], first_seed, args.fights, work, opponents=pool)
         fits = [r[0] for r in results[:-1]]
         scores = [r[1] for r in results[:-1]]
         current_score = results[-1][1]
@@ -227,18 +242,28 @@ def main():
                  "norm": math.sqrt(sum(t * t for t in theta))}
         if (generation + 1) % args.check_every == 0:
             write_network(current, args.hidden, theta)
-            check = evaluate(args, [current], CHECK_FIRST_SEED, args.check_fights, work)[0][1]
+            fits, check_results = evaluate(args, [current], CHECK_FIRST_SEED, args.check_fights, work,
+                                           opponents=fixed_opponents, keep_results=True)
+            check = fits[0][1]
             entry["check"] = check
+            with open(os.path.join(args.out, "checks.txt"), "a") as f:
+                f.write(f"generation {generation + 1}, check {check:.3f} (A is the network, B its opponents)\n")
+                f.write("\n".join(arena.scorecard(check_results[0])) + "\n\n")
             if best_check is None or check > best_check:
                 best_check = check
                 write_network(os.path.join(args.out, "best.json"), args.hidden, theta)
+        if args.self_play_every and (generation + 1) % args.self_play_every == 0:
+            snapshot = os.path.join(args.out, "snapshots", f"generation-{generation + 1}.json")
+            write_network(snapshot, args.hidden, theta)
+            snapshots = (snapshots + [snapshot])[-args.self_play_keep:]
+            entry["opponents"] = len(fixed_opponents) + len(snapshots)
         entry["seconds"] = time.time() - began
         with open(os.path.join(args.out, "log.jsonl"), "a") as f:
             f.write(json.dumps(entry) + "\n")
         write_network(os.path.join(args.out, "network.json"), args.hidden, theta)
         with open(state_path, "w") as f:
             json.dump({"generation": generation + 1, "theta": theta, "m": adam.m, "v": adam.v, "t": adam.t,
-                       "bestCheck": best_check}, f)
+                       "bestCheck": best_check, "snapshots": snapshots}, f)
         line = (f"generation {generation + 1}: the network before the step scored {current_score:.3f}, the "
                 f"candidates {sum(scores) / len(scores):.3f} on average, the best {max(scores):.3f}")
         if "check" in entry:

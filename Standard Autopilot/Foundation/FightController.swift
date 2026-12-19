@@ -55,8 +55,9 @@ struct OwnTank {
 /// What the player sees of a fight against one enemy tank on one tick.
 ///
 /// It holds only what a player sees: the own tank, the visible enemy tanks,
-/// the shells in flight and whether the terrain stops a shell. A
-/// `FightController` reads nothing else. Make one for each tick.
+/// the shells in flight, whether the terrain stops a shell, and the speed of
+/// the tank on each tile. A `FightController` reads nothing else. Make one
+/// for each tick.
 struct FightSituation {
     var tank: OwnTank
     /// The enemy tank that the fight is about.
@@ -68,6 +69,9 @@ struct FightSituation {
     /// Returns true when a shell that flies from the first point to the second
     /// point passes only terrain that it clears. It reads the map that the player knows.
     var shellPathIsClear: (_ from: Vec2f, _ to: Vec2f) -> Bool
+    /// Returns the top speed in tiles per second of the tank on a tile, as the
+    /// player knows the tile, or 0 where the tank does not drive.
+    var terrainSpeed: (_ tile: TilePos) -> Float
 }
 
 /// The keys that a fight controller presses on one tick.

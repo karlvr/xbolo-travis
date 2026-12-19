@@ -144,7 +144,8 @@ extension BaseCollectorBrain {
         let situation = FightSituation(
             tank: OwnTank(gameState: gameState), target: enemy, enemies: world.enemyTanks,
             shells: Array(UnsafeBufferPointer(start: gameState.shells, count: Int(gameState.shellscount))),
-            shellPathIsClear: { from, to in world.shellPathIsClear(from: from, to: tilePosFromVec2f(to)) })
+            shellPathIsClear: { from, to in world.shellPathIsClear(from: from, to: tilePosFromVec2f(to)) },
+            terrainSpeed: { world.tankSpeed(on: $0) })
         fightController.act(on: situation).apply(to: cmd)
     }
 

@@ -222,11 +222,35 @@ it.
 - The trace records the builder while it is out of the tank: its status
   (`bs`) and its position (`bx`, `by`).
 - `duel.py` and `ffa.py` measure defence too (`gamestats.py`): the
-  pillboxes held over the game, the bases and pillboxes lost per game, and
-  the share of the time in which a live pillbox of a base's owner covers the
-  base. In 256 tournament duels between equal robots, each robot loses about
-  6.6 bases per game, and a pillbox of the owner covers a base about 2% of
-  the time.
+  defended bases held over the game (the bases that a live pillbox of the
+  owner covers), the pillboxes held, the bases and pillboxes lost per game,
+  and the share of the time in which a live pillbox of a base's owner covers
+  the base. In 256 tournament duels between equal robots, each robot loses
+  about 6.6 bases per game, and a pillbox of the owner covers a base about 2%
+  of the time.
+- `arena.py` plays varied fights: each tank starts with its own armour (15
+  to 40) and shells (8 to 40), and half of the tanks start moving (the
+  scenario field `stocks`). A fourth layout, `mixed`, has patches of swamp,
+  rubble, craters and forest, and lengths of road. The tool prints a
+  scorecard of each robot: wins, aim, hits taken, evasion, time to win,
+  armour left after a win, movement on slow ground and in forest, and
+  builder deaths. The summaries give the builder deaths of each player and
+  the movement of opponents on each class of terrain.
+- `range.py` is a shooting range: the simulator drives a target tank itself
+  in a pattern (still, straight, circle or zigzag) at a set speed (the
+  scenario field `opponentScript`), and the tool prints the share of the
+  robot's shells that hit, the kills and the shells for each kill.
+- `drive-report.py` measures driving from the traces: the speed on straight
+  runs as a share of the top speed on the terrain, the braking, the turning,
+  the turns the other way within half a second per 10 tiles, and the
+  distance from the planned path. The trace gives the class of terrain under
+  the tank (`tc`) and the gun range (`gr`). Over 16 scenarios, the robot
+  reaches 90% of its top speed on straight runs and turns the other way 3.4
+  times each 10 tiles. On `diagonal-grass` it brakes on 88% of its straight
+  ticks and reaches 60% of its top speed.
+- `train-fighter.py` puts earlier versions of the network into the pool of
+  opponents (self-play), and writes the scorecard of each check. The fight
+  network reads the terrain of 5 tiles around the tank.
 
 ### Robot players
 

@@ -98,12 +98,15 @@ def main():
         return sum(results[(s, first)][0][key] for s in seeds) / len(seeds)
 
     mean, error = difference("bases")
+    defended_mean, defended_error = difference("defended")
     pill_mean, pill_error = difference("pills")
     loss_mean, loss_error = difference("baseLosses")
     deaths_a = sum(results[(s, "a")][1] for s in seeds)
     deaths_b = sum(results[(s, "b")][1] for s in seeds)
     print(f"{2 * len(seeds)} games. Runs in {out_dir}")
     print(f"First player A: {deaths_a} deaths. First player B: {deaths_b} deaths.")
+    print(f"A minus B per game, as the first of four players: {defended_mean:+.2f} ± {defended_error:.2f} defended "
+          f"bases held over the game (bases that a pillbox of the owner covers)")
     print(f"A minus B per game, as the first of four players: {mean:+.2f} ± {error:.2f} bases held over the game, "
           f"{pill_mean:+.2f} ± {pill_error:.2f} pillboxes held over the game")
     print(f"Bases lost per game as the first player: A {per_game('a', 'baseLosses'):.2f}, "

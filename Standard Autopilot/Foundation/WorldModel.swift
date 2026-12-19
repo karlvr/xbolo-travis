@@ -1077,6 +1077,25 @@ class WorldModel {
         return t == .riverTile || t == .seaTile || t == .minedSeaTile || t == .boatTile
     }
 
+    /// Returns the top speed in tiles per second of a tank on foot on `pos`,
+    /// as the player knows the tile, or 0 where a tank does not drive: walls,
+    /// sea, live pillboxes and hostile bases. A friendly or neutral base and
+    /// a boat on a river count as road.
+    func tankSpeed(on pos: TilePos) -> Float {
+        switch tile(at: pos) {
+        case .roadTile, .minedRoadTile, .friendlyBaseTile, .neutralBaseTile, .boatTile:
+            return kRoadMaxSpeed
+        case .grassTile, .minedGrassTile:
+            return kGrassMaxSpeed
+        case .forestTile, .minedForestTile:
+            return kForestMaxSpeed
+        case .swampTile, .minedSwampTile, .craterTile, .minedCraterTile, .rubbleTile, .minedRubbleTile, .riverTile:
+            return kRubbleMaxSpeed
+        default:
+            return 0
+        }
+    }
+
     /// Returns true when `pos` is forest, with or without a mine.
     func isForestTile(at pos: TilePos) -> Bool {
         let t = tile(at: pos)

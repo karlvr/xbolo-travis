@@ -202,10 +202,22 @@ robot A with the standard error. A fight is a pair of games on the same map and
 the same starts, one with A as the first player and one with B as the first
 player. In each game, the two robots spawn on foot in a walled square of 30 by
 30 tiles, 4 to 6.4 tiles apart (a robot starts a fight within 6.5 tiles), at
-random headings, with full stocks (an open game). The game ends at the first
-death, or after 2500 ticks (50 seconds). The three layouts are `grass` (open
-grass), `cover` (lines of forest and walls) and `road` (a cross of road over
-grass). A seed gives the same layout, positions and headings.
+random headings. In a varied fight, the default, each tank starts with its own
+armour (15 to 40) and shells (8 to 40), and half of the tanks start moving
+(the scenario field `stocks`). `--plain` starts both tanks still with full
+stocks. The game ends at the first death, or after 2500 ticks (50 seconds).
+The four layouts are `grass` (open grass), `cover` (lines of forest and
+walls), `road` (a cross of road over grass) and `mixed` (patches of swamp,
+rubble, craters and forest, and lengths of road). A seed gives the same
+layout, positions, headings and stocks.
+
+The tool also prints a scorecard of each robot from both seats: its wins, its
+aim (hits per shell), the hits that it takes per game, its evasion (the share
+of the enemy's shells that miss it), the seconds that it needs to win, the
+armour that it keeps after a win, its movement on slow ground and in forest,
+and the deaths of its builder. The summary of each player gives the deaths
+of its builder (`builderDeaths`), and the summary of an opponent gives its
+movement on each class of terrain (`movingTicks`) too.
 
 ```bash
 Simulator/arena.py --sim path/to/xbolo-sim --a "path/to/new.xbolorobot" --b "path/to/old.xbolorobot" --fights 300
@@ -249,13 +261,47 @@ the network with an evolution strategy: each generation plays mirrored pairs
 of random changes to the network in arena fights against a pool of opponents,
 and steps towards the better changes. Give several opponents. A network that
 always brakes wins every fight against the tuned classical controller, so one
-opponent teaches one trick.
+opponent teaches one trick. Each `--self-play-every` generations, the current
+network joins the pool, which keeps the last `--self-play-keep` of them. Each
+check writes the scorecard of the network against the fixed opponents to
+`checks.txt`. The network reads the terrain of 5 tiles around the tank, so a
+network from before the terrain inputs does not fit the robot.
 
 ```bash
 R="/tmp/xbolo-tuning/Build/Products/Release/Standard Autopilot.xbolorobot"
 Simulator/train-fighter.py --sim /tmp/xbolo-tuning/Build/Products/Release/xbolo-sim --robot "$R" \
     --params tuned.json --opponent "$R" --opponent "$R::tuned.json" \
     --opponent "$R::tuned.json::brake.json" --out /tmp/train
+```
+
+## Shooting range
+
+`range.py` measures how well a robot shoots. Each game puts the robot and a
+target tank in the walled square of the arena, 4 to 6.4 tiles apart. The
+simulator drives the target itself (the scenario field `opponentScript`,
+`pattern:speed`): still, straight (it turns left away from walls), circle or
+zigzag, at a set speed, and the target never fires. For each pattern and
+speed, the tool prints the share of the robot's shells that hit, the share of
+the games with a kill, the seconds to the kill and the shells for each kill.
+`--params` and `--net` set the fight values or the network of a robot built
+for tuning.
+
+```bash
+Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --games 24
+```
+
+## Driving report
+
+`drive-report.py` reads the traces and events of runs and prints how the
+robot drives: the distance, the speed on straight runs as a share of the top
+speed on the terrain under the tank, the share of straight-run ticks with the
+brake key, the share of moving ticks with a turn key, the turns the other way
+within half a second (wobble) per 10 tiles, the mean distance from the planned
+path, and the ticks for each tile.
+
+```bash
+Simulator/run-scenarios.py --out /tmp/drive --only road-straight diagonal-grass corridor-turns
+Simulator/drive-report.py /tmp/drive/*
 ```
 
 ## Output
@@ -271,7 +317,8 @@ Simulator/train-fighter.py --sim /tmp/xbolo-tuning/Build/Products/Release/xbolo-
 - `trace.jsonl`: one line per tick with the position, angle (`a`), heading
   (`h`), speed (`v`), turn rate (`w`), stocks, boat, obstruction, life and the
   keys of the robot (`A`ccelerate, `B`rake, `L`eft, `R`ight, gun `U`p and
-  `D`own, `F`ire, `M`ine). When the robot gives debug information, each line
+  `D`own, `F`ire, `M`ine), and the class of terrain under the tank (`tc`: 0
+  fast, 1 grass, 2 forest, 3 slow) and the gun range in tiles (`gr`). When the robot gives debug information, each line
   also has its state (`s`) and goal tile (`tx`, `ty`). While the builder is
   out of the tank, each line also has its status (`bs`: 1 goes to its tile,
   2 works, 3 waits, 4 walks back, 5 parachutes) and its position (`bx`,

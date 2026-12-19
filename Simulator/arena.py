@@ -2,18 +2,23 @@
 """Plays many short fights between two robots in a small arena.
 
 Each fight is a pair of games on the same map and the same starts, one with
-robot A as the first player and one with robot B as the first player. Both
-robots start with full stocks (an open game), on foot, a few tiles apart, at
-random headings, in a walled square. A neutral base stands half way between
-them, so that both robots drive towards each other. Each game ends
-at the first death or at the time limit. The tool prints the wins of robot A
-with the standard error, and the damage, the shells and the time of the
-fights.
+robot A as the first player and one with robot B as the first player. The
+robots spawn on foot, a few tiles apart, at random headings, in a walled
+square. In a varied fight (the default), each tank starts with its own armour
+(15 to 40) and shells (8 to 40), and half of the tanks start moving.
+`--plain` starts both tanks still with full stocks, as the first arena did.
+With `--magnet`, a neutral base stands half way between the robots. Each
+game ends at the first death or at the time limit. The tool prints the wins
+of robot A with the standard error, the shells and the time of the fights,
+and a scorecard of each robot: its wins, its aim, the hits that it takes, its
+evasion, the time that it needs to win, the armour that it keeps, its
+movement on slow ground and in forest, and the deaths of its builder.
 
-The arena has three layouts: `grass` (open grass), `cover` (forest and walls)
-and `road` (a cross of road over grass). A fight gives the same layout and
-the same positions to the same seed, so two runs of the tool with the same
-arguments play the same fights.
+The arena has four layouts: `grass` (open grass), `cover` (lines of forest
+and walls), `road` (a cross of road over grass) and `mixed` (patches of
+swamp, rubble, craters and forest, and lengths of road). A fight gives the
+same layout, positions and stocks to the same seed, so two runs of the tool
+with the same arguments play the same fights.
 
 A robot that was built with the compilation condition FIGHT_TUNING reads the
 values of its fight controller from a JSON file. `--a-params` and
@@ -23,7 +28,7 @@ the network (see NeuralFightController.swift).
 
 Usage:
   Simulator/arena.py --sim SIM --a PATH [--b PATH] [--fights N] [--first-seed N]
-                     [--layout all|grass|cover|road] [--out DIR] [--report]
+                     [--layout all|grass|cover|road|mixed] [--plain] [--out DIR] [--report]
 """
 import argparse
 import collections
@@ -38,12 +43,18 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-LAYOUTS = ("grass", "cover", "road")
+LAYOUTS = ("grass", "cover", "road", "mixed")
 SIZE = 32          # the tiles on each side of the arena, with the wall
 ORIGIN = (99, 99)
 # The distance in tiles between the two robots at the start, by default. A robot
 # starts a fight within 6.5 tiles, so the fights start at once.
 MIN_DISTANCE, MAX_DISTANCE = 4.0, 6.4
+# The stocks of a varied fight: the least and the most armour and shells at
+# the start, and the share of the tanks that start moving at up to grass speed.
+VARIED_ARMOUR = (15, 40)
+VARIED_SHELLS = (8, 40)
+MOVING_SHARE = 0.5
+GRASS_SPEED = 2.34375
 
 
 def build_sim():
@@ -71,10 +82,12 @@ def connected(rows, a, b):
     return False
 
 
-def make_fight(seed, layout, min_distance=MIN_DISTANCE, max_distance=MAX_DISTANCE, magnet=False):
+def make_fight(seed, layout, min_distance=MIN_DISTANCE, max_distance=MAX_DISTANCE, magnet=False, varied=True):
     """Returns the scenario fields of the fight with this seed: the map, the
-    directions of the two starts, the spawn tiles of the two robots and the
-    tile of the base, or None without a `magnet`."""
+    directions of the two starts and the spawn tiles of the two robots. In a
+    varied fight, each tank also starts with its own armour and shells, and
+    half of them start moving (`stocks`); a plain fight starts both tanks
+    still and full."""
     rng = random.Random(seed * 1000003 + LAYOUTS.index(layout))
     while True:
         centre = (rng.uniform(11, SIZE - 11), rng.uniform(11, SIZE - 11))
@@ -109,10 +122,27 @@ def make_fight(seed, layout, min_distance=MIN_DISTANCE, max_distance=MAX_DISTANC
         for i in range(1, SIZE - 1):
             for tile in ((i, base[1]), (base[0], i)):
                 rows[tile[1]][tile[0]] = "="
+    elif layout == "mixed":
+        # Patches of slow ground (swamp, rubble and craters) and of forest,
+        # and lengths of road, so that the terrain under a fight matters.
+        for _ in range(45):
+            x, y = rng.randrange(2, SIZE - 2), rng.randrange(2, SIZE - 2)
+            kind = rng.choice("%%::oTT==")
+            if kind == "=":
+                length, horizontal = rng.randint(4, 12), rng.random() < 0.5
+                cells = [(x + i, y) if horizontal else (x, y + i) for i in range(length)]
+            else:
+                w, h = rng.randint(1, 3), rng.randint(1, 3)
+                cells = [(x + i, y + j) for i in range(w) for j in range(h)]
+            for tx, ty in cells:
+                # Forest stays one tile from the starts, so that no tank
+                # starts hidden.
+                if 0 < tx < SIZE - 1 and 0 < ty < SIZE - 1 and (kind != "T" or not near((tx, ty), 1)):
+                    rows[ty][tx] = kind
     if magnet:
         rows[base[1]][base[0]] = "B"
     if not connected(rows, first, second) or (magnet and not (connected(rows, first, base) and connected(rows, second, base))):
-        return make_fight(seed + 7919, layout, min_distance, max_distance, magnet)
+        return make_fight(seed + 7919, layout, min_distance, max_distance, magnet, varied)
     # The map needs a start for each robot. The starts lie in the sea beyond
     # the wall, and the robots spawn on foot at their own tiles (`spawns`).
     # The starts come in reading order, so the first spawn is for the first
@@ -122,8 +152,14 @@ def make_fight(seed, layout, min_distance=MIN_DISTANCE, max_distance=MAX_DISTANC
     rows[0][1] = "s"
     rows[0][3] = "s"
     spawns = [(first[0] + 1, first[1] + 1), (second[0] + 1, second[1] + 1)]
-    return {"map": ["".join(r) for r in rows], "spawns": spawns,
-            "startDirs": [rng.randrange(16), rng.randrange(16)]}
+    fight = {"map": ["".join(r) for r in rows], "spawns": spawns,
+             "startDirs": [rng.randrange(16), rng.randrange(16)]}
+    if varied:
+        fight["stocks"] = [[rng.randrange(VARIED_ARMOUR[0], VARIED_ARMOUR[1] + 1, 5),
+                            rng.randint(*VARIED_SHELLS),
+                            round(rng.uniform(0.5, GRASS_SPEED), 3) if rng.random() < MOVING_SHARE else 0]
+                           for _ in range(2)]
+    return fight
 
 
 def write_scenario(path, fight, ticks):
@@ -133,6 +169,8 @@ def write_scenario(path, fight, ticks):
         "spawns": [list(s) for s in fight["spawns"]],
         "ticks": ticks, "opponents": 1, "gameType": "open", "fixedStarts": True, "endOnDeath": True,
     }
+    if "stocks" in fight:
+        scenario["stocks"] = fight["stocks"]
     with open(path, "w") as f:
         json.dump(scenario, f)
 
@@ -149,8 +187,8 @@ class Game:
         if summary is None or opponent is None:
             self.winner = "crash"
             self.ticks = 0
-            self.first = {"armourLost": 0, "taken": 0, "shells": 0}
-            self.second = {"armourLost": 0, "taken": 0, "shells": 0}
+            empty = {"armourLost": 0, "taken": 0, "shells": 0, "builderDeaths": 0, "movingTicks": {}}
+            self.first, self.second = dict(empty), dict(empty)
             return
         dead = summary["deadPlayers"]
         first, second = summary["player"], opponent["player"]
@@ -163,12 +201,16 @@ class Game:
         else:
             self.winner = "timeout"
         self.ticks = summary["ticks"]
-        # `taken` counts the hits on the tank, with the hit that killed it, and
-        # `shells` the shells that it fired.
+        # `taken` counts the hits on the tank, with the hit that killed it,
+        # `shells` the shells that it fired, `builderDeaths` the deaths of its
+        # builder, and `movingTicks` its ticks of movement on each class of
+        # terrain.
         self.first = {"armourLost": summary["armourLost"], "taken": summary["hits"] + (first in dead),
-                      "shells": summary["shellsFired"]}
+                      "shells": summary["shellsFired"], "builderDeaths": summary.get("builderDeaths", 0),
+                      "movingTicks": summary.get("movingTicks", {})}
         self.second = {"armourLost": opponent["armourLost"], "taken": opponent["hits"] + (second in dead),
-                       "shells": opponent["shellsFired"]}
+                       "shells": opponent["shellsFired"], "builderDeaths": opponent.get("builderDeaths", 0),
+                       "movingTicks": opponent.get("movingTicks", {})}
 
 
 def play_game(sim, main, other, fight, seed, run_dir, ticks, main_params, other_params, keep_trace,
@@ -211,17 +253,19 @@ def play_game(sim, main, other, fight, seed, run_dir, ticks, main_params, other_
 
 def play_fights(sim, a, b, fights, first_seed, layouts, out_dir, ticks, a_params=None, b_params=None,
                 keep_traces=False, jobs=None, distances=(MIN_DISTANCE, MAX_DISTANCE), magnet=False,
-                a_net=None, b_net=None):
+                a_net=None, b_net=None, varied=True):
     """Plays `fights` fights, two games each, and returns a list of
     (layout, game with A first, game with B first)."""
     plan = [(first_seed + i, layouts[i % len(layouts)]) for i in range(fights)]
 
     def play(item):
         seed, layout = item
-        fight = make_fight(seed, layout, distances[0], distances[1], magnet)
+        fight = make_fight(seed, layout, distances[0], distances[1], magnet, varied)
         base = os.path.join(out_dir, f"{layout}-{seed}")
         ab = play_game(sim, a, b, fight, seed, base + "-ab", ticks, a_params, b_params, keep_traces, a_net, b_net)
         ba = play_game(sim, b, a, fight, seed, base + "-ba", ticks, b_params, a_params, keep_traces, b_net, a_net)
+        for game in (ab, ba):
+            game.start_armour = [stock[0] for stock in fight["stocks"]] if "stocks" in fight else [40, 40]
         return layout, ab, ba
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs or os.cpu_count() or 4) as pool:
@@ -280,6 +324,61 @@ def a_side(game, a_is_first):
     return (game.first, game.second) if a_is_first else (game.second, game.first)
 
 
+def scorecard(results):
+    """Returns the lines of the fight scorecard of robot A and robot B over
+    `results`, from both seats of each fight: the share of the games that each
+    wins (a draw or a timeout counts a half), its aim (the share of its shells
+    that hit), the hits that it takes per game, its evasion (the share of the
+    enemy's shells that miss it), the seconds that it needs to win, the armour
+    that it keeps when it wins, the share of its movement on slow ground
+    (swamp, rubble, craters and river) and on forest, and the deaths of its
+    builder per game."""
+    card = {name: collections.defaultdict(float) for name in ("A", "B")}
+    for _, ab, ba in results:
+        for game, a_is_first in ((ab, True), (ba, False)):
+            sides = {"A": a_side(game, a_is_first)[0], "B": a_side(game, a_is_first)[1]}
+            seats = {"A": 0 if a_is_first else 1, "B": 1 if a_is_first else 0}
+            for name, other in (("A", "B"), ("B", "A")):
+                me, enemy = sides[name], sides[other]
+                c = card[name]
+                c["games"] += 1
+                won = game.winner in ("first", "second") and (game.winner == "first") == (seats[name] == 0)
+                if game.winner in ("draw", "timeout", "crash"):
+                    c["score"] += 0.5
+                elif won:
+                    c["score"] += 1
+                    c["wins"] += 1
+                    c["winTicks"] += game.ticks
+                    start = getattr(game, "start_armour", [40, 40])[seats[name]]
+                    c["armourLeft"] += max(0, start - me["armourLost"])
+                c["shells"] += me["shells"]
+                c["landed"] += enemy["taken"]
+                c["taken"] += me["taken"]
+                c["enemyShells"] += enemy["shells"]
+                moving = me["movingTicks"]
+                c["moving"] += sum(moving.values())
+                c["slow"] += moving.get("slow", 0)
+                c["forest"] += moving.get("forest", 0)
+                c["builderDeaths"] += me["builderDeaths"]
+
+    def ratio(a, b):
+        return a / b if b else float("nan")
+
+    rows = [("wins", lambda c: f"{ratio(c['score'], c['games']):.0%}"),
+            ("aim (hits per shell)", lambda c: f"{ratio(c['landed'], c['shells']):.2f}"),
+            ("hits taken per game", lambda c: f"{ratio(c['taken'], c['games']):.2f}"),
+            ("evasion (enemy shells that miss)", lambda c: f"{1 - ratio(c['taken'], c['enemyShells']):.0%}"),
+            ("seconds to win", lambda c: f"{ratio(c['winTicks'], c['wins']) / 50:.1f}"),
+            ("armour left after a win", lambda c: f"{ratio(c['armourLeft'], c['wins']):.1f}"),
+            ("movement on slow ground", lambda c: f"{ratio(c['slow'], c['moving']):.0%}"),
+            ("movement in forest", lambda c: f"{ratio(c['forest'], c['moving']):.0%}"),
+            ("builder deaths per game", lambda c: f"{ratio(c['builderDeaths'], c['games']):.2f}")]
+    lines = ["  scorecard                          A        B"]
+    for label, value in rows:
+        lines.append(f"  {label:32s} {value(card['A']):>6s}   {value(card['B']):>6s}")
+    return lines
+
+
 def summarize(results, title=""):
     """Returns the lines of the report for `results`."""
     games = [(ab, True) for _, ab, _ in results] + [(ba, False) for _, _, ba in results]
@@ -307,7 +406,7 @@ def summarize(results, title=""):
                  f"shells A {total('shellsA') / len(games):.1f}, B {total('shellsB') / len(games):.1f}; "
                  f"hits landed by A {total('hitsA') / len(games):.2f}, by B {total('hitsB') / len(games):.2f}; "
                  f"hit rate A {total('hitsA') / max(1, total('shellsA')):.2f}, B {total('hitsB') / max(1, total('shellsB')):.2f}")
-    return lines
+    return lines + scorecard(results)
 
 
 def fight_report(out_dir):
@@ -398,6 +497,8 @@ def main():
     p.add_argument("--layout", default="all", choices=("all",) + LAYOUTS, help="the layout (default: all three in turn)")
     p.add_argument("--min-distance", type=float, default=MIN_DISTANCE, help="the least distance between the robots at the start, in tiles")
     p.add_argument("--max-distance", type=float, default=MAX_DISTANCE, help="the greatest distance between the robots at the start, in tiles")
+    p.add_argument("--plain", action="store_true",
+                   help="start both tanks still with full stocks, as the first arena did")
     p.add_argument("--magnet", action="store_true",
                    help="put a neutral base between the robots, so that they drive towards each other (use it with "
                         "--max-distance above 6.5; a robot that sits on the base cannot be shot)")
@@ -417,7 +518,8 @@ def main():
     try:
         results = play_fights(sim, args.a, args.b, args.fights, args.first_seed, layouts, out_dir, args.ticks,
                               args.a_params, args.b_params, args.keep_traces, args.jobs,
-                              (args.min_distance, args.max_distance), args.magnet, args.a_net, args.b_net)
+                              (args.min_distance, args.max_distance), args.magnet, args.a_net, args.b_net,
+                              not args.plain)
         for line in summarize(results):
             print(line)
         if len(layouts) > 1:
