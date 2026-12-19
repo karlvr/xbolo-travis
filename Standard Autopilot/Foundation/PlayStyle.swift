@@ -19,8 +19,8 @@ enum PlayStyle: String {
     case standard
     /// Fortifies its bases as a careful person does. The brain always builds
     /// forts against opponents, takes pillboxes from further away for its
-    /// fort, refuels at the bases that its pillboxes cover, and sends its
-    /// builder for trees whenever no enemy tank is in sight.
+    /// fort, and sends its builder for trees whenever no enemy tank is in
+    /// sight.
     case fortifier
 
     /// The style of this process: the value of the environment variable
@@ -41,10 +41,6 @@ enum PlayStyle: String {
     /// The distance from the fort base within which the brain takes live
     /// pillboxes for the fort.
     var fortPillReach: Float { self == .fortifier ? 25 : 12 }
-
-    /// The tiles of drive that each friendly pillbox that covers a base saves
-    /// in the choice of a base to refuel at, for at most two pillboxes.
-    var coveredRefuelBonusTiles: Float { self == .fortifier ? 15 : 0 }
 
     /// True when the brain gets trees for its stock in a game with opponents
     /// while no enemy tank is in sight.

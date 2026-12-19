@@ -56,22 +56,38 @@ extension BaseCollectorBrain {
     /// give what the tank lacks, and a charge for what the base cannot give.
     /// The stocks of a base are the estimate for the tick of arrival. A base
     /// that a friendly pillbox fires along costs the extra distance of
-    /// `fireLineBaseDetour`. In a style that prefers covered bases, each
-    /// friendly pillbox that covers a base, up to two, takes
-    /// `coveredRefuelBonusTiles` off its distance. Bases whose numbers are in
-    /// `excluding` do not count.
+    /// `fireLineBaseDetour`. While the tank does not need a safe refuel
+    /// (`needsSafeRefuel`), a defended base costs `reserveBaseTiles` more:
+    /// its stocks are the reserve of the player, and an open base will
+    /// likely fall to the enemy with its stocks soon. Bases whose numbers are
+    /// in `excluding` do not count.
     func rankedRefuelBases(near tankTile: TilePos, excluding: Set<Int> = []) -> [RankedBase] {
         let planner = refuelPlanner()
+        let savesReserve = !needsSafeRefuel
         return world.refuelCandidates(excluding: excluding).map { candidate in
-            let cover = Float(min(2, world.pillsInRange(candidate.base.pos).filter { $0.ownership == .friendly }.count))
-            let tiles = max(0, candidate.base.pos.floatDistance(to: tankTile)
+            let tiles = candidate.base.pos.floatDistance(to: tankTile)
                 + (candidate.onFireLine ? WorldModel.fireLineBaseDetour : 0)
-                - cover * PlayStyle.current.coveredRefuelBonusTiles)
             let arrival = gameTick &+ Int32(tiles * RefuelPlanner.ticksPerTile)
+            let reserve = savesReserve && isDefended(candidate.base) ? reserveBaseTiles : 0
             let cost = planner.cost(tilesAway: tiles, stocks: stocksOf(candidate.base, at: arrival))
-                + enemyDetourTiles(to: candidate.base.pos, from: tankTile) * RefuelPlanner.ticksPerTile
+                + (enemyDetourTiles(to: candidate.base.pos, from: tankTile) + reserve) * RefuelPlanner.ticksPerTile
             return RankedBase(base: candidate.base, cost: cost)
         }.sorted { $0.cost < $1.cost }
+    }
+
+    /// The extra distance in tiles that a defended base costs in the choice
+    /// of a base to refuel at, while the tank does not need a safe refuel.
+    var reserveBaseTiles: Float { 20 }
+    /// The armour at or below which the tank refuels where it is safest.
+    var safeRefuelArmour: Int32 { 15 }
+
+    /// True when the tank needs the safest refuel: an enemy tank hunts it,
+    /// or its armour is at most `safeRefuelArmour`. Then the pillboxes of a
+    /// defended base protect it while it refuels, and that is what the
+    /// reserve is for.
+
+    var needsSafeRefuel: Bool {
+        return fightOrFlight.isHunted || stocks.armour <= safeRefuelArmour
     }
 
     /// The distance in tiles from a straight drive to a base within which an

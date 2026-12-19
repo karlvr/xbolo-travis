@@ -214,8 +214,9 @@ Simulator/versus.py --sim SIM --a "path/to/new.xbolorobot" --b "path/to/old.xbol
 ```
 
 The measures are the defended bases, the pillboxes and the bases held over
-the game, the bases and pillboxes lost, the deaths of each side, and the
-shells that the opponent draws from its bases (`gamestats.py`).
+the game, the bases and pillboxes lost, the deaths of each side, the shells
+that the opponent draws from its bases, and the shells in the defended bases
+of each side over the game, its reserve (`gamestats.py`).
 
 - `Drills/supply.json`: each side starts next to a home base of its own, and
   the opponent has two more bases. Neutral bases lie between them. Use it
@@ -244,8 +245,7 @@ assertion `dir < k2Pif` in `sendclhittank` (`client.c`).
 the environment variable `XBSTYLE` of the opponent process (the simulator
 replaces it with `XBOPPONENTSTYLE`). The style `fortifier` always builds
 forts against opponents, takes pillboxes for its fort from up to 25 tiles,
-refuels at the bases that its pillboxes cover, and gets trees while no
-enemy tank is in sight. The standard style is the robot as it ships. In
+and gets trees while no enemy tank is in sight. The standard style is the robot as it ships. In
 30-minute duels on Everard Island the fortifier covered its bases with a
 pillbox only 0 to 30% of the time, so it is not yet much stronger at
 defence than the standard robot.

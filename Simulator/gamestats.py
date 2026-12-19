@@ -33,6 +33,10 @@ def holdings(run_dir, ticks, opponents=1):
     - cover, otherCover: the share of the time of its bases (and of the bases
       of the others) in which a live pillbox of the same side stands within
       PILL_RANGE tiles, or None without such bases;
+    - reserve, otherReserve: the mean over the game of the shells in its
+      defended bases (in the defended bases of the others). The stocks of a
+      defended base are a reserve for when the tank needs them, so a player
+      that refuels at open bases first keeps more;
     - shellsDrawn, otherShellsDrawn: the shells that its bases (the bases of
       the others) gave while they stayed on the same side. A tank takes
       shells only from a base of its own side, so this is the supply of
@@ -42,7 +46,7 @@ def holdings(run_dir, ticks, opponents=1):
     pills = {}
     last_tick = 0
     totals = {"bases": 0.0, "pills": 0.0, "defended": 0.0, "covered": 0.0, "baseTime": 0.0, "otherCovered": 0.0,
-              "otherBaseTime": 0.0}
+              "otherBaseTime": 0.0, "reserve": 0.0, "otherReserve": 0.0}
     counts = {"baseLosses": 0, "pillLosses": 0, "baseTakes": 0, "pillTakes": 0, "shellsDrawn": 0, "otherShellsDrawn": 0}
     base_shells = {}
 
@@ -65,6 +69,10 @@ def holdings(run_dir, ticks, opponents=1):
         totals["baseTime"] += len(friendly) * dt
         totals["otherCovered"] += other_covered * dt
         totals["otherBaseTime"] += len(hostile) * dt
+        totals["reserve"] += sum(base_shells.get(k, 0) for k, b in bases.items()
+                                 if b[0] == "friendly" and covered(b, "friendly")) * dt
+        totals["otherReserve"] += sum(base_shells.get(k, 0) for k, b in bases.items()
+                                      if b[0] == "hostile" and covered(b, "hostile")) * dt
 
     with open(os.path.join(run_dir, "events.jsonl")) as f:
         for line in f:
@@ -95,6 +103,8 @@ def holdings(run_dir, ticks, opponents=1):
     result["bases"] = totals["bases"] / ticks if ticks else 0.0
     result["pills"] = totals["pills"] / ticks if ticks else 0.0
     result["defended"] = totals["defended"] / ticks if ticks else 0.0
+    result["reserve"] = totals["reserve"] / ticks if ticks else 0.0
+    result["otherReserve"] = totals["otherReserve"] / ticks if ticks else 0.0
     result["cover"] = totals["covered"] / totals["baseTime"] if totals["baseTime"] else None
     result["otherCover"] = totals["otherCovered"] / totals["otherBaseTime"] if totals["otherBaseTime"] else None
     return result

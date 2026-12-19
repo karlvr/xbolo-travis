@@ -953,6 +953,29 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   the pillbox lost any armour: the tank broke off for a fight (371), for the
   defence of its own bases (186), or got stuck on the way to its firing
   spot. The change is in `build/bench/siege1.patch`.
+- **Sieges while the owner is away, and holding the base.** A siege now
+  starts while the owner of the pillbox is away: the robot killed it within
+  30 seconds, or last saw it at least 25 tiles from the pillbox. The tank
+  gets trees for the walls and for two pillboxes first, and it does not
+  break off for a defence or for a fight that it can avoid. It then takes
+  the base, also while it carries the captured pillboxes, and puts two
+  pillboxes around it, preferring tiles from which they fire at the
+  returning enemy through a live enemy pillbox. In the busy-enemy drill
+  (`Drills/busy-enemy.json`, 64 games) the enemy's home fell in 21 games
+  against 0, the robot held it 12% of the time, and held 0.87 ± 0.14 more
+  pillboxes and 2.4 ± 0.5 fewer enemy deaths per game, but 1.95 ± 0.36 fewer
+  bases. In pillbox duels on `everard-pills` it held 0.41 ± 0.20 fewer
+  bases, 0.21 ± 0.05 fewer defended bases and 0.19 ± 0.06 fewer pillboxes,
+  so it is not on `brain`. The change is in `build/bench/hold2.patch`.
+- **Defended bases are the reserve.** The tank refuels at open bases first:
+  a defended base costs 20 tiles more in the choice of a refuel base, unless
+  an enemy tank hunts the tank or it has 15 armour or less. An open base
+  will likely fall with its stocks soon, and the stocks of a defended base
+  stay for when the tank needs safety. The shells in the robot's defended
+  bases over the game rose by 8.5 ± 2.5 in the defended-supply drill and by
+  18.9 ± 3.3 in the busy-enemy drill. All checks were level: tournament and
+  open duels +0.00 bases held, four-player games +0.00, pillbox duels
+  -0.00 ± 0.20, and 43 of 43 scenarios passed.
 - **Not yet working: sieges after a kill.** The siege started only within
   30 seconds of the kill of the pillbox's owner (the armour estimate of
   `EnemyWatch` below 0), and it did not stop for a defence or for a fight

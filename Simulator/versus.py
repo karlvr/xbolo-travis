@@ -41,6 +41,8 @@ MEASURES = [
     ("deaths", "deaths"),
     ("otherDeaths", "deaths of the opponent"),
     ("otherShells", "shells the opponent drew from its bases"),
+    ("reserve", "shells in its defended bases (reserve)"),
+    ("otherReserve", "shells in the opponent's defended bases"),
 ]
 
 
@@ -78,11 +80,13 @@ def play(sim, robot, opponent, style, scenario, seed, order, run_dir, game_type,
         return {"defended": stats["defended"], "pills": stats["pills"], "bases": stats["bases"],
                 "baseLosses": stats["baseLosses"], "pillLosses": stats["pillLosses"],
                 "deaths": summary["deaths"], "otherDeaths": other["deaths"],
-                "otherShells": stats["otherShellsDrawn"]}
+                "otherShells": stats["otherShellsDrawn"],
+                "reserve": stats["reserve"], "otherReserve": stats["otherReserve"]}
     return {"defended": -stats["defended"], "pills": -stats["pills"], "bases": -stats["bases"],
             "baseLosses": stats["baseTakes"], "pillLosses": stats["pillTakes"],
             "deaths": other["deaths"], "otherDeaths": summary["deaths"],
-            "otherShells": stats["shellsDrawn"]}
+            "otherShells": stats["shellsDrawn"],
+            "reserve": stats["otherReserve"], "otherReserve": stats["reserve"]}
 
 
 def main():
