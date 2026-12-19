@@ -238,11 +238,15 @@ extension BaseCollectorBrain {
         return waypoints[(here + 1)..<min(here + 3, waypoints.count)].contains { world.isWaterTile(at: $0) }
     }
 
-    /// Brakes while `keepsBuilder` holds and the builder is more than
+    /// Waits while `keepsBuilder` holds and the builder is more than
     /// `builderLeash` tiles away, cannot walk to the tank, or would stay
-    /// behind on land when the tank goes on water. A fetch drives to the
-    /// builder instead. After `builderMaxWait` steps of waiting, the tank
-    /// does not wait for `builderWaitPause` steps.
+    /// behind on land when the tank goes on water. The builder walks to the
+    /// tank where it is now, so in travel the tank drives straight toward a
+    /// builder along its path until it is `builderMeetDistance` tiles away,
+    /// when the line to the builder is clear for a tank. Otherwise it
+    /// brakes. A fetch plans a
+    /// path to the builder instead. After `builderMaxWait` steps of waiting,
+    /// the tank does not wait for `builderWaitPause` steps.
     func waitForBuilder(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
         guard state != .fetchingBuilder, keepsBuilder(gameState) else {
             builderWaitSince = nil
@@ -261,8 +265,54 @@ extension BaseCollectorBrain {
             builderWaitSince = nil
             return
         }
+        let builderTile = tilePosFromVec2f(gameState.builderposition)
+        let gap = distance(gameState.builderposition, gameState.tankposition)
+        if meetsBuilderOnTheWay, gameState.tankhasboat == 0, gap > builderMeetDistance,
+           builderIsAlongPath(gameState: gameState, tankTile: tankTile),
+           !world.lineCrossesBlockedTile(from: gameState.tankposition, to: builderTile),
+           world.pillsThreatening(builderTile).isEmpty {
+            applySteeringToCmd(steering.steerToward(target: gameState.builderposition, gameState: gameState,
+                                                    stopAtTarget: true), cmd: cmd)
+            if gap <= builderMeetDistance + 1 {
+                cmd.accelerate = false
+                cmd.decelerate = true
+            }
+            return
+        }
         cmd.accelerate = false
         cmd.decelerate = true
+    }
+
+    /// Returns true when the builder is ahead of the tank or to its side,
+    /// along the tank's path: within 90 degrees of the direction to the
+    /// waypoint 4 tiles further on. A drive back to a builder behind the tank
+    /// costs the same way twice.
+    private func builderIsAlongPath(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+        guard let waypoints = currentPath?.waypoints, !waypoints.isEmpty else { return false }
+        let here = waypoints.firstIndex(of: tankTile)
+            ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
+        let ahead = waypoints[min(here + 4, waypoints.count - 1)].vec2f
+        let tank = gameState.tankposition, builder = gameState.builderposition
+        let toAhead = Vec2f(x: ahead.x - tank.x, y: ahead.y - tank.y)
+        let toBuilder = Vec2f(x: builder.x - tank.x, y: builder.y - tank.y)
+        return toAhead.x * toBuilder.x + toAhead.y * toBuilder.y > 0
+    }
+
+    /// The distance in tiles from the builder at which a tank that drives to
+    /// meet it stops.
+    var builderMeetDistance: Float { 1.5 }
+
+    /// True when the tank may leave its path to meet its builder: it travels
+    /// or waits for trees. On a base, at a boat site or in range of a base
+    /// that it attacks, the tank stays where it is.
+    private var meetsBuilderOnTheWay: Bool {
+        switch state {
+        case .scanning, .navigatingToBase, .exploring, .retreatingToRefuel, .gettingTrees:
+            return true
+        case .attackingBase, .refueling, .escaping, .attackingPill, .fightingTank, .buildingBoat, .angeringPill,
+             .fetchingBuilder, .defending, .shootingBuilder:
+            return false
+        }
     }
 
     /// Starts to fetch the builder when it is not next to the tank, the tank

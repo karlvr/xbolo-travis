@@ -901,6 +901,16 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   the duels change little: bases held per game, tournament duels +0.00 ±
   0.13, open duels +0.01 ± 0.12, four-player games -0.00, pillbox duels
   +0.04 ± 0.19.
+- **Meeting the builder.** While the tank waits for its builder in
+  travel, it drives straight toward the builder when the builder is ahead
+  or to its side along its path, and stops 1.5 tiles away; otherwise it
+  brakes as before. In the scenarios the builder was out 15.1 minutes
+  against 17.1. A first version that also drove back to a builder behind
+  the tank lost bases in every check (tournament duels -0.18 ± 0.13 bases
+  held per game, four-player games -0.10 ± 0.07), because the tank then
+  drove that stretch twice. The final version is level: tournament duels
+  -0.02 ± 0.13, open duels +0.02 ± 0.12, four-player games +0.00, pillbox
+  duels -0.01 ± 0.19.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.

@@ -58,9 +58,10 @@ Next.
    tank still changes heading often, and a narrow tolerance there did not
    help.
 4. **Shots at enemy builders.** Done: see PROGRESS.md. Open: the robot
-   killed no builder in forest in the worker arena, and the tank stands to
-   shoot. While its own builder is out, the tank could drive to meet it
-   instead of waiting, and then a shot is a choice between the two.
+   killed no builder in forest in the worker arena, because forest stops
+   shells and the builder was in forest for only 4% of the aiming time.
+   The tank now drives to meet its own builder along its path (see
+   PROGRESS.md).
 5. **Cover cleared by pillboxes.** When no firing spot can see a pillbox,
    stand behind the cover on the line of fire of an enemy or neutral
    pillbox, in its range and out of forest. Its shells clear the cover and
