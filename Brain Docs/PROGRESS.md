@@ -938,6 +938,13 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     base. The first version is on the branch `claude/supply-watch`, and the
     second is in `build/bench/` (`supply2.patch`, `supply2-brain.swift.txt`
     and `SupplyWatch.swift`).
+  - In the defended-supply drill (`Drills/defended-supply.json`), each home
+    base has two pillboxes of its owner. Both versions were level there
+    (bases held -0.00, shells drawn -0.4 ± 0.4 and +0.1 ± 0.2), because the
+    robot never attacks a base that a hostile pillbox covers, so the
+    preference never reaches the enemy's real supply. Neither home base
+    fell in any game. To cut a defended supply, the robot must take the
+    pillboxes of the enemy's home base first.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.

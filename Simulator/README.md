@@ -220,6 +220,11 @@ shells that the opponent draws from its bases (`gamestats.py`).
 - `Drills/supply.json`: each side starts next to a home base of its own, and
   the opponent has two more bases. Neutral bases lie between them. Use it
   for changes that cut the supply of the opponent.
+- `Drills/defended-supply.json`: each side starts next to a home base that
+  two of its own pillboxes cover, and five neutral bases without pillboxes
+  lie between the homes. Use it for changes that attack or defend a
+  defended supply. With `brain` on both sides, neither home base ever fell
+  in 16 games, while the open bases changed hands about 38 times a game.
 
 `--style` sets the play style of the opponent (`PlayStyle.swift`), through
 the environment variable `XBSTYLE` of the opponent process (the simulator
