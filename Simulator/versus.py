@@ -18,6 +18,7 @@ of the opponent makes that number smaller.
 Usage:
   Simulator/versus.py --sim SIM --a PATH --b PATH --opponent PATH [--style NAME]
                       [--scenario FILE] [--seeds N] [--game-type TYPE] [--ticks N]
+                      [--seats both|first|second]
 """
 import argparse
 import concurrent.futures
@@ -97,14 +98,17 @@ def main():
     p.add_argument("--first-seed", type=int, default=101, help="the first seed (default 101)")
     p.add_argument("--game-type", choices=["open", "tournament", "strict"],
                    help="the game type (default: the scenario's type)")
+    p.add_argument("--seats", choices=["both", "first", "second"], default="both",
+                   help="the seats in which the robots play: both (the default), or only first or second. "
+                        "Use first for a drill whose map gives player 0 the role under test")
     p.add_argument("--ticks", type=int, help="the length of each game in ticks, 50 a second (default: the scenario's)")
     p.add_argument("--out", help="the folder for the runs (default: a new temporary folder)")
     p.add_argument("--jobs", type=int, default=os.cpu_count() or 4, help="the number of runs at the same time")
     args = p.parse_args()
 
     out_dir = args.out or tempfile.mkdtemp(prefix="xbolo-versus-")
-    games = [(seed, order) for seed in range(args.first_seed, args.first_seed + args.seeds)
-             for order in ("first", "second")]
+    orders = ("first", "second") if args.seats == "both" else (args.seats,)
+    games = [(seed, order) for seed in range(args.first_seed, args.first_seed + args.seeds) for order in orders]
     jobs = [(name, robot, seed, order) for seed, order in games for name, robot in (("A", args.a), ("B", args.b))]
 
     def run(job):

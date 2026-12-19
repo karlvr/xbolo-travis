@@ -227,7 +227,16 @@ shells that the opponent draws from its bases (`gamestats.py`).
   `brain` on both sides, neither home base ever fell, while the open bases
   changed hands about 38 times a game.
 
-`versus.py` leaves out a seed and seat in which a game of either robot
+- `Drills/busy-enemy.json`: a 30-minute game on a larger map. The robot's
+  home base is on the west, and the opponent's home base is near the middle.
+  Two pillboxes of its owner cover each home. Five open bases lie on the
+  robot's side, more than 20 tiles from the opponent's home, and eight lie
+  east of the opponent's home, where it goes to conquer. Use it with
+  `--seats first`, because the map gives player 0 the role of the robot that
+  attacks the home of a busy enemy.
+
+`--seats first` plays only the games in which the robots under test are
+player 0. `versus.py` leaves out a seed and seat in which a game of either robot
 stopped early, and names them. The engine can stop a game with the
 assertion `dir < k2Pif` in `sendclhittank` (`client.c`).
 
