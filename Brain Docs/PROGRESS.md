@@ -242,12 +242,11 @@ it.
   robot's shells that hit, the kills and the shells for each kill.
 - `drive-report.py` measures driving from the traces: the speed on straight
   runs as a share of the top speed on the terrain, the braking, the turning,
-  the turns the other way within half a second per 10 tiles, and the
-  distance from the planned path. The trace gives the class of terrain under
-  the tank (`tc`) and the gun range (`gr`). Over 16 scenarios, the robot
-  reaches 90% of its top speed on straight runs and turns the other way 3.4
-  times each 10 tiles. On `diagonal-grass` it brakes on 88% of its straight
-  ticks and reaches 60% of its top speed.
+  the turns the other way within half a second per 10 tiles, the changes of
+  heading per 10 tiles, and the distance from the planned path. The trace
+  gives the class of terrain under the tank (`tc`) and the gun range (`gr`).
+  `diagonal-grass` does not test a diagonal on grass: the tank makes most of
+  the trip along the coast in its boat, which is faster.
 - `train-fighter.py` puts earlier versions of the network into the pool of
   opponents (self-play), and writes the scorecard of each check. The fight
   network reads the terrain of 5 tiles around the tank.
@@ -865,6 +864,23 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   robot duels neither makes a measurable difference (bases held +0.00 ±
   0.14 and -0.00 ± 0.14 in tournament duels), because a pillbox covers a
   friendly base only 3 to 5% of the time.
+- **Long straight runs.** A tank moves only along its 16 headings, so on a
+  path between two headings the steering changed the heading about once per
+  tile, a small zigzag. Each call that follows a path now gives a tolerance:
+  for plain travel (to a base, exploring, a retreat, trees, the builder) the
+  tank keeps its heading on open ground while it stays within 0.35 tiles of
+  the path and the aim point is at most one heading step away. A sortie, a
+  wall take, an escape, a boat and a defence post need the exact path, and
+  near walls the tank always follows it exactly. Over 19 scenarios, the turns
+  the other way fell from 3.41 to 2.56 per 10 tiles, with the same speed and
+  the same distance from the path, and in 48 games alone the tank was stuck
+  242 times against 1207. The same tolerance for every goal fell to 2.06
+  turns, but it lost pillboxes: a sortie needs the exact firing spot (6.0
+  against 10.0 pillboxes at 30 minutes in open games alone). Bases held over
+  the game, difference per game ± the standard error: tournament duels -0.01
+  ± 0.13 (687 against 748 deaths), open duels +0.05 ± 0.12, pillbox duels
+  +0.12 ± 0.20, four-player tournament games -0.48 ± 0.21 on seeds 101 to 164
+  and +0.15 ± 0.16 on seeds 229 to 292.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.

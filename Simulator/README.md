@@ -293,11 +293,13 @@ Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.x
 ## Driving report
 
 `drive-report.py` reads the traces and events of runs and prints how the
-robot drives: the distance, the speed on straight runs as a share of the top
-speed on the terrain under the tank, the share of straight-run ticks with the
-brake key, the share of moving ticks with a turn key, the turns the other way
-within half a second (wobble) per 10 tiles, the mean distance from the planned
-path, and the ticks for each tile.
+robot drives: the distance, the speed on straight runs more than 4 tiles from
+the goal as a share of the top speed on the terrain under the tank, the share
+of those ticks with the brake key, the share of moving ticks with a turn key,
+the turns the other way within half a second (wobble) per 10 tiles, the
+changes of heading per 10 tiles on land (each is a kink in the track of the
+tank, which moves only along its 16 headings), the mean distance from the
+planned path, and the ticks for each tile.
 
 ```bash
 Simulator/run-scenarios.py --out /tmp/drive --only road-straight diagonal-grass corridor-turns

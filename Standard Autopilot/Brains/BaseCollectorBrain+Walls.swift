@@ -20,9 +20,10 @@ extension BaseCollectorBrain {
     /// The distance along the path within which the brain looks for a wall.
     var wallLookAhead: Float { 5.0 }
 
-    /// Follows `path`. When a wall on the path is near, the tank stops and
-    /// shoots it to rubble first.
-    func followPathBreakingWalls(_ path: PathResult, cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+    /// Follows `path` with the path `tolerance` of `SteeringController`. When a
+    /// wall on the path is near, the tank stops and shoots it to rubble first.
+    func followPathBreakingWalls(_ path: PathResult, cmd: GSRobotCommandState, gameState: GSRobotGameState,
+                                 tolerance: Float) {
         if let wall = nextWall(on: path, gameState: gameState) {
             let dist = distance(gameState.tankposition, wall.vec2f)
             if dist <= wallShootDistance && gameState.tankhasboat == 0
@@ -31,7 +32,7 @@ extension BaseCollectorBrain {
                 return
             }
         }
-        applySteeringToCmd(steering.followPath(path, gameState: gameState), cmd: cmd)
+        applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: tolerance), cmd: cmd)
     }
 
     /// Stops the tank, turns it toward `wall`, sets the gun range and fires

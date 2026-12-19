@@ -53,8 +53,10 @@ Next.
    nearby, and fights that the brain starts and ends. Ship a network as a
    resource of the robot only after it holds more bases. Install PyTorch
    only for gradient methods, such as a network that copies recorded moves.
-3. **Straighter steering.** In games against a person, the tank does not
-   drive quite straight. Measure the wobble before a change.
+3. **Straighter steering.** Done in part: for plain travel, the tank keeps
+   its heading within a path tolerance (see PROGRESS.md). Near walls the
+   tank still changes heading often, and a narrow tolerance there did not
+   help.
 4. **Shots at enemy builders.** See item 6 under Next.
 5. **Cover cleared by pillboxes.** When no firing spot can see a pillbox,
    stand behind the cover on the line of fire of an enemy or neutral

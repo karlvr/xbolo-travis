@@ -30,7 +30,7 @@ The brain has two layers:
 | `FireLines.swift` | The lines along which friendly pillboxes fire at the enemy tank that they target, and the queries that test a position or a walk against them. |
 | `PillHeat.swift` | Estimates how often each pillbox fires, from the armour changes that the player sees. |
 | `Navigation.swift` | A* path search over the map, with costs for terrain and danger, on foot and in a boat. It can plan through walls that the tank shoots on the way, and back to a boat and across the sea. It can add a cost for the tiles within 9 tiles of enemy tanks, for a retreat. |
-| `Steering.swift` | Turns a target or a path into accelerate, brake and turn keys. It follows a path by pure pursuit and brakes for corners and arrivals. |
+| `Steering.swift` | Turns a target or a path into accelerate, brake and turn keys. It follows a path by pure pursuit and brakes for corners and arrivals. Each call gives a path tolerance: for plain travel the tank keeps its heading while it stays within 0.35 tiles of the path on open ground, and for a sortie, an escape or a defence post it follows the path exactly. Near walls it always follows the path exactly. |
 | `TankMotion.swift` | Measures the velocity and the turn rate of each enemy tank from its exact positions over the last ticks, because the player sees its heading only in 16 steps. Only a lasting turn counts. |
 | `ShellDodger.swift` | Changes the speed of the tank so that approaching shells miss. It reads the tank and the shells as plain values, and its hit distance and look-ahead are settings. |
 | `WallTake.swift` | Plans a wall or a pillbox that stops a pillbox's shells while the tank shoots it, and finds the directions in which the tank's shells pass it. |

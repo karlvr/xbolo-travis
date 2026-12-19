@@ -74,7 +74,7 @@ extension BaseCollectorBrain {
                 planPathToTarget(from: tankTile, to: site.stand, breakWalls: true, allowBoats: false)
             }
             if let path = currentPath, !path.isEmpty {
-                followPathBreakingWalls(path, cmd: cmd, gameState: gameState)
+                followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
             } else {
                 cmd.decelerate = true
             }

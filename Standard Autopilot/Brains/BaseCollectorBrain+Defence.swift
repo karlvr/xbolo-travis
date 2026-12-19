@@ -177,7 +177,7 @@ extension BaseCollectorBrain {
             }
         }
         if let path = currentPath, !path.isEmpty {
-            applySteeringToCmd(steering.followPath(path, gameState: gameState), cmd: cmd)
+            applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.exactPath), cmd: cmd)
         } else {
             cmd.decelerate = true
         }

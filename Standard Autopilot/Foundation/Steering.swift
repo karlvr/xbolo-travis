@@ -117,9 +117,24 @@ class SteeringController {
     /// corridor one tile wide.
     private let preciseLookahead: Float = 0.6
 
-    /// Follow a path by steering to a point a short distance ahead of the
-    /// tank along the line through the tile centres of the path.
-    func followPath(_ path: PathResult, gameState: GSRobotGameState) -> SteeringOutput {
+    /// The path tolerance for a goal that needs the exact path, such as a
+    /// sortie to a firing spot, a wall take, an escape or a defence post.
+    static let exactPath: Float = 0
+    /// The path tolerance for plain travel. The tank moves only along its 16
+    /// headings, so a path between two headings needs a change of heading now
+    /// and then. Within this distance in tiles of the path, the tank keeps its
+    /// heading, so the changes are rare and the straight runs long. The centre
+    /// of the tank stays in the tiles of the path.
+    static let travelTolerance: Float = 0.35
+
+    /// Follows a path by steering to a point a short distance ahead of the
+    /// tank along the line through the tile centres of the path. On open
+    /// ground, the tank keeps its heading while it stays within `tolerance`
+    /// tiles of the path and the heading points within one step of the aim
+    /// point: use `exactPath` when the goal needs the exact path, and
+    /// `travelTolerance` for plain travel. Near walls the tank follows the path
+    /// exactly, whatever the tolerance.
+    func followPath(_ path: PathResult, gameState: GSRobotGameState, tolerance: Float) -> SteeringOutput {
         let tankPos = gameState.tankposition
         let waypoints = path.waypoints
 
@@ -169,6 +184,19 @@ class SteeringController {
         }
 
         var output = steerToward(target: point, gameState: gameState, stopAtTarget: isPathEnd)
+
+        // On open ground, keep the heading while the tank stays within the
+        // tolerance of the path and the heading points within one step of the
+        // aim point. Near walls a narrow tolerance gave more changes, not
+        // fewer.
+        if tolerance > 0 && !precise && !isPathEnd && (output.left || output.right)
+            && bestDistSq < tolerance * tolerance {
+            let heading = headingToRadians(Int(gameState.tankheading))
+            if abs(normalizeAngle(angleTo(from: tankPos, to: point) - heading)) <= .pi / 8 {
+                output.left = false
+                output.right = false
+            }
+        }
 
         // Near walls, brake when the tank cannot slow down to the speed of the
         // next corner before it reaches it. The tank keeps its speed when it

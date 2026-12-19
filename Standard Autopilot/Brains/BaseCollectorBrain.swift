@@ -839,7 +839,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             planPathToTarget(from: tankTile, to: target)
         }
         if let path = currentPath, !path.isEmpty {
-            applySteeringToCmd(steering.followPath(path, gameState: gameState), cmd: cmd)
+            applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.exactPath), cmd: cmd)
         } else {
             cmd.decelerate = true
         }
@@ -911,7 +911,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
 
         // Follow the path
         if let path = currentPath, !path.isEmpty {
-            followPathBreakingWalls(path, cmd: cmd, gameState: gameState)
+            followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.travelTolerance)
         } else {
             // No path found — stop and wait for the next scheduled replan.
             cmd.decelerate = true
@@ -1109,7 +1109,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
 
         // Follow path to friendly base
         if let path = currentPath, !path.isEmpty {
-            let steer = steering.followPath(path, gameState: gameState)
+            let steer = steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance)
             applySteeringToCmd(steer, cmd: cmd)
         } else {
             // No path to friendly base — stop and wait for the next scheduled replan
@@ -1284,7 +1284,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
 
         // Follow the path
         if let path = currentPath, !path.isEmpty {
-            followPathBreakingWalls(path, cmd: cmd, gameState: gameState)
+            followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.travelTolerance)
         } else {
             // Can't reach explore target — wait for replan. exploreFailCount
             // is incremented in planPathToTarget when pathfinding fails.

@@ -243,7 +243,7 @@ extension BaseCollectorBrain {
                 }
             }
             if let path = currentPath, !path.isEmpty {
-                followPathBreakingWalls(path, cmd: cmd, gameState: gameState)
+                followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
             }
             return
         }
@@ -445,7 +445,7 @@ extension BaseCollectorBrain {
             attack.coverLimit = (found?.coverShells ?? 0) > 0 ? found!.coverShells + 1 : 0
         }
         if let path = currentPath, !path.isEmpty {
-            followPathBreakingWalls(path, cmd: cmd, gameState: gameState)
+            followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
         } else {
             cmd.decelerate = true
         }
@@ -619,7 +619,7 @@ extension BaseCollectorBrain {
                 }
             }
             if let path = currentPath, !path.isEmpty {
-                applySteeringToCmd(steering.followPath(path, gameState: gameState), cmd: cmd)
+                applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.exactPath), cmd: cmd)
             }
             return
         }
