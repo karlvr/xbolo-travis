@@ -34,6 +34,11 @@ struct WallTake {
     /// The tile out of the pillbox's range where the tank waits while the
     /// builder builds the walls. The builder can walk from it to each wall.
     let staging: TilePos
+    /// The slow tiles of the lane from `spot` to `staging` on which the
+    /// builder lays road before it builds the walls, nearest to `staging`
+    /// first. The tank drives in and out of the pillbox's range along the
+    /// lane.
+    var roads: [TilePos] = []
 }
 
 /// The directions in which a tank shell from one position hits a pillbox.
@@ -171,8 +176,9 @@ extension WorldModel {
 
     /// Returns the land tile on the line from `pill` through `spot`, about
     /// `distance` tiles from the pillbox, out of the range of every hostile
-    /// pillbox, or nil when there is none within a tile of that point.
-    private func stagingTile(for pill: TilePos, through spot: TilePos, distance wanted: Float) -> TilePos? {
+    /// pillbox and a tile from water, or nil when there is none within 3
+    /// tiles of that point.
+    func stagingTile(for pill: TilePos, through spot: TilePos, distance wanted: Float) -> TilePos? {
         let dx = Float(spot.x - pill.x), dy = Float(spot.y - pill.y)
         let length = max(sqrtf(dx * dx + dy * dy), 0.001)
         let ideal = Vec2f(x: pill.vec2f.x + dx / length * wanted, y: pill.vec2f.y + dy / length * wanted)
@@ -184,6 +190,12 @@ extension WorldModel {
                 let tile = TilePos(x: centre.x + ox, y: centre.y + oy)
                 guard tile.floatDistance(to: pill) > Self.pillRange + 0.6, !isWaterTile(at: tile),
                       movementCost(at: tile) != nil, pillsThreatening(tile).isEmpty else { continue }
+                // A tank that drives fast to the tile can slide one tile past
+                // it, so the tile keeps a tile from water.
+                let nearWater = (-1...1).contains { ny in
+                    (-1...1).contains { nx in isWaterTile(at: TilePos(x: tile.x + nx, y: tile.y + ny)) }
+                }
+                if nearWater { continue }
                 let d = distance(tile.vec2f, ideal)
                 if d < bestDistance {
                     best = tile
@@ -192,6 +204,50 @@ extension WorldModel {
             }
         }
         return best
+    }
+
+    /// Returns a plan to drive onto the tile `dead` while the live hostile
+    /// pillbox `cover` can fire at it, or nil when there is none: one wall
+    /// on the line of fire from `cover` to `dead`, and a waiting tile on
+    /// that line beyond `dead`, out of range. A tank that drives from the
+    /// waiting tile straight to `dead` stays on that line, so the wall stops
+    /// the shells of `cover`, 5 of them.
+    func shieldedPickup(of dead: TilePos, from cover: PillInfo) -> WallTake? {
+        let length = cover.pos.floatDistance(to: dead)
+        guard length > 1.5,
+              let staging = stagingTile(for: cover.pos, through: dead, distance: Self.wallStagingDistance) else { return nil }
+        let wall = pillShotTiles(from: cover.pos, to: dead.vec2f, maxDistance: min(3.6, length - 1)).first { tile in
+            isWall(at: tile) || (canBuildWall(at: tile) && builderCanWalk(from: staging.vec2f, to: tile))
+        }
+        guard let shield = wall else { return nil }
+        return WallTake(spot: dead, coverWalls: [], walls: [shield], staging: staging)
+    }
+
+    /// Returns true when the builder can lay road on `pos` and a tank drives
+    /// slower there than on grass: swamp, craters and rubble.
+    func isSlowRoadSite(_ pos: TilePos) -> Bool {
+        switch tile(at: pos) {
+        case .swampTile, .craterTile, .rubbleTile:
+            return base(at: pos) == nil
+        default:
+            return false
+        }
+    }
+
+    /// Returns the slow tiles on the straight line from `from` to `to`, both
+    /// included, in order from `from`.
+    func laneRoadTiles(from: TilePos, to: TilePos) -> [TilePos] {
+        let a = from.vec2f, b = to.vec2f
+        let steps = max(1, Int((distance(a, b) / 0.25).rounded(.up)))
+        var tiles: [TilePos] = []
+        for i in 0...steps {
+            let t = Float(i) / Float(steps)
+            let pos = tilePosFromVec2f(Vec2f(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
+            if tiles.last != pos && !tiles.contains(pos) && isSlowRoadSite(pos) {
+                tiles.append(pos)
+            }
+        }
+        return tiles
     }
 
     /// Returns a plan to shoot `pill` from behind up to `wallCount` walls, from
@@ -251,7 +307,9 @@ extension WorldModel {
                 guard !walls.isEmpty || !coverWalls.isEmpty else { continue }
                 let score = Float(coverWalls.count) * 200 + Float(wallCount - walls.count) * 100 + spot.floatDistance(to: near)
                 if best == nil || score < best!.score {
-                    best = (WallTake(spot: spot, coverWalls: coverWalls, walls: walls, staging: staging), score)
+                    best = (WallTake(spot: spot, coverWalls: coverWalls, walls: walls, staging: staging,
+                                     roads: TakeParameters.active.laneRoads > 0 ? laneRoadTiles(from: staging, to: spot) : []),
+                            score)
                 }
             }
         }

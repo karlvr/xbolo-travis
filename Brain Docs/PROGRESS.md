@@ -158,6 +158,56 @@ first sortie killed the pillbox. A firing spot on the far side of the
 pillbox made the tank drive past it, so the plan uses only spots on the
 tank's side.
 
+### Pillbox takes
+
+`take-range.py` plays short games alone with one or two neutral pillboxes and
+measures each take from the first entry into a pillbox's range to the last
+capture (24 games for each setup).
+
+| Setup | `brain`: taken, median time, armour lost | Now |
+|---|---|---|
+| One pillbox on open grass | 24 of 24, 38 s, 42.7 | 24 of 24, 24 s, 5.6 |
+| One pillbox near the base | 24 of 24, 23 s, 48.5 | 24 of 24, 22 s, 6.0 |
+| One pillbox near forest | 24 of 24, 51 s, 42.1 | 24 of 24, 41 s, 7.1 |
+| Two pillboxes that cover each other | 22 of 24, 110 s, 81.4 | 24 of 24, 95 s, 16.9 |
+| One pillbox in swamp | 15 of 24, 91 s, 87.0 | 21 of 24, 77 s, 25.2 |
+
+The FAQ of rec.games.bolo gives about 30 seconds for a lone pillbox. What
+made the difference:
+
+- **The way out.** A pillbox gives each shell the sideways speed of the
+  tank, so a tank at a steady velocity is always hit, and only a change of
+  velocity makes shells miss. A tank that brakes and lets the hits push it
+  out takes about 5 hits. One that turns to face away while it accelerates,
+  as soon as the last wall falls, takes almost none. An exit across the
+  line of fire (110°) was the worst. The way out turns from deep water and
+  walls, and the tank brakes in time at the end, so that it does not slide
+  into water.
+- **Walls for every take, and a second sortie.** Two walls take a full
+  pillbox to about 8 armour. Then the builder builds the walls again, as
+  few as the next sortie needs, and the tank goes back in when the pillbox
+  is cool enough for that sortie to kill it.
+- **Shells in flight.** A pillbox's shells in flight still hit after it
+  dies. The tank now waits out of their way before it drives over the dead
+  pillbox. Before, it drove into them and took 2 or 3 hits.
+- **Road lanes.** On swamp the tank took about 8 hits on the way out. The
+  builder now lays road on the slow tiles of the lane first.
+- **The dead pillbox next to a live one.** A rule that left it until the
+  live one died too cut the armour of pair takes from 23.5 to 17.7 on the
+  range, but alone on Everard Island the robot held 1 to 1.5 fewer
+  pillboxes at 30 minutes, and on Training Barrage 42 instead of 48. It is
+  gone. Now, with no enemy tank near and the live pillbox calm, the builder
+  walls the live pillbox off and the tank drives in behind the wall. That
+  gives the same 16.9 armour, and alone it is level.
+
+Alone on Everard Island the robot now holds 9.0 and 11.0 pillboxes at 30
+minutes in tournament and open games, against 9.0 and 10.0, with 67 and 79
+deaths against about 100 and 97. Against `brain`: pillbox duels +0.16 ±
+0.07 pillboxes and +0.08 ± 0.06 defended bases, open duels +0.07 ± 0.02
+pillboxes, four-player games +0.04 ± 0.03, tournament duels level in bases
+(−0.08 ± 0.14), 43 of 43 scenarios with 92 pillbox captures against 62, and
+Training Barrage 48 of 48.
+
 ### Games against a person
 
 Three games against a person with two or three robot players showed:
@@ -986,6 +1036,13 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   with 40 armour, so it meets the robot on the way to its home 25 tiles
   away. Of 234 sieges, 198 ended before the pillbox lost armour, and 126
   ended in a fight. The change is in `build/bench/siege2.patch`.
+- **Pillbox takes.** See the section on pillbox takes: walls for every
+  take, an exit straight away at full speed when the last wall falls, a
+  second sortie behind rebuilt walls, road lanes on slow ground, a wait for
+  the shells in flight, a repair of a dead block pillbox, and a wall
+  against a live pillbox for the pickup of a dead one next to it.
+  `TakeParameters` holds the choices. A rule that left a dead pillbox next
+  to a live one for later cost time alone, so it is gone.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.

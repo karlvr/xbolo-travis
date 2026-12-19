@@ -366,6 +366,24 @@ Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.x
 Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --workers --ticks 3000
 ```
 
+## Take range
+
+`take-range.py` measures how fast and how cheaply a robot takes neutral
+pillboxes. Each game is short and alone: a start next to a base, open grass,
+and pillboxes in a place that the seed chooses. The setups are `open` (one
+pillbox 14 to 22 tiles from the base), `near` (one pillbox 9 to 12 tiles
+away), `forest` (one pillbox with a block of forest near it) and `pair` (two
+pillboxes 3 to 5 tiles apart, which cover each other). For each setup, the
+tool prints the share of games with every pillbox taken, and for those
+takes the median and mean seconds from the first entry into a pillbox's
+range to the last capture, the armour lost, the deaths and the shells fired.
+`--params` sets the take values (`TakeParameters`) of a robot built for
+tuning, and `--keep` keeps the traces and logs.
+
+```bash
+Simulator/take-range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --seeds 24
+```
+
 ## Driving report
 
 `drive-report.py` reads the traces and events of runs and prints how the
@@ -408,7 +426,10 @@ Simulator/drive-report.py /tmp/drive/*
   a robot's estimates. A `hit` event records each fall of the tank's
   armour, with the armour lost and the distances to the nearest enemy tank
   (`tank`) and to the nearest live pillbox that is not the player's
-  (`pill`), or -1 when there is none. They show what likely fired.
+  (`pill`), or -1 when there is none. They show what likely fired. A
+  `tile` event records each change of a tile, such as a wall that the
+  builder builds or that shells damage, and a `pillshells` event each new
+  shell of a pillbox in flight.
 - `map.png`: the tiles that the player knows around the trail and the bases,
   with the trail (blue at the start, red at the end), deaths, captures and the
   last planned path.

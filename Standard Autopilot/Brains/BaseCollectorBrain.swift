@@ -608,6 +608,12 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         case .buildingBoat:
             return boatSite.map { tilePosFromVec2f(lastTankPosition) != $0.stand } ?? false
         case .attackingPill:
+            // While the builder builds the walls, the tank waits on purpose
+            // at the staging tile.
+            if let attack = pillAttack, case .buildingWalls = attack.phase, let take = attack.take,
+               tilePosFromVec2f(lastTankPosition).distance(to: take.staging) <= 1 {
+                return false
+            }
             return !(pillAttack?.underFire ?? false)
         case .defending:
             // On its stand tile, the tank waits on purpose.

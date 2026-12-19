@@ -1,0 +1,99 @@
+import Foundation
+
+/// The values that shape how the brain attacks and takes a pillbox: the walls
+/// that it builds, where it fires from, and when a sortie ends.
+///
+/// Use `active` for the values of this process. A tuning build reads changes
+/// from a JSON file, so that a search can measure other values on the take
+/// range without a new build.
+struct TakeParameters: Equatable {
+    /// The walls that the builder builds for one attack.
+    var wallCount: Float
+    /// The distance from the pillbox in tiles at which the tank stops and
+    /// fires, when its shells reach the pillbox.
+    var firingDistance: Float
+    /// How much closer than `firingDistance` a firing spot may lie, in tiles.
+    var spotDepth: Float
+    /// The least armour at which the tank stops firing.
+    var ceaseArmour: Float
+    /// The most armour at which the tank stops firing.
+    var ceaseMaxArmour: Float
+    /// When 1, the brain builds walls for every attack that it can build
+    /// them for, not only when one sortie without them cannot kill the
+    /// pillbox.
+    var alwaysWalls: Float
+    /// The least armour with which the tank starts an attack.
+    var minArmour: Float
+    /// When 1, the tank leaves the range of the pillbox by a turn to the
+    /// side while it accelerates, so that the shells of the pillbox miss.
+    /// When 0, it brakes and the hits push it out.
+    var dodgeExit: Float
+    /// The angle in degrees between the way out and the line from the
+    /// pillbox to the tank.
+    var dodgeAngle: Float
+    /// When the tank stops firing behind walls: 0 when its armour runs low,
+    /// 1 when the last wall in the line of fire is damaged, 2 when the last
+    /// wall is gone.
+    var exitAtWalls: Float
+    /// When 1, after a sortie behind walls the tank stays near the pillbox,
+    /// the builder builds the walls again, and the tank attacks again when
+    /// the pillbox is cool enough for the next sortie to kill it.
+    var walledRetry: Float
+    /// When 1, an attack on a damaged pillbox builds only the walls that
+    /// one sortie needs to kill it, after the pillbox cools to the
+    /// interval `fewerWallsInterval`.
+    var fewerWalls: Float
+    var fewerWallsInterval: Float
+    /// When 1, the builder first lays road on the slow tiles of the lane
+    /// from the firing spot to the waiting tile, so that the tank drives in
+    /// and out fast.
+    var laneRoads: Float
+    /// When 1, the tank picks up a dead pillbox in the reach of a calm live
+    /// pillbox from behind a wall that the builder builds on the line of
+    /// fire, while no enemy tank is near. With an enemy tank near, it drives
+    /// in at once.
+    var shieldPickup: Float
+
+    /// The values that the robot ships with.
+    static let initial = TakeParameters(
+        wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
+        alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1)
+
+    /// The names of the values in the JSON file of a tuning build.
+    static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
+        ("wallCount", \.wallCount), ("firingDistance", \.firingDistance), ("spotDepth", \.spotDepth),
+        ("ceaseArmour", \.ceaseArmour), ("ceaseMaxArmour", \.ceaseMaxArmour),
+        ("alwaysWalls", \.alwaysWalls), ("minArmour", \.minArmour),
+        ("dodgeExit", \.dodgeExit), ("dodgeAngle", \.dodgeAngle), ("exitAtWalls", \.exitAtWalls),
+        ("walledRetry", \.walledRetry), ("fewerWalls", \.fewerWalls), ("fewerWallsInterval", \.fewerWallsInterval),
+        ("laneRoads", \.laneRoads), ("shieldPickup", \.shieldPickup),
+    ]
+
+    /// The values of this process: `initial`, with the changes from a JSON
+    /// file in a tuning build (see `overridden()`).
+    static let active = TakeParameters.initial.overridden()
+
+    /// Returns these values, or in a tuning build the values with the changes
+    /// from the JSON file that the environment variable `XBTAKEPARAMS` names.
+    /// A robot without the compilation condition `FIGHT_TUNING` returns these
+    /// values and reads no file.
+    func overridden() -> TakeParameters {
+        #if FIGHT_TUNING
+        guard let path = ProcessInfo.processInfo.environment["XBTAKEPARAMS"],
+              let data = FileManager.default.contents(atPath: path),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Double] else { return self }
+        var result = self
+        for (name, value) in object {
+            guard let field = Self.fields.first(where: { $0.name == name }) else {
+                NSLog("[Brain] Unknown take parameter %@", name)
+                continue
+            }
+            result[keyPath: field.path] = Float(value)
+        }
+        return result
+        #else
+        return self
+        #endif
+    }
+}
