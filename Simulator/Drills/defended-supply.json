@@ -1,5 +1,5 @@
 {
-  "description": "Defended supply drill: each side starts next to a home base that two of its own pillboxes cover. Five neutral bases without pillboxes lie between the homes, two on each side and one in the middle. The home base is the only supply that the owner keeps for long. Use it for changes that attack or defend a defended supply: versus.py reports the shells that the opponent draws from its bases, and the defended bases and pillboxes that each side holds.",
+  "description": "Defended supply drill: each side starts next to a home base that two of its own pillboxes cover. Five neutral bases without pillboxes lie between the homes, two on each side and one in the middle. The home base is the only supply that the owner keeps for long. Tanks respawn at eight starts around the coast, so a tank that dies does not always come back next to its home. Use it for changes that attack or defend a defended supply: versus.py reports the shells that the opponent draws from its bases, and the defended bases and pillboxes that each side holds.",
   "ticks": 45000,
   "gameType": "tournament",
   "opponents": 1,
@@ -21,7 +21,7 @@
     4
   ],
   "map": [
-    "--------------------------------------------",
+    "--------s-------------s------------s--------",
     "-..........................................-",
     "-..................TTTTT...................-",
     "-..................TTTTT...................-",
@@ -43,6 +43,6 @@
     "-...................TTTTT..................-",
     "-...................TTTTT..................-",
     "-..........................................-",
-    "--------------------------------------------"
+    "--------s-------------s------------s--------"
   ]
 }

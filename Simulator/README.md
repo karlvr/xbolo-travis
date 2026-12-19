@@ -223,8 +223,13 @@ shells that the opponent draws from its bases (`gamestats.py`).
 - `Drills/defended-supply.json`: each side starts next to a home base that
   two of its own pillboxes cover, and five neutral bases without pillboxes
   lie between the homes. Use it for changes that attack or defend a
-  defended supply. With `brain` on both sides, neither home base ever fell
-  in 16 games, while the open bases changed hands about 38 times a game.
+  defended supply. Tanks respawn at eight starts around the coast. With
+  `brain` on both sides, neither home base ever fell, while the open bases
+  changed hands about 38 times a game.
+
+`versus.py` leaves out a seed and seat in which a game of either robot
+stopped early, and names them. The engine can stop a game with the
+assertion `dir < k2Pif` in `sendclhittank` (`client.c`).
 
 `--style` sets the play style of the opponent (`PlayStyle.swift`), through
 the environment variable `XBSTYLE` of the opponent process (the simulator

@@ -45,7 +45,8 @@ MEASURES = [
 
 def play(sim, robot, opponent, style, scenario, seed, order, run_dir, game_type, ticks):
     """Plays one game of `robot` against `opponent` and returns the measures of
-    `robot`. With order "first", `robot` is the first player."""
+    `robot`, or None when the game stopped early. With order "first",
+    `robot` is the first player."""
     os.makedirs(run_dir, exist_ok=True)
     first, second = (robot, opponent) if order == "first" else (opponent, robot)
     command = [sim, "--scenario", scenario, "--seed", str(seed), "--out", run_dir, "--opponents", "1",
@@ -61,6 +62,9 @@ def play(sim, robot, opponent, style, scenario, seed, order, run_dir, game_type,
     env["XBSTYLE"] = "" if order == "first" else style
     env["XBOPPONENTSTYLE"] = style if order == "first" else ""
     subprocess.run(command, capture_output=True, text=True, env=env)
+    if not os.path.exists(os.path.join(run_dir, "summary.json")):
+        # The simulator stopped before the end of the game.
+        return None
     trace = os.path.join(run_dir, "trace.jsonl")
     if os.path.exists(trace):
         os.remove(trace)
@@ -113,6 +117,11 @@ def main():
         for (name, _, seed, order), measures in pool.map(run, jobs):
             results[(name, seed, order)] = measures
 
+    failed = sorted({(s, o) for (_, s, o), m in results.items() if m is None})
+    games = [g for g in games if g not in failed]
+    if failed:
+        print(f"Left out {len(failed)} seeds and seats in which a game stopped early: "
+              + ", ".join(f"{o} {s}" for s, o in failed))
     print(f"{len(games)} games for each robot against the {args.style} opponent. Runs in {out_dir}")
     print(f"{'measure per game':42s} {'A':>8s} {'B':>8s}   A minus B")
     for key, label in MEASURES:

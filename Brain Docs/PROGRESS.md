@@ -945,6 +945,14 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     preference never reaches the enemy's real supply. Neither home base
     fell in any game. To cut a defended supply, the robot must take the
     pillboxes of the enemy's home base first.
+- **Not yet working: sieges of defended enemy bases.** Before an open
+  hostile base, the brain attacked a live pillbox that covers a hostile base
+  while no enemy tank was within 15 tiles of it. In the defended-supply
+  drill (128 games for each robot) it never took the enemy's home base, and
+  it held 0.37 ± 0.04 fewer bases per game. Of 801 sieges, 689 ended before
+  the pillbox lost any armour: the tank broke off for a fight (371), for the
+  defence of its own bases (186), or got stuck on the way to its firing
+  spot. The change is in `build/bench/siege1.patch`.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.
