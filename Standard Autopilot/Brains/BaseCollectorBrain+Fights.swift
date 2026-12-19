@@ -160,8 +160,15 @@ extension BaseCollectorBrain {
     /// gives 5 armour each 50 ticks, and a tank that leaves it gets none. Use
     /// this in a state where the tank waits on a base.
     func defendBase(cmd: GSRobotCommandState, gameState: GSRobotGameState) {
-        guard gameState.tankshells > 0, gameState.tankhasboat == 0,
-              gameState.tick - lastHitTick < defendBaseTicks else { return }
+        guard gameState.tick - lastHitTick < defendBaseTicks else { return }
+        aimAtNearestEnemy(cmd: cmd, gameState: gameState)
+    }
+
+    /// Turns the tank to the nearest enemy tank in gun range that it can
+    /// shoot, and sets the gun range for it. The tank fires when the gun
+    /// points at the enemy (`fireAtEnemyInLine`).
+    func aimAtNearestEnemy(cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+        guard gameState.tankshells > 0, gameState.tankhasboat == 0 else { return }
         let target = world.enemyTanks
             .filter { distance($0.position, gameState.tankposition) <= kMaxRange && hasClearShot(at: $0, gameState: gameState) }
             .min { distance($0.position, gameState.tankposition) < distance($1.position, gameState.tankposition) }

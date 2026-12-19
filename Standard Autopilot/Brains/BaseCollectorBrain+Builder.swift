@@ -109,7 +109,7 @@ extension BaseCollectorBrain {
         case .navigatingToBase, .exploring, .retreatingToRefuel, .scanning:
             return true
         case .attackingBase, .refueling, .escaping, .attackingPill, .fightingTank, .buildingBoat, .angeringPill,
-             .fetchingBuilder, .gettingTrees:
+             .fetchingBuilder, .gettingTrees, .defending:
             return false
         }
     }
@@ -204,8 +204,8 @@ extension BaseCollectorBrain {
     /// True when the tank stays with its builder: the builder is out of the
     /// tank, the tank and the builder are out of the range of hostile
     /// pillboxes, and the tank does not fight, escape, attack under pillbox
-    /// fire, anger a pillbox, retreat from an enemy tank, or retreat while the
-    /// builder cannot walk to it. The builder walks to the tank only over
+    /// fire, anger a pillbox, defend a base or a pillbox, retreat from an
+    /// enemy tank, or retreat while the builder cannot walk to it. The builder walks to the tank only over
     /// land, in a straight line, so a tank that drives away over water or
     /// round a wall leaves it behind. The tank does not fetch a builder in
     /// the range of a hostile pillbox, so it does not wait for one either.
@@ -214,7 +214,7 @@ extension BaseCollectorBrain {
               world.pillsThreatening(tilePosFromVec2f(gameState.tankposition)).isEmpty,
               world.pillsThreatening(tilePosFromVec2f(gameState.builderposition)).isEmpty else { return false }
         switch state {
-        case .fightingTank, .escaping, .angeringPill:
+        case .fightingTank, .escaping, .angeringPill, .defending:
             return false
         case .attackingPill:
             return !(pillAttack?.underFire ?? false)

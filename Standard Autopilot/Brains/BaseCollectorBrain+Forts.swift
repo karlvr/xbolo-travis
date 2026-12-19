@@ -260,6 +260,8 @@ extension BaseCollectorBrain {
         switch state {
         case .refueling, .scanning, .angeringPill, .gettingTrees, .buildingBoat:
             return true
+        case .defending:
+            return defence.map { tilePosFromVec2f(lastTankPosition) == $0.stand } ?? false
         case .navigatingToBase, .attackingBase, .retreatingToRefuel, .exploring, .escaping, .attackingPill,
              .fightingTank, .fetchingBuilder:
             return false

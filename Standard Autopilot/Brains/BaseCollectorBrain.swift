@@ -35,6 +35,7 @@ enum BrainState {
     case angeringPill          // Shooting a friendly pillbox so that it fires fast at an enemy tank
     case fetchingBuilder       // Driving to the builder, which cannot walk back to the tank
     case gettingTrees          // Driving to forest and sending the builder for trees that a goal needs
+    case defending             // Driving to a defended base or a friendly pillbox that an enemy tank threatens, and fighting from there
 }
 
 /// The stocks of the tank on this step, for the decisions that do not get the
@@ -168,6 +169,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The step count from which the tank waits for its builder, or nil
     /// while it does not wait.
     var builderWaitSince: Int?
+    /// What the tank defends in the state `defending`.
+    var defence: Defence?
     /// The position of the builder on this step, when it is out of the tank.
     var lastBuilderPosition = Vec2f(x: 0, y: 0)
     /// The river tile on which the builder builds a boat, and the land tile
@@ -415,6 +418,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         considerFight(gameState: gameState)
         considerAngeringPill(gameState: gameState)
         considerLeavingFireLine(gameState: gameState, tankTile: tankTile)
+        considerDefending(gameState: gameState, tankTile: tankTile)
         considerFetchingBuilder(gameState: gameState, tankTile: tankTile)
 
         // Run state machine
@@ -445,6 +449,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             handleFetchingBuilder(cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .gettingTrees:
             handleGettingTrees(cmd: cmd, gameState: gameState, tankTile: tankTile)
+        case .defending:
+            handleDefending(cmd: cmd, gameState: gameState, tankTile: tankTile)
         }
 
         // Fire at an enemy tank in the line of fire, in any state. The fight
@@ -592,6 +598,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             return boatSite.map { tilePosFromVec2f(lastTankPosition) != $0.stand } ?? false
         case .attackingPill:
             return !(pillAttack?.underFire ?? false)
+        case .defending:
+            // On its stand tile, the tank waits on purpose.
+            return defence.map { tilePosFromVec2f(lastTankPosition) != $0.stand } ?? false
         case .scanning, .attackingBase, .refueling, .fightingTank, .angeringPill:
             return false
         }
@@ -621,6 +630,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             return tilePosFromVec2f(lastBuilderPosition)
         case .gettingTrees:
             return treeTrip?.forest
+        case .defending:
+            return defence?.stand
         case .scanning:
             return nil
         }
@@ -1412,8 +1423,10 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         func armour(_ base: BaseInfo) -> Float {
             return hostileArmour.armour(of: base.number, at: gameTick) ?? BaseArmourEstimates.maxArmour
         }
+        // A hostile base near the player's area is where the enemy refuels
+        // to attack it, so it costs less.
         func hostileCost(_ base: BaseInfo) -> Float {
-            return cost(base) + 0.5 * armour(base)
+            return cost(base) + 0.5 * armour(base) - (isNearOwnArea(base) ? nearAreaBonus : 0)
         }
         let canShoot = stocks.shells > Int32(kLowShellsThreshold)
         // A tank that carries pillboxes to put down does not attack a base:

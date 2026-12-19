@@ -857,6 +857,14 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   duels -0.10 ± 0.14 (713 against 789), open duels -0.11 ± 0.12 (879 against
   1011), four-player tournament games -0.07 ± 0.15, pillbox duels -0.22 ±
   0.16 (1207 against 1330).
+- **Defended bases.** A friendly base that a live friendly pillbox covers is
+  defended. The tank goes to a defended base within 30 tiles, or else to a
+  friendly pillbox, that a visible enemy tank threatens, and fights from
+  there (the state `defending`). The choice of the next base counts a
+  hostile base within 20 tiles of the player's area as 15 tiles nearer. In
+  robot duels neither makes a measurable difference (bases held +0.00 ±
+  0.14 and -0.00 ± 0.14 in tournament duels), because a pillbox covers a
+  friendly base only 3 to 5% of the time.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.
@@ -1008,6 +1016,21 @@ of the tuned robot against the old one: tournament duels +0.00 ± 0.14 (636
 against 729), open duels -0.15 ± 0.12 (739 against 957), four-player
 tournament games +0.02 ± 0.16 (246 against 261). The tuned robot dies less,
 but it does not hold more bases, so the old values stay.
+
+Orders of goals that put pillboxes before bases (2026-11-30 to 2026-12-19),
+against the robot before, defended bases held and all bases held per game,
+and the deaths in tournament duels:
+
+| Order | Defended, open duels | Bases, tournament | Bases, open | Deaths |
+|---|---|---|---|---|
+| A pillbox for each undefended base before far bases | +0.48 | -2.07 | -3.96 | 901 against 484 |
+| The same, with neutral bases first | +0.21 | -1.48 | -2.23 | 886 against 434 |
+| The same, with pillboxes only 20 s after the last enemy | +0.02 | -1.61 | -0.52 | 469 against 505 |
+
+On the order before, a pillbox near a friendly base in place of a hostile
+base more than 20 tiles away, while no enemy tank was in sight for 20
+seconds, held -0.50 ± 0.14 bases in tournament duels and -0.58 ± 0.12 in
+open duels.
 
 ## Open problems
 
