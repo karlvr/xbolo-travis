@@ -953,6 +953,16 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   the pillbox lost any armour: the tank broke off for a fight (371), for the
   defence of its own bases (186), or got stuck on the way to its firing
   spot. The change is in `build/bench/siege1.patch`.
+- **Not yet working: sieges after a kill.** The siege started only within
+  30 seconds of the kill of the pillbox's owner (the armour estimate of
+  `EnemyWatch` below 0), and it did not stop for a defence or for a fight
+  that it could avoid. In the same drill it never took the enemy's home
+  base either, held 0.13 ± 0.03 fewer bases per game, and the enemy's supply
+  did not fall (-6 ± 6 shells per game). The robot usually kills the enemy
+  in the middle or on its own side, and the enemy respawns after 6 seconds
+  with 40 armour, so it meets the robot on the way to its home 25 tiles
+  away. Of 234 sieges, 198 ended before the pillbox lost armour, and 126
+  ended in a fight. The change is in `build/bench/siege2.patch`.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.
