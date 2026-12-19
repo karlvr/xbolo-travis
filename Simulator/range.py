@@ -37,19 +37,102 @@ import arena  # noqa: E402
 # speed of a tank on grass is 2.34 tiles per second.
 TARGETS = [("still", 0.0), ("straight", 1.5), ("straight", 2.3), ("circle", 1.5), ("circle", 2.3),
            ("zigzag", 1.5), ("zigzag", 2.3)]
+# The builder targets: the target tank stands 9 to 9.5 tiles from the robot,
+# out of the reach of a fight, and its builder builds road this many tiles
+# from it, between the tanks. The farther the builder works from its tank,
+# the nearer it comes to the robot.
+BUILDER_REACHES = [4.5, 5.5, 6.5]
+BUILDER_DISTANCE = (9.0, 9.5)
+# The worker arena: on the mixed layout, the target tank stands 9 to 9.5
+# tiles from the robot, and its builder goes on random jobs up to this many
+# tiles from it: trees from forest, and road on swamp, craters, rubble and
+# grass. The robot's own builder goes for a tree every this many seconds in
+# the games with errands.
+WORKER_REACH = 7
+ROBOT_ERRAND_SECONDS = 6
+
+
+def play_workers(sim, robot, errands, seed, run_dir, ticks, keep):
+    """Plays one game in the worker arena and returns a dictionary: the
+    robot's shells, the target's builder deaths and the terrain classes under
+    them, the ticks, the robot's ticks in the state shootingBuilder, and the
+    deaths of the robot's own builder."""
+    os.makedirs(run_dir, exist_ok=True)
+    fight = arena.make_fight(seed, "mixed", min_distance=BUILDER_DISTANCE[0], max_distance=BUILDER_DISTANCE[1],
+                             varied=False)
+    scenario = {
+        "description": "The worker arena: the target's builder works around it.",
+        "map": fight["map"], "origin": list(arena.ORIGIN), "startDirs": fight["startDirs"],
+        "spawns": [list(s) for s in fight["spawns"]], "ticks": ticks, "opponents": 1, "gameType": "open",
+        "fixedStarts": True, "endOnDeath": True, "opponentScript": f"worker:{WORKER_REACH}",
+        "stocks": [[40, 40, 0], [TARGET_ARMOUR, 0, 0]],
+        "robotErrands": ROBOT_ERRAND_SECONDS if errands else 0,
+    }
+    path = os.path.join(run_dir, "scenario.json")
+    with open(path, "w") as f:
+        json.dump(scenario, f)
+    subprocess.run([sim, "--scenario", path, "--seed", str(seed), "--out", run_dir, "--robot", robot],
+                   capture_output=True, text=True)
+    try:
+        with open(os.path.join(run_dir, "summary.json")) as f:
+            summary = json.load(f)
+        with open(os.path.join(run_dir, "opponent-1.json")) as f:
+            target = json.load(f)
+        shoot_ticks = 0
+        with open(os.path.join(run_dir, "trace.jsonl")) as f:
+            for line in f:
+                if '"s":"shootingBuilder"' in line:
+                    shoot_ticks += 1
+    except FileNotFoundError:
+        return None
+    finally:
+        if not keep:
+            for name in ("trace.jsonl", "events.jsonl", "robot.log", "opponent-1.log", "map.png"):
+                try:
+                    os.remove(os.path.join(run_dir, name))
+                except FileNotFoundError:
+                    pass
+    return {"shells": summary["shellsFired"], "deaths": target.get("builderDeaths", 0),
+            "terrain": target.get("builderDeathTerrain", {}), "ticks": summary["ticks"], "shootTicks": shoot_ticks,
+            "ownBuilderDeaths": summary.get("builderDeaths", 0)}
+
+
+def report_workers(results):
+    """Prints the results of the worker arena, without and with errands."""
+    print(f"{'own builder':14s} {'games':>5s} {'kills':>6s} {'kills/min':>9s} {'shells/kill':>11s} "
+          f"{'forest':>7s} {'slow':>5s} {'grass/road':>10s} {'s shooting/min':>14s} {'own lost':>8s}")
+    for errands in (False, True):
+        games = results.get(errands, [])
+        kills = sum(g["deaths"] for g in games)
+        shells = sum(g["shells"] for g in games)
+        minutes = sum(g["ticks"] for g in games) / 50 / 60
+        terrain = {name: sum(g["terrain"].get(name, 0) for g in games) for name in ("fast", "grass", "forest", "slow")}
+        shooting = sum(g["shootTicks"] for g in games) / 50
+        print(f"{'out on errands' if errands else 'in the tank':14s} {len(games):5d} {kills:6d} "
+              f"{(kills / minutes if minutes else 0):9.2f} {(shells / kills if kills else float('nan')):11.1f} "
+              f"{terrain['forest']:7d} {terrain['slow']:5d} {terrain['grass'] + terrain['fast']:10d} "
+              f"{(shooting / minutes if minutes else 0):14.1f} {sum(g['ownBuilderDeaths'] for g in games):8d}")
 TARGET_ARMOUR = 40
 
 
 def play(sim, robot, pattern, speed, seed, run_dir, ticks, params, net, keep):
-    """Plays one game and returns (shells, hits, killed, ticks) of the robot."""
+    """Plays one game and returns (shells, hits, killed, ticks) of the robot.
+    For the pattern builder, hits and killed count the builder deaths of the
+    target."""
     os.makedirs(run_dir, exist_ok=True)
-    fight = arena.make_fight(seed, "grass", varied=False)
+    if pattern == "builder":
+        fight = arena.make_fight(seed, "grass", min_distance=BUILDER_DISTANCE[0], max_distance=BUILDER_DISTANCE[1],
+                                 varied=False)
+    else:
+        fight = arena.make_fight(seed, "grass", varied=False)
     scenario = {
         "description": "A shooting range: the simulator drives the target.",
         "map": fight["map"], "origin": list(arena.ORIGIN), "startDirs": fight["startDirs"],
         "spawns": [list(s) for s in fight["spawns"]], "ticks": ticks, "opponents": 1, "gameType": "open",
         "fixedStarts": True, "endOnDeath": True, "opponentScript": f"{pattern}:{speed}",
-        "stocks": [[40, 40, 0], [TARGET_ARMOUR, 0, speed]],
+        # For the pattern builder, `speed` is the reach of the builder, and the
+        # target tank starts still.
+        "stocks": [[40, 40, 0], [TARGET_ARMOUR, 0, 0 if pattern == "builder" else speed]],
     }
     path = os.path.join(run_dir, "scenario.json")
     with open(path, "w") as f:
@@ -75,6 +158,9 @@ def play(sim, robot, pattern, speed, seed, run_dir, ticks, params, net, keep):
                     os.remove(os.path.join(run_dir, name))
                 except FileNotFoundError:
                     pass
+    if pattern == "builder":
+        deaths = target.get("builderDeaths", 0)
+        return summary["shellsFired"], deaths, deaths > 0, summary["ticks"]
     # A tank dies on the hit that would take its armour below 0, and its
     # `hits` count only the hits while it lives, so the kill adds one.
     killed = target["player"] in summary["deadPlayers"]
@@ -93,11 +179,37 @@ def main():
     p.add_argument("--out", help="the folder for the runs (default: a new temporary folder, deleted at the end)")
     p.add_argument("--keep-traces", action="store_true", help="keep the trace and the log of each game")
     p.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    p.add_argument("--builders", action="store_true",
+                   help="shoot at builders: the target tank stands out of reach and sends its builder out between "
+                        "the tanks")
+    p.add_argument("--workers", action="store_true",
+                   help="the worker arena: on mixed terrain, the target's builder goes on random jobs around its "
+                        "tank, and in half the games the robot's own builder goes on errands")
     args = p.parse_args()
 
     temporary = args.out is None
     out = args.out or tempfile.mkdtemp(prefix="xbolo-range-")
-    plan = [(pattern, speed, args.first_seed + i) for pattern, speed in TARGETS for i in range(args.games)]
+    if args.workers:
+        jobs = [(errands, args.first_seed + i) for errands in (False, True) for i in range(args.games)]
+
+        def worker_game(item):
+            errands, seed = item
+            run_dir = os.path.join(out, f"worker-{'errands' if errands else 'plain'}-{seed}")
+            return errands, play_workers(args.sim, args.robot, errands, seed, run_dir, args.ticks, args.keep_traces)
+
+        worker_results = {}
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+                for errands, result in pool.map(worker_game, jobs):
+                    if result:
+                        worker_results.setdefault(errands, []).append(result)
+        finally:
+            if temporary:
+                shutil.rmtree(out, ignore_errors=True)
+        report_workers(worker_results)
+        return
+    targets = [("builder", reach) for reach in BUILDER_REACHES] if args.builders else TARGETS
+    plan = [(pattern, speed, args.first_seed + i) for pattern, speed in targets for i in range(args.games)]
 
     def one(item):
         pattern, speed, seed = item
@@ -115,6 +227,18 @@ def main():
         if temporary:
             shutil.rmtree(out, ignore_errors=True)
 
+    if args.builders:
+        print(f"{'builder reach':16s} {'games':>5s} {'kills':>6s} {'kills/min':>9s} {'shells/kill':>11s} "
+              f"{'games with one':>14s}")
+        for pattern, speed in targets:
+            games = results.get((pattern, speed), [])
+            shells = sum(g[0] for g in games)
+            kills = sum(g[1] for g in games)
+            minutes = sum(g[3] for g in games) / 50 / 60
+            print(f"{format(speed, '.1f') + ' tiles':16s} {len(games):5d} {kills:6d} "
+                  f"{(kills / minutes if minutes else 0):9.2f} {(shells / kills if kills else float('nan')):11.1f} "
+                  f"{sum(1 for g in games if g[2]) / max(1, len(games)):14.0%}")
+        return
     print(f"{'target':16s} {'games':>5s} {'hit rate':>9s} {'kills':>6s} {'s to kill':>9s} {'shells/kill':>11s}")
     totals = [0, 0, 0, 0, 0]
     for pattern, speed in TARGETS:

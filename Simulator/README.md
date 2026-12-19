@@ -286,8 +286,29 @@ the games with a kill, the seconds to the kill and the shells for each kill.
 `--params` and `--net` set the fight values or the network of a robot built
 for tuning.
 
+With `--builders`, the range measures shots at builders. The target tank
+stands still 9 to 9.5 tiles from the robot, out of the reach of a fight
+(the pattern `builder:reach`). Its builder builds road, one tile on each
+trip, `reach` tiles from the tank, between the tanks, and the simulator gives
+the target the trees for it. For each reach, the tool prints the builder
+deaths, the deaths per minute, the robot's shells for each death, and the
+share of the games with one.
+
+With `--workers`, the range is a worker arena on the `mixed` layout of the
+arena. The target tank stands still 9 to 9.5 tiles from the robot, and its
+builder goes on random jobs up to 7 tiles from it (the pattern
+`worker:reach`): trees from forest, and road on swamp, craters and rubble
+first, and on grass only when it finds no such tile. In half of the games,
+the robot's own builder goes for a tree every 6 seconds (the scenario field
+`robotErrands`). For the games with and without errands, the tool prints the
+builder deaths, the deaths per minute, the shells for each death, the deaths
+by the terrain under the builder, the seconds per minute that the robot
+stands to shoot builders, and the deaths of the robot's own builder.
+
 ```bash
 Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --games 24
+Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --builders --ticks 3000
+Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --workers --ticks 3000
 ```
 
 ## Driving report

@@ -57,7 +57,17 @@ def run_one(sim, first, others, scenario, seed, run_dir, game_type, keep_trace):
             os.remove(trace)
     with open(os.path.join(run_dir, "summary.json")) as f:
         summary = json.load(f)
-    return gamestats.holdings(run_dir, summary["ticks"], OPPONENTS), summary["deaths"]
+    stats = gamestats.holdings(run_dir, summary["ticks"], OPPONENTS)
+    # The builder deaths of the first player and of the other players.
+    stats["builderDeaths"] = summary.get("builderDeaths", 0)
+    stats["otherBuilderDeaths"] = 0
+    for i in range(1, OPPONENTS + 1):
+        try:
+            with open(os.path.join(run_dir, f"opponent-{i}.json")) as f:
+                stats["otherBuilderDeaths"] += json.load(f).get("builderDeaths", 0)
+        except FileNotFoundError:
+            pass
+    return stats, summary["deaths"]
 
 
 def main():
@@ -111,6 +121,9 @@ def main():
           f"{pill_mean:+.2f} ± {pill_error:.2f} pillboxes held over the game")
     print(f"Bases lost per game as the first player: A {per_game('a', 'baseLosses'):.2f}, "
           f"B {per_game('b', 'baseLosses'):.2f}; A minus B {loss_mean:+.2f} ± {loss_error:.2f}")
+    print(f"Builders lost per game: by the first player A {per_game('a', 'builderDeaths'):.2f}, "
+          f"B {per_game('b', 'builderDeaths'):.2f}; by the other players with A first "
+          f"{per_game('a', 'otherBuilderDeaths'):.2f}, with B first {per_game('b', 'otherBuilderDeaths'):.2f}")
     shares = {first: gamestats.share([results[(s, first)][0]["cover"] for s in seeds]) for first in ("a", "b")}
     print("Time in which a pillbox of the first player covers its base: "
           + ", ".join(f"{name.upper()} {shares[name]:.0f}%" if shares[name] is not None else f"{name.upper()} -"

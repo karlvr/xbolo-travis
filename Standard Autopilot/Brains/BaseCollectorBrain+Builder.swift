@@ -109,7 +109,7 @@ extension BaseCollectorBrain {
         case .navigatingToBase, .exploring, .retreatingToRefuel, .scanning:
             return true
         case .attackingBase, .refueling, .escaping, .attackingPill, .fightingTank, .buildingBoat, .angeringPill,
-             .fetchingBuilder, .gettingTrees, .defending:
+             .fetchingBuilder, .gettingTrees, .defending, .shootingBuilder:
             return false
         }
     }
@@ -214,7 +214,7 @@ extension BaseCollectorBrain {
               world.pillsThreatening(tilePosFromVec2f(gameState.tankposition)).isEmpty,
               world.pillsThreatening(tilePosFromVec2f(gameState.builderposition)).isEmpty else { return false }
         switch state {
-        case .fightingTank, .escaping, .angeringPill, .defending:
+        case .fightingTank, .escaping, .angeringPill, .defending, .shootingBuilder:
             return false
         case .attackingPill:
             return !(pillAttack?.underFire ?? false)

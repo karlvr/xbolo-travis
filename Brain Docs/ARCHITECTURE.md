@@ -25,7 +25,7 @@ The brain has two layers:
 | File | Purpose |
 |---|---|
 | `GameConstants.swift` | Values from the engine, such as speeds, acceleration and stopping distance, and the conversions of angles and headings. |
-| `WorldModel.swift` | The map as the player sees it: terrain classes, bases and pillboxes from the lists of the game state, the danger from hostile pillboxes, lines of fire, firing spots, the nearest safe tiles and bases, the deep forest tile where a tank hides, and places for the builder, with the work that each place needs (`PillSpot`). |
+| `WorldModel.swift` | The map as the player sees it: terrain classes, bases and pillboxes from the lists of the game state, the visible enemy tanks and the enemy builders out of their tanks, the danger from hostile pillboxes, lines of fire, firing spots, the nearest safe tiles and bases, the deep forest tile where a tank hides, and places for the builder, with the work that each place needs (`PillSpot`). |
 | `FiringSpots.swift` | Finds a tile from which the tank shoots a pillbox through forest or walls that the shells clear, counts the shells of that cover, and gives the reason why each tile of the shooting ring of a pillbox is not a plain firing spot. |
 | `FireLines.swift` | The lines along which friendly pillboxes fire at the enemy tank that they target, and the queries that test a position or a walk against them. |
 | `PillHeat.swift` | Estimates how often each pillbox fires, from the armour changes that the player sees. |
@@ -35,6 +35,7 @@ The brain has two layers:
 | `ShellDodger.swift` | Changes the speed of the tank so that approaching shells miss. It reads the tank and the shells as plain values, and its hit distance and look-ahead are settings. |
 | `WallTake.swift` | Plans a wall or a pillbox that stops a pillbox's shells while the tank shoots it, and finds the directions in which the tank's shells pass it. |
 | `Aiming.swift` | Chooses the gun range and the fire key for a target, and leads a moving tank: on a straight line, or along an arc for a tank that turns. |
+| `BuilderForecast.swift` | Predicts the path of an enemy builder for a shot at it: a builder walks straight to a job, works there for 20 ticks, and walks straight back to its tank, at the speed of the terrain under it. A shell flies only twice as fast as a builder walks on grass, so the shot aims at the point where the shell meets the builder on that path. |
 | `ProgressTracker.swift` | Finds a stuck tank from its position, the tick and `tankobstructed`. |
 | `TileTraffic.swift` | Counts how often the tank drives onto each tile on foot, to find the places for roads. |
 | `ThreatWatch.swift` | Keeps the steps of the last enemy tank within 30 tiles and the last loss of a friendly base. |
@@ -62,6 +63,7 @@ state machine, its goals and refuelling, and these files add the rest:
 | `BaseCollectorBrain+Exploration.swift` | Explores where the most unknown map is near. After a round on foot and a round with a boat that find nothing more, it stops. In a game with opponents, it then visits a place that the tank has not seen for 5 minutes, as its lowest priority. |
 | `BaseCollectorBrain+Respawn.swift` | Decides when a death costs less than a trip to a base (`refuelsByDeath`), and puts carried pillboxes down on the map when it has no friendly base. |
 | `BaseCollectorBrain+Pillboxes.swift` | Attacks pillboxes in sorties and picks them up. It chooses the pillbox that covers a friendly base first, and picks the cheapest pillbox for which the tank has a way to a firing spot. |
+| `BaseCollectorBrain+BuilderShots.swift` | Shoots a visible enemy builder out of its tank (state `shootingBuilder`): the tank stands, turns, sets the gun range to the point where the shell meets the builder on its forecast path, and fires. It starts from travel, refuelling, a defence post, or a wait while its own builder gets trees or builds a boat, when no enemy tank or hostile pillbox can shoot it. It does not fire when the shell could explode within 1.5 tiles of its own builder or the tile that the builder goes to. |
 | `BaseCollectorBrain+Defence.swift` | Defends a defended base (one that a live friendly pillbox covers) or a friendly pillbox that a visible enemy tank threatens: the tank drives to the base, or to a free tile next to the pillbox, and fights from there. Bases come before pillboxes. |
 | `BaseCollectorBrain+Territory.swift` | The defended area: the friendly bases that live friendly pillboxes cover. The choice of the next base counts a hostile base within 20 tiles of the player's area (its defended bases, or all its bases while none is defended) as 15 tiles nearer. |
 | `BaseCollectorBrain+Fights.swift` | Decides when a fight starts and ends, and gives the tank to the fight controller (`FightController`) while it lasts. It also fires back from a base. |

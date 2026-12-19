@@ -115,6 +115,26 @@ struct EnemyTank {
     let turnRate: Float
 }
 
+// MARK: - Enemy Builder
+
+/// A builder of a player who is not an ally, out of its tank, as the player
+/// sees it now.
+struct EnemyBuilder {
+    /// The number of the player.
+    let player: Int
+    let position: Vec2f
+    /// The velocity in tiles per second, from the motion of the builder over
+    /// the last ticks. It is zero while the builder stands still or is new in
+    /// sight.
+    let velocity: Vec2f
+    /// The ticks for which the builder has stood still, or nil while it
+    /// walks. A builder works on a tile while it stands still.
+    let stillTicks: Int?
+    /// True when the builder comes down by parachute. A shell does not kill a
+    /// builder in the air.
+    let isParachute: Bool
+}
+
 // MARK: - Unknown Tile Counter
 
 /// Counts the tiles that the player has not seen, and the land tiles that the
@@ -191,6 +211,14 @@ class WorldModel {
     private(set) var enemyTanks: [EnemyTank] = []
     /// The motion of the visible enemy tanks over the last ticks.
     private var tankMotion = TankMotionTracker()
+    /// The builders of players who are not allies, out of their tanks, that
+    /// the player sees now.
+    private(set) var enemyBuilders: [EnemyBuilder] = []
+    /// The motion of the visible enemy builders over the last ticks.
+    private var builderMotion = TankMotionTracker()
+    /// For each visible enemy builder, its position and the tick from which
+    /// it has stood there.
+    private var builderStill: [Int: (position: Vec2f, since: Int32)] = [:]
     /// The lines along which live friendly pillboxes fire at enemy tanks now.
     /// A tank or a builder on one is in danger.
     private(set) var fireLines: [FireLine] = []
@@ -340,6 +368,29 @@ class WorldModel {
             enemyTanks.append(EnemyTank(player: player, position: tankList[i].position, velocity: velocity, turnRate: 0))
         }
         tankMotion.forget(except: Set(enemyTanks.map { $0.player }))
+        enemyBuilders.removeAll()
+        let builderList = UnsafeBufferPointer(start: gameState.builders, count: Int(gameState.builderscount))
+        let builderPlayers = UnsafeBufferPointer(start: gameState.builderplayers, count: Int(gameState.builderscount))
+        for i in 0..<builderList.count {
+            let player = Int(builderPlayers[i])
+            if player < playerList.count && playerList[player].allied { continue }
+            let position = builderList[i].position
+            builderMotion.observe(player: player, position: position, tick: gameState.tick)
+            if let still = builderStill[player], distance(still.position, position) < 0.01 {
+                // The builder stands where it stood.
+            } else {
+                builderStill[player] = (position, gameState.tick)
+            }
+            let stillTicks = Int(gameState.tick - (builderStill[player]?.since ?? gameState.tick))
+            let isStill = stillTicks > 0
+            enemyBuilders.append(EnemyBuilder(
+                player: player, position: position,
+                velocity: isStill ? Vec2f(x: 0, y: 0) : builderMotion.motion(of: player)?.velocity ?? Vec2f(x: 0, y: 0),
+                stillTicks: isStill ? stillTicks : nil, isParachute: builderList[i].isParachute.boolValue))
+        }
+        let visibleBuilders = Set(enemyBuilders.map { $0.player })
+        builderMotion.forget(except: visibleBuilders)
+        builderStill = builderStill.filter { visibleBuilders.contains($0.key) }
         for (number, pill) in pillList.enumerated() where pill.x >= 0 {
             pills.append(PillInfo(number: number, pos: TilePos(x: Int(pill.x), y: Int(pill.y)),
                                   ownership: pill.friendly ? .friendly : .hostile, armorLevel: Int(pill.armour),
@@ -1107,6 +1158,21 @@ class WorldModel {
             return kRubbleMaxSpeed
         default:
             return 0
+        }
+    }
+
+    /// Returns the speed in tiles per second at which a builder walks on
+    /// `pos`. Unlike a tank, a builder walks as fast on grass as on road. It
+    /// walks at 0.46 of that speed in forest and at a quarter of it on swamp,
+    /// craters and rubble.
+    func builderSpeed(on pos: TilePos) -> Float {
+        switch tile(at: pos) {
+        case .forestTile, .minedForestTile:
+            return BuilderForecast.walkSpeed * 0.46
+        case .swampTile, .minedSwampTile, .craterTile, .minedCraterTile, .rubbleTile, .minedRubbleTile:
+            return BuilderForecast.walkSpeed * 0.25
+        default:
+            return BuilderForecast.walkSpeed
         }
     }
 

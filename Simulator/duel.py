@@ -40,7 +40,9 @@ def build_sim():
 
 def run_one(sim, first, second, scenario, seed, run_dir, game_type, keep_trace):
     """Plays one duel and returns (first deaths, first bases, second deaths,
-    second bases, held difference of the first player)."""
+    second bases, the holdings of the first player). The holdings
+    (`gamestats.holdings`) also give the builder deaths of each player as
+    `builderDeaths` and `otherBuilderDeaths`."""
     os.makedirs(run_dir, exist_ok=True)
     command = [sim, "--scenario", scenario, "--seed", str(seed), "--out", run_dir, "--opponents", "1"]
     if first:
@@ -59,6 +61,8 @@ def run_one(sim, first, second, scenario, seed, run_dir, game_type, keep_trace):
     with open(os.path.join(run_dir, "opponent-1.json")) as f:
         opponent = json.load(f)
     stats = gamestats.holdings(run_dir, summary["ticks"])
+    stats["builderDeaths"] = summary.get("builderDeaths", 0)
+    stats["otherBuilderDeaths"] = opponent.get("builderDeaths", 0)
     return summary["deaths"], summary["bases"]["friendly"], opponent["deaths"], summary["bases"]["hostile"], stats
 
 
@@ -98,6 +102,7 @@ def main():
     # takes of the first player are the losses of the second.
     losses = {"A": [], "B": []}
     cover = {"A": [], "B": []}
+    builders = {"A": [], "B": []}
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for order, (d1, b1, d2, b2, stats) in pool.map(play, jobs):
             a, b = ("A", "B") if order == "ab" else ("B", "A")
@@ -114,6 +119,8 @@ def main():
             losses[b].append((stats["baseTakes"], stats["pillTakes"]))
             cover[a].append(stats["cover"])
             cover[b].append(stats["otherCover"])
+            builders[a].append(stats["builderDeaths"])
+            builders[b].append(stats["otherBuilderDeaths"])
 
     print(f"{len(jobs)} duels. Runs in {out_dir}")
     for name in ("A", "B"):
@@ -136,6 +143,9 @@ def main():
     print(f"Lost per game: A {per_game['A'][0]:.2f} bases and {per_game['A'][1]:.2f} pillboxes, "
           f"B {per_game['B'][0]:.2f} and {per_game['B'][1]:.2f}; A minus B {base_mean:+.2f} ± {base_error:.2f} bases, "
           f"{loss_mean:+.2f} ± {loss_error:.2f} pillboxes")
+    builder_mean, builder_error = gamestats.mean_and_error([a - b for a, b in zip(builders["A"], builders["B"])])
+    print(f"Builders lost per game: A {sum(builders['A']) / len(builders['A']):.2f}, "
+          f"B {sum(builders['B']) / len(builders['B']):.2f}; A minus B {builder_mean:+.2f} ± {builder_error:.2f}")
     shares = {name: gamestats.share(cover[name]) for name in ("A", "B")}
     print("Time in which a pillbox of the owner covers a base: "
           + ", ".join(f"{name} {shares[name]:.0f}%" if shares[name] is not None else f"{name} -" for name in ("A", "B")))

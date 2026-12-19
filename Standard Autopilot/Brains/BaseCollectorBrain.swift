@@ -36,6 +36,7 @@ enum BrainState {
     case fetchingBuilder       // Driving to the builder, which cannot walk back to the tank
     case gettingTrees          // Driving to forest and sending the builder for trees that a goal needs
     case defending             // Driving to a defended base or a friendly pillbox that an enemy tank threatens, and fighting from there
+    case shootingBuilder       // Standing and shooting an enemy builder that is out of its tank
 }
 
 /// The stocks of the tank on this step, for the decisions that do not get the
@@ -171,6 +172,11 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var builderWaitSince: Int?
     /// What the tank defends in the state `defending`.
     var defence: Defence?
+    /// The enemy builder that the tank shoots in the state `shootingBuilder`.
+    var builderShot: BuilderShot?
+    /// For each player, the step count until which the tank does not shoot
+    /// the builder of that player again, after a shot that failed.
+    var builderShotPausedUntil: [Int: Int] = [:]
     /// The position of the builder on this step, when it is out of the tank.
     var lastBuilderPosition = Vec2f(x: 0, y: 0)
     /// The river tile on which the builder builds a boat, and the land tile
@@ -420,6 +426,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         considerLeavingFireLine(gameState: gameState, tankTile: tankTile)
         considerDefending(gameState: gameState, tankTile: tankTile)
         considerFetchingBuilder(gameState: gameState, tankTile: tankTile)
+        considerShootingBuilder(gameState: gameState, tankTile: tankTile)
 
         // Run state machine
         switch state {
@@ -451,11 +458,14 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             handleGettingTrees(cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .defending:
             handleDefending(cmd: cmd, gameState: gameState, tankTile: tankTile)
+        case .shootingBuilder:
+            handleShootingBuilder(cmd: cmd, gameState: gameState, tankTile: tankTile)
         }
 
         // Fire at an enemy tank in the line of fire, in any state. The fight
-        // controller fires in a fight.
-        if state != .fightingTank {
+        // controller fires in a fight, and a shot at a builder needs its own
+        // gun range.
+        if state != .fightingTank && state != .shootingBuilder {
             fireAtEnemyInLine(cmd: cmd, gameState: gameState)
         }
 
@@ -601,7 +611,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         case .defending:
             // On its stand tile, the tank waits on purpose.
             return defence.map { tilePosFromVec2f(lastTankPosition) != $0.stand } ?? false
-        case .scanning, .attackingBase, .refueling, .fightingTank, .angeringPill:
+        case .scanning, .attackingBase, .refueling, .fightingTank, .angeringPill, .shootingBuilder:
             return false
         }
     }
@@ -632,7 +642,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             return treeTrip?.forest
         case .defending:
             return defence?.stand
-        case .scanning:
+        case .scanning, .shootingBuilder:
             return nil
         }
     }

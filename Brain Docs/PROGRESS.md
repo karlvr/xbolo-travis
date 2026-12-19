@@ -881,6 +881,26 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   ± 0.13 (687 against 748 deaths), open duels +0.05 ± 0.12, pillbox duels
   +0.12 ± 0.20, four-player tournament games -0.48 ± 0.21 on seeds 101 to 164
   and +0.15 ± 0.16 on seeds 229 to 292.
+- **Shots at enemy builders.** A shell kills a builder within half a tile of
+  the point where it explodes, or on the solid tile that it hits, and it does
+  not hit a builder in flight. A builder works on a tile for 20 ticks, then
+  walks straight back to its tank: at full speed on grass and road, at 0.46
+  of it in forest, and at a quarter of it on swamp, craters and rubble. So a
+  shell, at twice the full speed, must meet the builder on that path. The
+  world model lists the visible enemy builders out of their tanks, and
+  `BuilderForecast` follows each one's path with the terrain speeds. In the
+  state `shootingBuilder` the tank stands, turns from 8 tiles, and fires
+  within 6.9 tiles where the shell meets the builder. It starts from travel,
+  refuelling, a defence post or a wait for its own builder, when no enemy
+  tank or hostile pillbox can shoot it, and it keeps its shells 1.5 tiles
+  from its own builder. In the worker arena (`range.py --workers`, 64
+  games), it killed 37 builders with 2.6 shells each, on slow ground 19
+  times, and never its own builder; a first version that aimed only at the
+  builder's motion killed 16, and `brain` none. It killed no builder in
+  forest. In robot games a robot seldom has an enemy builder in reach, so
+  the duels change little: bases held per game, tournament duels +0.00 ±
+  0.13, open duels +0.01 ± 0.12, four-player games -0.00, pillbox duels
+  +0.04 ± 0.19.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.

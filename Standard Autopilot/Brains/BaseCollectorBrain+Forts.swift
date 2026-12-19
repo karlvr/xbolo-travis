@@ -258,7 +258,7 @@ extension BaseCollectorBrain {
     /// The states in which the tank stands and waits.
     private var isWaitingState: Bool {
         switch state {
-        case .refueling, .scanning, .angeringPill, .gettingTrees, .buildingBoat:
+        case .refueling, .scanning, .angeringPill, .gettingTrees, .buildingBoat, .shootingBuilder:
             return true
         case .defending:
             return defence.map { tilePosFromVec2f(lastTankPosition) == $0.stand } ?? false

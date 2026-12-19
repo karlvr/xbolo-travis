@@ -98,7 +98,7 @@ extension BaseCollectorBrain {
     /// that refuels on another base needs the armour to start a fight.
     func considerDefending(gameState: GSRobotGameState, tankTile: TilePos) {
         switch state {
-        case .scanning, .exploring, .navigatingToBase, .attackingBase, .gettingTrees, .buildingBoat:
+        case .scanning, .exploring, .navigatingToBase, .attackingBase, .gettingTrees, .buildingBoat, .shootingBuilder:
             break
         case .attackingPill:
             guard !(pillAttack?.underFire ?? false) else { return }
