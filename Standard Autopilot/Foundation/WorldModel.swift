@@ -106,8 +106,13 @@ struct EnemyTank {
     /// The number of the player.
     let player: Int
     let position: Vec2f
-    /// The velocity in tiles per second, from the tank's heading and speed.
+    /// The velocity in tiles per second, from the motion of the tank over the
+    /// last ticks, or from its heading and speed while the tank is new in
+    /// sight.
     let velocity: Vec2f
+    /// The turn rate in radians per second, positive when the heading angle
+    /// grows, or 0 while the tank is new in sight.
+    let turnRate: Float
 }
 
 // MARK: - Unknown Tile Counter
@@ -184,6 +189,8 @@ class WorldModel {
     private(set) var hasBoat: Bool = false
     /// The tanks of players who are not allies, that the player sees now.
     private(set) var enemyTanks: [EnemyTank] = []
+    /// The motion of the visible enemy tanks over the last ticks.
+    private var tankMotion = TankMotionTracker()
     /// The lines along which live friendly pillboxes fire at enemy tanks now.
     /// A tank or a builder on one is in danger.
     private(set) var fireLines: [FireLine] = []
@@ -321,11 +328,18 @@ class WorldModel {
         for i in 0..<tankList.count {
             let player = Int(tankPlayers[i])
             if player < playerList.count && playerList[player].allied { continue }
+            tankMotion.observe(player: player, position: tankList[i].position, tick: gameState.tick)
+            if let motion = tankMotion.motion(of: player) {
+                enemyTanks.append(EnemyTank(player: player, position: tankList[i].position, velocity: motion.velocity,
+                                            turnRate: motion.turnRate))
+                continue
+            }
             // Tank.direction rounds down, so the heading is one step higher.
             let angle = Float((Int(tankList[i].direction) + 1) & 15) * .pi / 8
             let velocity = Vec2f(x: cosf(angle) * tankSpeeds[i], y: -sinf(angle) * tankSpeeds[i])
-            enemyTanks.append(EnemyTank(player: player, position: tankList[i].position, velocity: velocity))
+            enemyTanks.append(EnemyTank(player: player, position: tankList[i].position, velocity: velocity, turnRate: 0))
         }
+        tankMotion.forget(except: Set(enemyTanks.map { $0.player }))
         for (number, pill) in pillList.enumerated() where pill.x >= 0 {
             pills.append(PillInfo(number: number, pos: TilePos(x: Int(pill.x), y: Int(pill.y)),
                                   ownership: pill.friendly ? .friendly : .hostile, armorLevel: Int(pill.armour),

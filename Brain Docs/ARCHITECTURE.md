@@ -31,9 +31,10 @@ The brain has two layers:
 | `PillHeat.swift` | Estimates how often each pillbox fires, from the armour changes that the player sees. |
 | `Navigation.swift` | A* path search over the map, with costs for terrain and danger, on foot and in a boat. It can plan through walls that the tank shoots on the way, and back to a boat and across the sea. It can add a cost for the tiles within 9 tiles of enemy tanks, for a retreat. |
 | `Steering.swift` | Turns a target or a path into accelerate, brake and turn keys. It follows a path by pure pursuit and brakes for corners and arrivals. |
+| `TankMotion.swift` | Measures the velocity and the turn rate of each enemy tank from its exact positions over the last ticks, because the player sees its heading only in 16 steps. Only a lasting turn counts. |
 | `ShellDodger.swift` | Changes the speed of the tank so that approaching shells miss. It reads the tank and the shells as plain values, and its hit distance and look-ahead are settings. |
 | `WallTake.swift` | Plans a wall or a pillbox that stops a pillbox's shells while the tank shoots it, and finds the directions in which the tank's shells pass it. |
-| `Aiming.swift` | Chooses the gun range and the fire key for a target. |
+| `Aiming.swift` | Chooses the gun range and the fire key for a target, and leads a moving tank: on a straight line, or along an arc for a tank that turns. |
 | `ProgressTracker.swift` | Finds a stuck tank from its position, the tick and `tankobstructed`. |
 | `TileTraffic.swift` | Counts how often the tank drives onto each tile on foot, to find the places for roads. |
 | `ThreatWatch.swift` | Keeps the steps of the last enemy tank within 30 tiles and the last loss of a friendly base. |

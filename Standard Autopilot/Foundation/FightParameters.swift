@@ -22,7 +22,8 @@ struct FightParameters: Equatable {
     /// tank drives towards it.
     var approachAngle: Float
     /// The tiles by which the gun range goes past the point where the shell
-    /// meets the enemy.
+    /// meets the enemy. Each hit knocks the enemy back along the line of fire,
+    /// so the shells that are still in flight need the margin to reach it.
     var gunRangeMargin: Float
     /// The tiles by which the gun range may fall short of the wanted range
     /// before the gun goes up.
@@ -42,6 +43,9 @@ struct FightParameters: Equatable {
     /// The factor on the velocity of the enemy in the aim: 1 aims where the
     /// enemy goes when it keeps its velocity, 0 aims at where it stands.
     var leadScale: Float
+    /// The factor on the turn rate of the enemy in the aim: 1 aims where the
+    /// enemy goes when it keeps turning, 0 aims as if it drives straight on.
+    var turnLeadScale: Float
     /// The distance in tiles between a shell and the tank below which the
     /// dodge counts a hit. 0 switches the dodge off.
     var dodgeHitDistance: Float
@@ -56,6 +60,7 @@ struct FightParameters: Equatable {
         ("approachAngle", \.approachAngle), ("gunRangeMargin", \.gunRangeMargin),
         ("gunRaiseSlack", \.gunRaiseSlack), ("gunLowerSlack", \.gunLowerSlack), ("hitRadius", \.hitRadius),
         ("turnDeadband", \.turnDeadband), ("fireRangeSlack", \.fireRangeSlack), ("leadScale", \.leadScale),
+        ("turnLeadScale", \.turnLeadScale),
         ("dodgeHitDistance", \.dodgeHitDistance), ("dodgeHorizonMargin", \.dodgeHorizonMargin),
     ]
 
@@ -69,8 +74,8 @@ struct FightParameters: Equatable {
     /// bases in full games, so these stay.
     static let initial = FightParameters(
         minRange: 3.5, maxRange: 5.5, maxSpeed: 1.5, approachAngle: .pi / 4,
-        gunRangeMargin: 0.5, gunRaiseSlack: 0.25, gunLowerSlack: 0.75, hitRadius: 0.3,
-        turnDeadband: 0.5, fireRangeSlack: 0, leadScale: 1,
+        gunRangeMargin: 2.0, gunRaiseSlack: 0.25, gunLowerSlack: 0.75, hitRadius: 0.3,
+        turnDeadband: 0.5, fireRangeSlack: 0, leadScale: 1, turnLeadScale: 1,
         dodgeHitDistance: 0.6, dodgeHorizonMargin: ShellDodger.standardHorizonMargin)
 
     /// Returns these values, or in a tuning build the values with the changes

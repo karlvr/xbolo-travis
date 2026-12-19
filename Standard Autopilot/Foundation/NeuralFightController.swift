@@ -178,7 +178,8 @@ enum FightFeatures {
         // The shot: the error of the gun against the meeting point, in units
         // of the hit angle too, the distance of the meeting point and whether
         // the terrain lets the shell through.
-        if let solution = aiming.lead(from: tank.position, target: enemy.position, velocity: enemy.velocity) {
+        if let solution = aiming.lead(from: tank.position, target: enemy.position, velocity: enemy.velocity,
+                                      turnRate: enemy.turnRate) {
             let error = normalizeAngle(solution.angle - tank.angle)
             let tolerance = aiming.tankHitTolerance(solution)
             let meet = Vec2f(x: tank.position.x + cosf(solution.angle) * solution.distance,

@@ -142,6 +142,41 @@ class AimingController {
         return LeadSolution(angle: angleTo(from: from, to: meet), distance: distance(from, meet))
     }
 
+    /// Returns the shot from `from` that meets a tank at `target` that keeps
+    /// the speed of its `velocity` and turns at `turnRate` radians per second
+    /// (positive when the heading angle grows), or nil when no shell catches
+    /// it within 1.5 seconds. With a turn rate near 0, this is the shot at a
+    /// tank that keeps its velocity.
+    func lead(from: Vec2f, target: Vec2f, velocity: Vec2f, turnRate: Float) -> LeadSolution? {
+        let speed = sqrtf(velocity.x * velocity.x + velocity.y * velocity.y)
+        guard abs(turnRate) > 0.05, speed > 0.05 else { return lead(from: from, target: target, velocity: velocity) }
+        let heading = atan2f(-velocity.y, velocity.x)
+        let radius = speed / turnRate
+        // The position on the arc after `t` seconds: the integral of the
+        // direction (cos, -sin) of the heading as it turns.
+        func position(after t: Float) -> Vec2f {
+            return Vec2f(x: target.x + radius * (sinf(heading + turnRate * t) - sinf(heading)),
+                         y: target.y + radius * (cosf(heading + turnRate * t) - cosf(heading)))
+        }
+        // The shell starts half a tile ahead of the tank. Step through the
+        // flight a tick at a time until the shell reaches the tank.
+        let step = 1 / Float(kTicksPerSec)
+        var previousGap = 0.5 - distance(from, target)
+        for i in 1...(3 * kTicksPerSec / 2) {
+            let t = Float(i) * step
+            let point = position(after: t)
+            let gap = 0.5 + kShellVelocity * t - distance(from, point)
+            if gap >= 0 {
+                // Between the last two steps, where the gap crosses 0.
+                let fraction = previousGap < gap ? -previousGap / (gap - previousGap) : 1
+                let meet = position(after: t - step * (1 - fraction))
+                return LeadSolution(angle: angleTo(from: from, to: meet), distance: distance(from, meet))
+            }
+            previousGap = gap
+        }
+        return nil
+    }
+
     /// Returns the largest angle in radians between the gun and `solution`
     /// for which a shell still hits the tank. A shell hits a tank within 0.375
     /// tiles of its centre, and the default `radius` keeps a margin.

@@ -838,6 +838,25 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   20 and 30 minutes (37, 48 and 48). 42 of 43 scenarios pass:
   `everard-pills` seed 4 has 6 deaths, over its limit of 5, all in pillbox
   sieges with the builder in the tank.
+- **Aim at moving and knocked-back tanks.** Each hit knocks a tank back
+  along the line of fire, and over a few hits it slides more than a tile.
+  With the gun range 0.5 tiles past the target, the shells in flight then
+  exploded short, so the gun range now goes 2 tiles past it. The player sees
+  the heading of an enemy tank only in 16 steps, so the brain measures its
+  velocity and its turn rate from its exact positions over the last ticks
+  (`TankMotionTracker`), and leads a lasting turn along an arc. On the
+  shooting range, 12 games for each target, the hits per shell went from
+  0.52 to 0.71 at a still target, from 0.15 to 0.40 at a target that circles
+  at 2.3 tiles per second (with kills in all games, before none), and from
+  0.33 to 0.45 over all targets, with kills in all games (before 83%). A lead
+  with the full turn rate of every turn did better at circles but worse at
+  straight and zigzag targets. In 160 varied arena fights against the robot
+  before, it won 59% (0.594 ± 0.018), with an aim of 0.66 against 0.56.
+  Full games, bases held over the game, difference per game ± the standard
+  error, and the deaths of the new robot against the old one: tournament
+  duels -0.10 ± 0.14 (713 against 789), open duels -0.11 ± 0.12 (879 against
+  1011), four-player tournament games -0.07 ± 0.15, pillbox duels -0.22 ±
+  0.16 (1207 against 1330).
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.

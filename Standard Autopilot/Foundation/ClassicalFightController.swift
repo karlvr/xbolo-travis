@@ -111,6 +111,7 @@ struct ClassicalFightController: FightController {
     private func lead(from: Vec2f, enemy: EnemyTank) -> AimingController.LeadSolution? {
         let scale = parameters.leadScale
         let velocity = scale == 1 ? enemy.velocity : Vec2f(x: enemy.velocity.x * scale, y: enemy.velocity.y * scale)
-        return aiming.lead(from: from, target: enemy.position, velocity: velocity)
+        return aiming.lead(from: from, target: enemy.position, velocity: velocity,
+                           turnRate: enemy.turnRate * parameters.turnLeadScale)
     }
 }
