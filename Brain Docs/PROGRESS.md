@@ -917,12 +917,27 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   rule says that it must. Robots seldom carry pillboxes in duels, so the
   checks are level: tournament duels -0.01 ± 0.13 bases held per game,
   open duels +0.01 ± 0.12, four-player games -0.02 ± 0.02.
-- **Rejected: enemy supply bases first.** `SupplyWatch` recorded the hostile
-  bases on which the player saw an enemy tank stand for a second, and those
-  bases cost 15 tiles less for three minutes. The robot saw about 5 such
-  refuels per duel, but every check was level (tournament duels +0.01 ±
-  0.13, open duels -0.02 ± 0.12), because a robot already takes every base
-  that it can reach. The change is on the branch `claude/supply-watch`.
+- **Not yet working: enemy supply bases first.** `SupplyWatch` recorded the
+  hostile bases on which the player saw an enemy tank stand for a second,
+  and those bases cost 15 tiles less for three minutes. Robot duels could
+  not measure it: the robot saw about 5 such refuels per duel, and every
+  check was level (tournament duels +0.01 ± 0.13, open duels -0.02 ± 0.12).
+  A level duel means that the test cannot see a change, not that the change
+  does nothing. The supply drill (`Simulator/Drills/supply.json`, 128 games
+  for each robot against the same opponent with `versus.py`) measured it:
+  - The first version lost 0.80 ± 0.28 bases held per game, died 2.1 ± 0.7
+    times more per game, and the opponent drew 26 ± 9 more shells from its
+    bases. The robot drove to the supply base while the enemy tank stood on
+    it with full stocks.
+  - A version that skips a supply base with an enemy tank within 12 tiles
+    was level (bases held -0.16 ± 0.24, deaths +0.05 ± 0.55), and it did not
+    cut the supply either (shells drawn -1 ± 7).
+  - In this drill, bases change hands about 40 times in 15 minutes, because
+    no pillbox covers them. Supply matters when it comes from a few
+    defended bases, so the next drill gives each side pillboxes at its home
+    base. The first version is on the branch `claude/supply-watch`, and the
+    second is in `build/bench/` (`supply2.patch`, `supply2-brain.swift.txt`
+    and `SupplyWatch.swift`).
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.

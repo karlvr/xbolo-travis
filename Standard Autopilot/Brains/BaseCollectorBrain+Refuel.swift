@@ -56,13 +56,17 @@ extension BaseCollectorBrain {
     /// give what the tank lacks, and a charge for what the base cannot give.
     /// The stocks of a base are the estimate for the tick of arrival. A base
     /// that a friendly pillbox fires along costs the extra distance of
-    /// `fireLineBaseDetour`. Bases whose numbers are in `excluding` do not
-    /// count.
+    /// `fireLineBaseDetour`. In a style that prefers covered bases, each
+    /// friendly pillbox that covers a base, up to two, takes
+    /// `coveredRefuelBonusTiles` off its distance. Bases whose numbers are in
+    /// `excluding` do not count.
     func rankedRefuelBases(near tankTile: TilePos, excluding: Set<Int> = []) -> [RankedBase] {
         let planner = refuelPlanner()
         return world.refuelCandidates(excluding: excluding).map { candidate in
-            let tiles = candidate.base.pos.floatDistance(to: tankTile)
+            let cover = Float(min(2, world.pillsInRange(candidate.base.pos).filter { $0.ownership == .friendly }.count))
+            let tiles = max(0, candidate.base.pos.floatDistance(to: tankTile)
                 + (candidate.onFireLine ? WorldModel.fireLineBaseDetour : 0)
+                - cover * PlayStyle.current.coveredRefuelBonusTiles)
             let arrival = gameTick &+ Int32(tiles * RefuelPlanner.ticksPerTile)
             let cost = planner.cost(tilesAway: tiles, stocks: stocksOf(candidate.base, at: arrival))
                 + enemyDetourTiles(to: candidate.base.pos, from: tankTile) * RefuelPlanner.ticksPerTile

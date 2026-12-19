@@ -143,10 +143,12 @@ extension BaseCollectorBrain {
     /// Starts a trip for trees when the tank has fewer than `treeBudget`
     /// and has nothing else to do. Returns true when the trip started. In a
     /// game with opponents, a tank that waits stays near its base, so no
-    /// trip starts.
+    /// trip starts, except in a style that gets trees while no enemy tank is
+    /// in sight.
     func startTreeTripForStock(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         guard gameState.tanktrees < treeBudget, gameState.tankshells > Int32(kLowShellsThreshold),
-              !world.hasOpponents else { return false }
+              !world.hasOpponents || (PlayStyle.current.getsTreesNearOpponents && world.enemyTanks.isEmpty)
+        else { return false }
         return startTreeTrip(needed: treeBudget, resumesPillAttack: false, gameState: gameState, tankTile: tankTile)
     }
 

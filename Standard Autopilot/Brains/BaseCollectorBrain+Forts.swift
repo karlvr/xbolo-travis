@@ -156,7 +156,7 @@ extension BaseCollectorBrain {
 
     /// The distance from the fort base within which the brain takes live
     /// pillboxes for the fort.
-    var fortPillReach: Float { 12 }
+    var fortPillReach: Float { PlayStyle.current.fortPillReach }
 
     /// Returns a live hostile pillbox near the fort to capture for the fort,
     /// or nil when the fort has its pillboxes or no such pillbox is ready to

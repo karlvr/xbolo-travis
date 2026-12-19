@@ -68,11 +68,15 @@ seeds to run and the results to expect. The map is either a `.bmap` file
 | `=` | road | `b` | boat |
 | `.` | grass | `m` | mined grass |
 | `T` | forest | `B` | neutral base |
-| `~` | river | `H` | hostile base |
-| `W` | hostile base with 3 armour | | |
+| `~` | river | `H` | base of player 1 (hostile) |
+| `W` | base of player 1 with 3 armour | `F` | base of player 0 (the robot) |
 | `%` | swamp | `P` | neutral pill |
 | `o` | crater | `s` | start (at sea) |
-| `:` | rubble | | |
+| `:` | rubble | `Q` | pill of player 1 |
+| | | `R` | pill of player 0 |
+
+Player 0 is the robot under test, and player 1 is the first opponent. In a
+scenario without opponents, player 1 is not in the game.
 
 The game makes every start tile deep sea and gives the tank a boat, so put each
 start at sea next to the land, as real maps do.
@@ -194,6 +198,38 @@ Simulator/ffa.py --a "path/to/new.xbolorobot" --b "path/to/old.xbolorobot" --see
 The duels are tournament games, from the scenario. `--game-type` plays
 another game type. The tool deletes the trace of each duel, because 256
 traces take about 1.6 GB. `--keep-traces` keeps them.
+
+## Drills and play styles
+
+A robot duel against a copy of the robot seldom creates the situation that
+a strategy is for, so a level duel does not show that a change does
+nothing. A drill is a scenario in `Drills/` that creates one situation many
+times. `versus.py` plays a candidate robot and a baseline robot against the
+same opponent, on the same seeds and in both seats, and prints the mean
+difference per game between them, with its standard error:
+
+```bash
+Simulator/versus.py --sim SIM --a "path/to/new.xbolorobot" --b "path/to/old.xbolorobot" \
+    --opponent "path/to/old.xbolorobot" --style standard --scenario Simulator/Drills/supply.json --seeds 64
+```
+
+The measures are the defended bases, the pillboxes and the bases held over
+the game, the bases and pillboxes lost, the deaths of each side, and the
+shells that the opponent draws from its bases (`gamestats.py`).
+
+- `Drills/supply.json`: each side starts next to a home base of its own, and
+  the opponent has two more bases. Neutral bases lie between them. Use it
+  for changes that cut the supply of the opponent.
+
+`--style` sets the play style of the opponent (`PlayStyle.swift`), through
+the environment variable `XBSTYLE` of the opponent process (the simulator
+replaces it with `XBOPPONENTSTYLE`). The style `fortifier` always builds
+forts against opponents, takes pillboxes for its fort from up to 25 tiles,
+refuels at the bases that its pillboxes cover, and gets trees while no
+enemy tank is in sight. The standard style is the robot as it ships. In
+30-minute duels on Everard Island the fortifier covered its bases with a
+pillbox only 0 to 30% of the time, so it is not yet much stronger at
+defence than the standard robot.
 
 ## Arena
 

@@ -321,7 +321,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         }
         threatWatch.update(world: world, tank: gameState.tankposition, step: tickCount)
         posture = Posture.choose(hasOpponents: world.hasOpponents, threats: threatWatch,
-                                 carriedPills: Int(gameState.tankpillcount), at: tickCount)
+                                 carriedPills: Int(gameState.tankpillcount), at: tickCount,
+                                 alwaysAttrition: PlayStyle.current.alwaysBuildsForts)
         world.risk = posture.risk
         pillHeat.update(pills: world.pills, tick: gameState.tick)
         world.hotPills = pillHeat.pills(firingFasterThan: hotPillInterval)

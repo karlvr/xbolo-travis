@@ -32,14 +32,19 @@ def holdings(run_dir, ticks, opponents=1):
     - baseTakes, pillTakes: the bases (pillboxes) of the others that it took;
     - cover, otherCover: the share of the time of its bases (and of the bases
       of the others) in which a live pillbox of the same side stands within
-      PILL_RANGE tiles, or None without such bases.
+      PILL_RANGE tiles, or None without such bases;
+    - shellsDrawn, otherShellsDrawn: the shells that its bases (the bases of
+      the others) gave while they stayed on the same side. A tank takes
+      shells only from a base of its own side, so this is the supply of
+      shells of each side from bases.
     """
     bases = {}
     pills = {}
     last_tick = 0
     totals = {"bases": 0.0, "pills": 0.0, "defended": 0.0, "covered": 0.0, "baseTime": 0.0, "otherCovered": 0.0,
               "otherBaseTime": 0.0}
-    counts = {"baseLosses": 0, "pillLosses": 0, "baseTakes": 0, "pillTakes": 0}
+    counts = {"baseLosses": 0, "pillLosses": 0, "baseTakes": 0, "pillTakes": 0, "shellsDrawn": 0, "otherShellsDrawn": 0}
+    base_shells = {}
 
     def covered(base, side):
         return any(owner == side and armour > 0 and math.hypot(x - base[1], y - base[2]) <= PILL_RANGE
@@ -78,6 +83,10 @@ def holdings(run_dir, ticks, opponents=1):
             elif before == "hostile" and owner == "friendly":
                 counts[takes] += 1
             if kind == "base":
+                last = base_shells.get(key)
+                if before == owner and before in ("friendly", "hostile") and last is not None and event["shells"] < last:
+                    counts["shellsDrawn" if owner == "friendly" else "otherShellsDrawn"] += last - event["shells"]
+                base_shells[key] = event["shells"]
                 bases[key] = (owner, event["x"] + 0.5, event["y"] + 0.5)
             else:
                 pills[key] = (owner, event["x"] + 0.5, event["y"] + 0.5, event["armour"])

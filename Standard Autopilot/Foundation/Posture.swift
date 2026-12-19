@@ -67,12 +67,14 @@ struct Posture: Equatable {
     /// quick expansion when no enemy tank was near and no friendly base was
     /// lost for long enough, and attrition otherwise. The care is fast in
     /// every game with opponents, except while the tank carries pillboxes
-    /// to put down.
-    static func choose(hasOpponents: Bool, threats: ThreatWatch, carriedPills: Int, at step: Int) -> Posture {
+    /// to put down. With `alwaysAttrition`, the strategy is attrition in
+    /// every game with opponents.
+    static func choose(hasOpponents: Bool, threats: ThreatWatch, carriedPills: Int, at step: Int,
+                       alwaysAttrition: Bool = false) -> Posture {
         guard hasOpponents else { return .alone }
         let enemyFar = (threats.stepsSinceEnemy(at: step) ?? Int.max) >= farEnemySteps
         let basesSafe = (threats.stepsSinceBaseLoss(at: step) ?? Int.max) >= noBaseLossSteps
-        let strategy: Strategy = enemyFar && basesSafe ? .quickExpansion : .attrition
+        let strategy: Strategy = enemyFar && basesSafe && !alwaysAttrition ? .quickExpansion : .attrition
         let carries = carriedPills > (strategy == .quickExpansion ? 1 : 0)
         return Posture(strategy: strategy, care: carries ? .careful : .fast, carriesPills: carries)
     }
