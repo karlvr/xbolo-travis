@@ -149,16 +149,19 @@ What the tests showed so far (2026-12-19):
    takes only bases, and a fortifier that takes pillboxes for forts. Test
    four-player games too, because more players leave more bases in the
    range of neutral pillboxes.
-3. **Unfinished targets.** After a refuel or a respawn, go back to a
+3. **Unfinished targets.** Done: a weakened hostile base and a damaged
+   pillbox cost less in the choice of a target. After a refuel or a respawn, go back to a
    pillbox or a base that the tank damaged while that is still worth it. A
    neutral pillbox never repairs itself, and a base gets 1 armour back each
    600/n ticks. The interface does not show the armour of a hostile base,
    so estimate it from the tank's own hits.
-4. **Refuelling bases of enemies.** In a tournament game a tank spawns with
+4. **Refuelling bases of enemies.** Tried and level in robot duels (see
+   PROGRESS.md). Test it again against opponents with different goals. In a tournament game a tank spawns with
    few shells, so its bases are its supply. Take or drain the bases that an
    enemy refuels on: 18 hits empty a full base, and it needs minutes to
    fill again.
-5. **Carried pillboxes.** Fight an enemy tank that carries pillboxes: it
+5. **Carried pillboxes.** Done in part: a tank with pillboxes to put down
+   fights only when it must. Open: fight an enemy tank that carries pillboxes: it
    drops them when it dies. While our tank carries pillboxes, avoid fights
    and prefer forest.
 6. **Builders.** Shoot an enemy builder, above all one that works on a

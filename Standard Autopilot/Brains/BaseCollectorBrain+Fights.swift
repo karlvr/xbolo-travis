@@ -106,6 +106,9 @@ extension BaseCollectorBrain {
         default:
             break
         }
+        // A tank drops the pillboxes that it carries when it dies, and they go
+        // to the enemy, so it fights then only when it must.
+        guard mustFight || !posture.carriesPills else { return }
         guard mustFight || gameState.tankarmor >= fightMinArmour, gameState.tankshells > Int32(kLowShellsThreshold),
               gameState.tankhasboat == 0, mustFight || gameState.tick >= fightCooldownUntil else { return }
         let near = world.enemyTanks

@@ -911,6 +911,18 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   drove that stretch twice. The final version is level: tournament duels
   -0.02 ± 0.13, open duels +0.02 ± 0.12, four-player games +0.00, pillbox
   duels -0.01 ± 0.19.
+- **Fights while carrying pillboxes.** A tank drops the pillboxes that it
+  carries when it dies, and they go to the enemy. So while the tank carries
+  pillboxes to put down, it starts a fight only when the fight-or-flight
+  rule says that it must. Robots seldom carry pillboxes in duels, so the
+  checks are level: tournament duels -0.01 ± 0.13 bases held per game,
+  open duels +0.01 ± 0.12, four-player games -0.02 ± 0.02.
+- **Rejected: enemy supply bases first.** `SupplyWatch` recorded the hostile
+  bases on which the player saw an enemy tank stand for a second, and those
+  bases cost 15 tiles less for three minutes. The robot saw about 5 such
+  refuels per duel, but every check was level (tournament duels +0.01 ±
+  0.13, open duels -0.02 ± 0.12), because a robot already takes every base
+  that it can reach. The change is on the branch `claude/supply-watch`.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.
