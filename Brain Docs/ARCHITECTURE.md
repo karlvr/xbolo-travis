@@ -319,6 +319,14 @@ shore (`WallTake.causeway`), nearest to the waiting tile first. The tank
 gets the trees for the causeway and the walls before it plans again. This
 is how the robot walls off a pillbox in a lake.
 
+When the tank carries a pillbox, the brain first looks for a lane take
+(`WorldModel.laneWallTake`), the layout of the rec.games.bolo FAQ: a wall on
+the second tile of a row or column out from the pillbox, the carried
+pillbox on the third, and the firing spot in the next lane over, 6 tiles
+out. In that lane the pillbox's shells hit the wall and the friendly
+pillbox, while the tank's shells pass them. The tank stops on the spot
+before it fires, because its shells pass the walls only from there.
+
 While the builder works and while the tank drives to its spot, the tank
 sets its gun range, so that it can fire as soon as it stops. The gun always
 reaches past the point where the shell enters the pillbox tile.

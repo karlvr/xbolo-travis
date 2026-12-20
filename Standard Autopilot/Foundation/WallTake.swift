@@ -43,6 +43,11 @@ struct WallTake {
     /// first, so that it can walk out over the water and build a wall on a
     /// river tile. A wall needs road under it on a river tile.
     var causeway: [TilePos] = []
+    /// True when the plan is a lane take: two walls on the second and third
+    /// tiles of a row or column out from the pillbox, and `spot` one lane
+    /// over from them. The walls stop the pillbox's shells at every point of
+    /// that lane, so the tank fires only from `spot` itself.
+    var lane = false
 
     /// The trees that the builder needs for the whole plan: a road and a
     /// wall each cost 2.
@@ -242,6 +247,65 @@ extension WorldModel {
         default:
             return !stopsLandShell(tile(at: pos)) || pills.contains { $0.pos == pos }
         }
+    }
+
+    /// The tiles from the pillbox to a lane spot, along the row or column.
+    static let laneSpotSteps = 6
+    /// The tiles from the pillbox to the lane's staging tile.
+    static let laneStagingSteps = 10
+
+    /// Returns a lane take for `pill`, or nil when there is none: the
+    /// layout of the rec.games.bolo FAQ. Two walls stand on the second and
+    /// third tiles of a row or column out from the pillbox, and the tank
+    /// fires from the next lane over, 6 tiles out. A pillbox aims at the
+    /// centre of the tank, so in that lane its shells hit the walls, while
+    /// the tank's own shells pass the walls to the corner of the pillbox
+    /// tile. The lane from the staging tile to the spot must be open land
+    /// that no other pillbox covers, and the tank must reach the staging
+    /// tile from `near` without crossing the pillbox's range. Of the plans,
+    /// the one with its staging tile nearest to `near` is best. The plan is
+    /// strongest with a friendly pillbox on space #3 in place of the wall:
+    /// the two then stop 20 shells, enough for most of a take in one
+    /// sortie.
+    func laneWallTake(at pill: PillInfo, near: TilePos) -> WallTake? {
+        var best: (take: WallTake, distance: Float)?
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            for side in [-1, 1] {
+                let sx = dy == 0 ? 0 : side, sy = dx == 0 ? 0 : side
+                func at(_ k: Int, lane: Bool) -> TilePos {
+                    TilePos(x: pill.pos.x + dx * k + (lane ? sx : 0), y: pill.pos.y + dy * k + (lane ? sy : 0))
+                }
+                let walls = [at(2, lane: false), at(3, lane: false)]
+                let spot = at(Self.laneSpotSteps, lane: true)
+                let staging = at(Self.laneStagingSteps, lane: true)
+                guard walls.allSatisfy({ isWall(at: $0) || canBuildWall(at: $0) }) else { continue }
+                let laneTiles = (Self.laneSpotSteps - 1...Self.laneStagingSteps + 1).map { at($0, lane: true) }
+                // The lane is fast ground, so the tank drives in and out quickly.
+                guard laneTiles.allSatisfy({ tile in
+                          !isWaterTile(at: tile) && !isForestTile(at: tile) && (movementCost(at: tile) ?? 99) <= 1.5
+                              && !isWall(at: tile) && pills.allSatisfy { $0.pos != tile }
+                      }),
+                      laneTiles.allSatisfy({ pillsThreatening($0).allSatisfy { $0.number == pill.number } }),
+                      walls.allSatisfy({ isWall(at: $0) || builderCanWalk(from: staging.vec2f, to: $0) }) else { continue }
+                let trial = Set(walls)
+                guard (aimWindow(at: pill.pos, from: spot.vec2f, walls: trial)?.halfWidth ?? 0) >= 0.012 else { continue }
+                // The tank drives to the staging tile without crossing the
+                // pillbox's range, so the lane lies on the tank's side.
+                guard segmentDistance(pill.pos.vec2f, near.vec2f, staging.vec2f) > Self.pillRange + 0.5 else { continue }
+                let take = WallTake(spot: spot, coverWalls: [], walls: walls, staging: staging, lane: true)
+                let d = staging.floatDistance(to: near)
+                if best == nil || d < best!.distance { best = (take, d) }
+            }
+        }
+        return best?.take
+    }
+
+    /// Returns the distance from `p` to the segment from `a` to `b`.
+    private func segmentDistance(_ p: Vec2f, _ a: Vec2f, _ b: Vec2f) -> Float {
+        let abx = b.x - a.x, aby = b.y - a.y
+        let length2 = abx * abx + aby * aby
+        let t = length2 > 0 ? max(0, min(1, ((p.x - a.x) * abx + (p.y - a.y) * aby) / length2)) : 0
+        return distance(p, Vec2f(x: a.x + abx * t, y: a.y + aby * t))
     }
 
     /// The most river tiles of a causeway to a wall.

@@ -74,6 +74,7 @@ seeds to run and the results to expect. The map is either a `.bmap` file
 | `o` | crater | `s` | start (at sea) |
 | `:` | rubble | `Q` | pill of player 1 |
 | | | `R` | pill of player 0 |
+| | | `C` | pill in the tank of player 0 |
 
 Player 0 is the robot under test, and player 1 is the first opponent. In a
 scenario without opponents, player 1 is not in the game.
@@ -378,7 +379,8 @@ tool prints the share of games with every pillbox taken, and for those
 takes the median and mean seconds from the first entry into a pillbox's
 range to the last capture, the armour lost, the deaths and the shells fired.
 `--params` sets the take values (`TakeParameters`) of a robot built for
-tuning, and `--keep` keeps the traces and logs.
+tuning, `--carry` gives the tank pillboxes at the start, and `--keep` keeps
+the traces and logs.
 
 ```bash
 Simulator/take-range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --seeds 24
@@ -396,8 +398,9 @@ takes the median seconds from the first entry into its range to the
 capture, the armour lost, the hits, the deaths, the shells fired and the
 wall plans. For each sortie of the attacking tank into the range it also
 prints the median seconds to the first shot, the mean armour lost before
-it, and the sorties per game. `--pills` chooses pillboxes, and `--params`
-and `--keep` work as in the take range.
+it, and the sorties per game. `--pills` chooses pillboxes. `--carry` puts
+the pillboxes furthest from the target in the tank at the start, and
+`--params` and `--keep` work as in the take range.
 
 ```bash
 Simulator/everard-range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --seeds 6

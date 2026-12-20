@@ -53,6 +53,8 @@ struct PillAttack {
     /// True after the brain planned walls for this attack, with or without
     /// a plan. A plan costs time, so it is made once.
     var wallsPlanned = false
+    /// The step at which the brain planned the walls.
+    var wallsPlanTick = 0
     /// True after the brain planned a wall for the pickup of the dead
     /// pillbox, with or without a plan.
     var shieldPlanned = false
@@ -371,7 +373,22 @@ extension BaseCollectorBrain {
         // Brake in time to stop near the edge of the gun's reach: each tile
         // deeper in the pillbox's range costs more hits on the way out.
         let stopping = stoppingDistance(speed: gameState.tankspeed)
-        if canFire && (firing || dist - stopping <= pillFiringDistance) {
+        // In a lane take, the walls cover the whole lane, but the tank's
+        // shells pass them only from the spot: the tank stops on it.
+        if !firing, let take = attack.take, take.lane {
+            let toSpot = distance(gameState.tankposition, take.spot.vec2f)
+            if toSpot < 3 && toSpot >= 0.3 {
+                let steer = steering.steerToward(target: take.spot.vec2f, gameState: gameState, stopAtTarget: true)
+                applySteeringToCmd(steer, cmd: cmd)
+                if gameState.tankspeed > sqrtf(2 * kTankAcceleration * max(toSpot - 0.15, 0)) + 0.2 {
+                    cmd.accelerate = false
+                    cmd.decelerate = true
+                }
+                return
+            }
+        }
+        let atSpot = attack.take.map { !$0.lane || distance(gameState.tankposition, $0.spot.vec2f) < 0.3 } ?? true
+        if canFire && atSpot && (firing || dist - stopping <= pillFiringDistance) {
             // Stand, turn the gun to the pillbox and fire.
             attack.phase = .firing
             attack.blockedSteps = 0
@@ -472,8 +489,12 @@ extension BaseCollectorBrain {
         }
         if needsWalls, gameState.tanktrees >= Int32(2 * wallTakeWalls) {
             attack.wallsPlanned = true
-            attack.take = world.wallTake(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
-                                         maxDistance: pillSpotMaxDistance, wallCount: wallCount(for: pill))
+            // A lane take needs a carried pillbox for space #3: with two
+            // walls alone it costs more armour than the other wall takes.
+            let lane = TakeParameters.active.laneTake > 0 && gameState.tankpillcount > 0
+            attack.take = (lane ? world.laneWallTake(at: pill, near: tankTile) : nil)
+                ?? world.wallTake(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
+                                  maxDistance: pillSpotMaxDistance, wallCount: wallCount(for: pill))
             // A causeway over water costs more trees than the walls alone:
             // the tank gets them first, and plans again.
             if let take = attack.take, Int32(treesToBuild(take)) > gameState.tanktrees,
@@ -485,9 +506,10 @@ extension BaseCollectorBrain {
             }
         }
         if let take = attack.take, attack.spot == nil {
-            NSLog("[Brain] Walls for pillbox %d: %d, and %d against other pillboxes, firing from (%d, %d)",
-                  pill.number, take.walls.count, take.coverWalls.count, take.spot.x, take.spot.y)
+            NSLog("[Brain] Walls for pillbox %d%@: %d, and %d against other pillboxes, firing from (%d, %d)",
+                  pill.number, take.lane ? " (lane)" : "", take.walls.count, take.coverWalls.count, take.spot.x, take.spot.y)
             attack.spot = take.spot
+            attack.wallsPlanTick = tickCount
             attack.phase = .buildingWalls(startTick: tickCount)
             currentPath = nil
             replanCounter = replanInterval
@@ -783,6 +805,9 @@ extension BaseCollectorBrain {
         }
         return wallTakeWalls
     }
+    /// The steps for which the tank may drive to the staging tile of a plan
+    /// with walls before the time for the walls starts.
+    var wallDriveTimeout: Int { 1500 }
     /// The steps after which the brain gives up building walls.
     var wallBuildTimeout: Int { 1500 }
     /// Returns the trees that the builder still needs for `take`: 2 for each
@@ -858,6 +883,13 @@ extension BaseCollectorBrain {
             return
         }
         if tankTile.distance(to: staging) > 1 || !outOfRange {
+            // For a lane take, the time for the walls starts when the tank
+            // comes near the staging tile: the drive there can be long, as
+            // the lane can lie on any side of the pillbox. The drive itself
+            // has its own limit.
+            if take.lane, tankTile.distance(to: staging) > 3 && tickCount - attack.wallsPlanTick < wallDriveTimeout {
+                attack.phase = .buildingWalls(startTick: tickCount)
+            }
             if replanCounter >= replanInterval || currentPath == nil {
                 if !planPathToTarget(from: tankTile, to: staging, breakWalls: false) {
                     attack.take = nil
@@ -914,7 +946,9 @@ extension BaseCollectorBrain {
         }
         // A carried pillbox stops 15 shells, a wall 5. Cover walls are walls:
         // the line-of-fire check counts only walls.
-        if !take.coverWalls.contains(wall), gameState.tankpillcount > 0, gameState.tanktrees >= pillTrees,
+        // In a lane take the pillbox goes on space #3, as the FAQ advises.
+        if !take.coverWalls.contains(wall), !take.lane || wall == take.walls.last,
+           gameState.tankpillcount > 0, gameState.tanktrees >= pillTrees,
            world.canPlacePill(at: wall) {
             NSLog("[Brain] Builder: blocker pillbox at (%d, %d) for pillbox %d", wall.x, wall.y, pill.number)
             cmd.buildercommand = .BUILDERPILL
@@ -1066,6 +1100,7 @@ extension BaseCollectorBrain {
             NSLog("[Brain] Wall at (%d, %d) against pillbox %d for the pickup of pillbox %d",
                   plan.walls[0].x, plan.walls[0].y, cover.number, dead.number)
             attack.take = plan
+            attack.wallsPlanTick = tickCount
             attack.phase = .buildingWalls(startTick: tickCount)
             currentPath = nil
             replanCounter = replanInterval

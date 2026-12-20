@@ -55,12 +55,17 @@ def read_map(path):
     return data, pills, bases, starts
 
 
-def target_map(data, pills, bases, target):
+def target_map(data, pills, bases, target, carry=0):
     """Returns a copy of the map in which the player owns every pillbox but
-    `target` and every base, and `target` is neutral."""
+    `target` and every base, and `target` is neutral. The tank carries the
+    `carry` pillboxes furthest from `target` at the start."""
     out = bytearray(data)
     for i, p in enumerate(pills):
         out[12 + 5 * i + 2] = NEUTRAL if i == target else PLAYER
+    others = sorted((i for i in range(len(pills)) if i != target),
+                    key=lambda i: -math.dist(pills[i][:2], pills[target][:2]))
+    for i in others[:carry]:
+        out[12 + 5 * i + 3] = 0xFF
     offset = 12 + 5 * len(pills)
     for i in range(len(bases)):
         out[offset + 6 * i + 2] = PLAYER
@@ -75,14 +80,14 @@ def spawn_for(pills, bases, target):
     return best[0], best[1]
 
 
-def play(sim, robot, map_path, target, seed, out, keep, params=None):
+def play(sim, robot, map_path, target, seed, out, keep, params=None, carry=0):
     """Plays one take and returns its measures, or None when the run failed."""
     data, pills, bases, _ = read_map(map_path)
     run_dir = os.path.join(out, f"pill{target}-{seed}")
     os.makedirs(run_dir, exist_ok=True)
     path = os.path.join(run_dir, "map.bmap")
     with open(path, "wb") as f:
-        f.write(target_map(data, pills, bases, target))
+        f.write(target_map(data, pills, bases, target, carry))
     sx, sy = spawn_for(pills, bases, target)
     env = dict(os.environ)
     if params:
@@ -150,9 +155,9 @@ def play(sim, robot, map_path, target, seed, out, keep, params=None):
             "toShot": to_shot, "beforeShot": before_shot}
 
 
-def run(sim, robot, map_path, targets, seeds, out, keep, jobs, params=None):
+def run(sim, robot, map_path, targets, seeds, out, keep, jobs, params=None, carry=0):
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-        futures = [pool.submit(play, sim, robot, map_path, t, seed, out, keep, params)
+        futures = [pool.submit(play, sim, robot, map_path, t, seed, out, keep, params, carry)
                    for t in targets for seed in range(1, seeds + 1)]
         return [r for r in (f.result() for f in futures) if r]
 
@@ -197,12 +202,13 @@ def main():
     p.add_argument("--keep", action="store_true", help="keep the traces and logs of the runs")
     p.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     p.add_argument("--params", help="a JSON file of take parameters for a tuning build (XBTAKEPARAMS)")
+    p.add_argument("--carry", type=int, default=0, help="pillboxes in the tank at the start")
     args = p.parse_args()
     _, pills, _, _ = read_map(args.map)
     targets = [int(t) for t in args.pills.split(",")] if args.pills else list(range(len(pills)))
     out = args.out or tempfile.mkdtemp(prefix="everard-range-")
     params = os.path.abspath(args.params) if args.params else None
-    results = run(args.sim, args.robot, args.map, targets, args.seeds, out, args.keep, args.jobs, params)
+    results = run(args.sim, args.robot, args.map, targets, args.seeds, out, args.keep, args.jobs, params, args.carry)
     report(f"{args.robot}", results, targets, pills)
     print(f"Runs in {out}")
 

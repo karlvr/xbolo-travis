@@ -102,11 +102,14 @@ def make_map(setup, seed):
     return ["".join(r) for r in g], pills
 
 
-def play(sim, robot, setup, seed, out, keep, params=None):
+def play(sim, robot, setup, seed, out, keep, params=None, carry=0):
     """Plays one take and returns its measures, or None when the run failed."""
     run_dir = os.path.join(out, f"{setup}-{seed}")
     os.makedirs(run_dir, exist_ok=True)
     rows, pills = make_map(setup, seed)
+    if carry:
+        # The tank starts with `carry` pillboxes in it.
+        rows[2] = rows[2][:2] + "C" * carry + rows[2][2 + carry:]
     scenario = {"description": f"Take range: {setup}", "startDir": 0, "ticks": TICKS, "map": rows}
     path = os.path.join(run_dir, "scenario.json")
     with open(path, "w") as f:
@@ -123,7 +126,7 @@ def play(sim, robot, setup, seed, out, keep, params=None):
         with open(os.path.join(run_dir, "events.jsonl")) as f:
             for line in f:
                 e = json.loads(line)
-                if e.get("event") == "pill" and e.get("initial"):
+                if e.get("event") == "pill" and e.get("initial") and e.get("owner") != "carried":
                     origin = origin or []
                     origin.append((e["x"] + 0.5, e["y"] + 0.5))
         captures = sorted(c["tick"] for c in summary.get("pillCaptures", []))
@@ -163,9 +166,9 @@ def play(sim, robot, setup, seed, out, keep, params=None):
             "armour": armour, "deaths": deaths, "shells": shells}
 
 
-def run(sim, robot, setups, seeds, out, keep, jobs, params=None):
+def run(sim, robot, setups, seeds, out, keep, jobs, params=None, carry=0):
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
-        futures = [pool.submit(play, sim, robot, s, seed, out, keep, params) for s in setups for seed in range(1, seeds + 1)]
+        futures = [pool.submit(play, sim, robot, s, seed, out, keep, params, carry) for s in setups for seed in range(1, seeds + 1)]
         return [r for r in (f.result() for f in futures) if r]
 
 
@@ -203,6 +206,7 @@ def main():
     p.add_argument("--compare", help="a second robot to measure on the same takes")
     p.add_argument("--seeds", type=int, default=24)
     p.add_argument("--setups", default=",".join(SETUPS))
+    p.add_argument("--carry", type=int, default=0, help="pillboxes in the tank at the start")
     p.add_argument("--out", help="the folder for the runs (default: a new temporary folder)")
     p.add_argument("--keep", action="store_true", help="keep the traces and logs of the runs")
     p.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
@@ -211,7 +215,7 @@ def main():
     setups = args.setups.split(",")
     out = args.out or tempfile.mkdtemp(prefix="take-range-")
     params = os.path.abspath(args.params) if args.params else None
-    a = run(args.sim, args.robot, setups, args.seeds, os.path.join(out, "A"), args.keep, args.jobs, params)
+    a = run(args.sim, args.robot, setups, args.seeds, os.path.join(out, "A"), args.keep, args.jobs, params, args.carry)
     report(f"A: {args.robot}", a, setups)
     if args.compare:
         b = run(args.sim, args.compare, setups, args.seeds, os.path.join(out, "B"), args.keep, args.jobs)

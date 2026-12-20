@@ -243,6 +243,52 @@ Still open on the Everard range: at the lake the planner finds room for one
 wall, so a sortie lasts about a second. Pillboxes 9, 10 and 14 get no wall
 plan and cost 50 to 77 armour. Pillbox 0, in a wall maze, is never taken.
 
+**The lane take of the rec.games.bolo FAQ** (2026-12-20). The FAQ puts two
+buildings on spaces #2 and #3 of a straight line out from the pillbox, and
+the tank fires from the next lane over: “if you have a pb, use a pb in
+space #3”. A pillbox aims at the centre of the tank, so in that lane its
+shells hit the walls, while the tank's shells pass them to the corner of
+the pillbox tile. Our first tests set this layout aside, because they fitted
+walls to a firing spot that the planner had already chosen. That was wrong:
+the plan must start from the lane (`WorldModel.laneWallTake`).
+
+On the take range the tank starts next to its base, where the robot puts a
+carried pillbox down before it sees the target. So these numbers come from
+a build that kept the pillbox, a rule that cost `pill-open` its pillbox and
+is not in the robot:
+
+| Take range, one carried pillbox | Other wall takes | Lane take |
+|---|---|---|
+| Open grass | 24.0 s, 5.4 armour | 12.1 s, 5.0 |
+| Forest near | 41.1 s, 7.1 | 31.3 s, 6.2 |
+| Two pillboxes | 93.7 s, 16.2 | 74.8 s, 14.0 |
+
+- **The pillbox matters.** With two walls alone the lane take cost more
+  armour than the other wall takes (8.8 against 5.6 on open grass). The
+  walls stop 10 shells, and an angry pillbox fires about two shells for each
+  hit of the tank, so the walls fall at about 11 hits. A pillbox on space #3
+  stops 15 shells more. So the brain uses the lane take only when the tank
+  carries a pillbox. The builder builds the wall on space #2 first: a
+  pillbox on space #3 blocks its way to space #2.
+- **Rejected: the first rush and the early exit.** The FAQ rushes the
+  pillbox first for one hit, and leaves the lane before the walls fall. The
+  rush cost one or two hits and a refuel trip. The tank needs about 1.2 s
+  to turn and 0.2 s to leave the range, and an angry pillbox breaks two
+  walls in about 1.2 s, so an early exit still took the hit and added a
+  sortie. The code is in `build/bench/lane3.patch`.
+- **Rejected for the other wall takes: a timer from the staging tile.** The
+  time for the walls starts when the brain makes the plan. For a lane take
+  it starts when the tank is within 3 tiles of the staging tile, with 30 s
+  for the drive, because the lane can lie on the far side. For the other
+  wall takes the same rule cost Training Barrage 5 of 48 pillboxes.
+
+On the Everard range with one carried pillbox, the robot loses 36.3 armour
+per take against 37.7, in a mean of 150 s against 157 s. Pillboxes 4, 5, 11
+and 13 cost 7 to 22 armour against 11 to 41. Robot games seldom give a
+carried pillbox at the moment of a plan, so the duels, the four-player
+games, the pillbox duels, Training Barrage (48 of 48) and the robot alone are
+unchanged, and 43 of 43 scenarios pass (99 pillbox captures against 103).
+
 ### Games against a person
 
 Three games against a person with two or three robot players showed:

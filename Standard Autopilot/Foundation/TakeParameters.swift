@@ -53,12 +53,15 @@ struct TakeParameters: Equatable {
     /// fire, while no enemy tank is near. With an enemy tank near, it drives
     /// in at once.
     var shieldPickup: Float
+    /// When 1, the brain takes a pillbox from a lane behind two walls in a
+    /// row, as the rec.games.bolo FAQ does, where the layout fits.
+    var laneTake: Float
 
     /// The values that the robot ships with.
     static let initial = TakeParameters(
         wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
         alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
-        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1)
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1)
 
     /// The names of the values in the JSON file of a tuning build.
     static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
@@ -67,7 +70,7 @@ struct TakeParameters: Equatable {
         ("alwaysWalls", \.alwaysWalls), ("minArmour", \.minArmour),
         ("dodgeExit", \.dodgeExit), ("dodgeAngle", \.dodgeAngle), ("exitAtWalls", \.exitAtWalls),
         ("walledRetry", \.walledRetry), ("fewerWalls", \.fewerWalls), ("fewerWallsInterval", \.fewerWallsInterval),
-        ("laneRoads", \.laneRoads), ("shieldPickup", \.shieldPickup),
+        ("laneRoads", \.laneRoads), ("shieldPickup", \.shieldPickup), ("laneTake", \.laneTake),
     ]
 
     /// The values of this process: `initial`, with the changes from a JSON
