@@ -84,7 +84,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var pathfinder: Pathfinder!
     let steering = SteeringController()
     let aiming = AimingController()
-    let dodger = ShellDodger()
+    let dodger = ShellDodger(keepsSpeed: TakeParameters.active.dodgeKeepsSpeed > 0)
     /// The classical fight controller. It also aims and fires outside a fight.
     let classicalFighter = ClassicalFightController()
     /// The controller of the tank in the state `fightingTank`. It also dodges
@@ -355,7 +355,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // abandon the current target.
         let stuck = progress.update(position: gameState.tankposition,
                                     tick: gameState.tick,
-                                    tryingToMove: isMovingState,
+                                    tryingToMove: isMovingState && tickCount - wallPressTick > 1,
                                     obstructed: gameState.tankobstructed)
         if stuck && state != .scanning {
             NSLog("[Brain] Stuck at (%d, %d)%@ — abandoning current goal",
@@ -509,6 +509,11 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The work that the builder went out for last, or nil when the builder
     /// went out for nothing that the brain checks.
     var builderJob: BuilderJob?
+    /// The shells that the tank sent at the wall that it shoots now.
+    var wallShots: WallShots?
+    /// The step at which the tank last pressed against a wall on its path
+    /// that it shoots.
+    var wallPressTick = Int.min / 2
     /// The tiles where the builder could not put a pillbox down.
     var failedPlacements: Set<TilePos> = []
     /// The wall that the tank shoots to rubble so that the builder can put a

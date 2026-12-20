@@ -1124,6 +1124,46 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   against a live pillbox for the pickup of a dead one next to it.
   `TakeParameters` holds the choices. A rule that left a dead pillbox next
   to a live one for later cost time alone, so it is gone.
+- **The gun stays at full range for solid targets.** A shell stops at the
+  first wall, pillbox or base on its way, so the brain sets the gun to its
+  full range for those targets, and brings it in only for builders and
+  mines. The gun moves 1 tile every 12 ticks, so the next shot at a far
+  target no longer waits for the gun.
+- **Roads on river crossings.** A tank without a boat that drives at 0.59
+  or less on river loses 1 shell and 1 mine every 15 ticks. When the path
+  crosses river within 3 tiles ahead, the builder lays road on it first.
+  A single river tile reached at speed from land is crossed without a road,
+  because the tank keeps its speed over it. Paths with boat or sea tiles
+  are skipped. On a river 3 tiles wide, the road saved 11 shells and 11
+  mines at the same arrival time.
+  With the full gun range, against `brain`: alone on Everard Island 57 and
+  61 deaths against 76 and 70, and 11 pillboxes at 30 minutes in both game
+  types; the Everard range 38.3 armour per take against 38.9, and 33.9
+  against 36.3 with a carried pillbox; tournament duels +0.03 ± 0.13 bases
+  held, open duels +0.16 ± 0.12, four-player games -0.07 ± 0.07, pillbox
+  duels +0.27 ± 0.18; 42 of 43 scenarios with 107 pillbox captures against
+  99 (one `everard-island` seed had 4 deaths, one more than the limit).
+- **Off for now: three changes in `TakeParameters`.** Each was measured
+  alone, alone on Everard Island and in the scenarios.
+  - `burstHits`: after the tank has lost 5 armour in a sortie without
+    walls, it leaves at an angle of 60°. It cut the Everard range from 55
+    to 38.5 armour per take on the pillboxes without walls, but alone on
+    Everard Island the deaths rose to 104 and 83 against 76 and 70, and
+    the scenarios took 83 pillboxes against 99.
+  - `driveThroughWalls` and `countWallShells`: the tank fires at a wall on
+    its path while it drives, and sends no more shells than the wall
+    needs. The first version made the solo game a minute slower, because
+    a tank that pressed against a wall counted as stuck and gave up its
+    goal (4085 times in 24 games against 45). With that fixed, the solo
+    game is as fast as `brain`.
+  - `dodgeKeepsSpeed`: a dodge of pillbox shells keeps the tank's speed
+    when it can. Level alone, and 92 pillbox captures in the scenarios
+    against 99.
+- **Alone, all bases first.** A rule that took a base after the first one
+  only when it was nearer than the next pillbox took 14 pillboxes in the 10
+  minutes of `everard-island` against 29, and all bases in 10.4 and 15.7
+  minutes against 4.8 and 4.3. Bases are the supply for pillbox takes. The
+  change is in `build/bench/alone2.patch`.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.

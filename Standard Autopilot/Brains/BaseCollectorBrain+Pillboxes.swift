@@ -35,6 +35,9 @@ struct PillAttack {
         /// The side of the way out: +1 to the left of the line from the
         /// pillbox, -1 to the right, 0 before the brain picks one.
         var side: Float = 0
+        /// The angle in degrees between the way out and the line from the
+        /// pillbox to the tank.
+        var dodgeAngle = TakeParameters.active.dodgeAngle
 
         init(tick: Int32, distance: Float, armour: Int32) {
             startTick = tick
@@ -67,6 +70,10 @@ struct PillAttack {
     /// The game tick at which the tank, in the fire of the pillbox with no
     /// shells left, started to wait for a death that refuels it, or nil.
     var deathWaitSince: Int32?
+    /// The armour of the tank when the present sortie started to fire.
+    var firingArmour: Int32 = 0
+    /// The armour of the pillbox when the present sortie started to fire.
+    var firingPillArmour = 0
     /// True while the tank stands in the pillbox's fire.
     var underFire: Bool {
         switch phase {
@@ -254,7 +261,7 @@ extension BaseCollectorBrain {
                     cease.side = dodgeSide(from: pill, gameState: gameState)
                 }
                 attack.phase = .ceasing(cease)
-                dodgeOut(from: pill, side: cease.side, cmd: cmd, gameState: gameState)
+                dodgeOut(from: pill, side: cease.side, angle: cease.dodgeAngle, cmd: cmd, gameState: gameState)
                 return
             }
             if shieldedPickup(&attack, dead: pill, cmd: cmd, gameState: gameState, tankTile: tankTile) {
@@ -331,7 +338,7 @@ extension BaseCollectorBrain {
                     cease.side = dodgeSide(from: pill, gameState: gameState)
                     attack.phase = .ceasing(cease)
                 }
-                dodgeOut(from: pill, side: cease.side, cmd: cmd, gameState: gameState)
+                dodgeOut(from: pill, side: cease.side, angle: cease.dodgeAngle, cmd: cmd, gameState: gameState)
                 return
             }
             // When something behind the tank stops the hits from pushing it,
@@ -390,6 +397,10 @@ extension BaseCollectorBrain {
         let atSpot = attack.take.map { !$0.lane || distance(gameState.tankposition, $0.spot.vec2f) < 0.3 } ?? true
         if canFire && atSpot && (firing || dist - stopping <= pillFiringDistance) {
             // Stand, turn the gun to the pillbox and fire.
+            if !firing {
+                attack.firingArmour = gameState.tankarmor
+                attack.firingPillArmour = Int(pill.armorLevel)
+            }
             attack.phase = .firing
             attack.blockedSteps = 0
             cmd.decelerate = true
@@ -437,6 +448,14 @@ extension BaseCollectorBrain {
                               gameState: gameState, tankTile: tankTile)
             } else if let take = attack.take, wallsAreSpent(take, pill: pill) {
                 endPillSortie(&attack, pill: pill, dist: dist, reason: "walls", gameState: gameState, tankTile: tankTile)
+            } else if attack.take == nil, TakeParameters.active.burstHits > 0,
+                      Int(pill.armorLevel) < attack.firingPillArmour,
+                      WorldModel.pillRange - dist <= pillCeaseMaxDepth,
+                      gameState.tankarmor <= attack.firingArmour - Int32(5 * TakeParameters.active.burstHits) {
+                // Without walls, the hits come faster with each hit on the
+                // pillbox. The tank leaves after a burst, while its shells are
+                // still in flight.
+                endPillSortie(&attack, pill: pill, dist: dist, reason: burstReason, gameState: gameState, tankTile: tankTile)
             }
             return
         }
@@ -724,9 +743,10 @@ extension BaseCollectorBrain {
     /// full speed leaves the reach of the shells before they catch it.
     /// `TakeParameters.dodgeAngle` is the angle of the way out from the line
     /// from the pillbox to the tank.
-    func dodgeOut(from pill: PillInfo, side: Float, cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+    func dodgeOut(from pill: PillInfo, side: Float, angle: Float = TakeParameters.active.dodgeAngle,
+                  cmd: GSRobotCommandState, gameState: GSRobotGameState) {
         let away = angleTo(from: pill.pos.vec2f, to: gameState.tankposition)
-        let base = TakeParameters.active.dodgeAngle
+        let base = angle
         // The nearest heading to the way out along which the tank can drive
         // 3 tiles on land: deep water or a wall ahead turns the way out.
         func clearance(_ heading: Float) -> Int {
@@ -763,6 +783,9 @@ extension BaseCollectorBrain {
         cmd.accelerate = true
     }
 
+    /// The reason of a sortie that ends after a burst.
+    var burstReason: String { "burst" }
+
     /// Ends the fire on `pill`. Near the edge of the pillbox's range, the tank
     /// stands still and a few hits push it out of range. Farther in, the hits
     /// cost too much, so the tank drives out of range.
@@ -771,7 +794,13 @@ extension BaseCollectorBrain {
         NSLog("[Brain] Sortie on pillbox %d ends (%@): the tank has %d armour and %d shells, the pillbox %d armour at %.1f tiles",
               pill.number, reason, gameState.tankarmor, gameState.tankshells, pill.armorLevel, dist)
         if WorldModel.pillRange - dist <= pillCeaseMaxDepth {
-            attack.phase = .ceasing(PillAttack.Cease(tick: gameState.tick, distance: dist, armour: gameState.tankarmor))
+            var cease = PillAttack.Cease(tick: gameState.tick, distance: dist, armour: gameState.tankarmor)
+            if reason == burstReason {
+                // After a burst the tank turns less far: a sharper turn
+                // keeps it longer in the fire of the angry pillbox.
+                cease.dodgeAngle = TakeParameters.active.burstDodgeAngle
+            }
+            attack.phase = .ceasing(cease)
         } else if let safe = world.nearestSafeTile(from: tankTile) {
             NSLog("[Brain] Too deep in the range of pillbox %d — escaping", pill.number)
             attack.phase = .approaching

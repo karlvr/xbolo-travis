@@ -56,12 +56,32 @@ struct TakeParameters: Equatable {
     /// When 1, the brain takes a pillbox from a lane behind two walls in a
     /// row, as the rec.games.bolo FAQ does, where the layout fits.
     var laneTake: Float
+    /// The hits after which a sortie without walls ends, so that the tank
+    /// leaves while its shells are still in flight. 0 keeps the tank firing
+    /// until its armour runs low.
+    var burstHits: Float
+    /// The angle in degrees between the way out after a burst and the line
+    /// from the pillbox to the tank.
+    var burstDodgeAngle: Float
+    /// 1 keeps the gun at its longest range for walls, pillboxes and bases,
+    /// which stop a shell on the way; 0 sets it one tile past the target.
+    var fullRange: Float
+    /// 1 lets the tank drive on while it shoots a wall on its path; 0 stops
+    /// the tank to shoot it.
+    var driveThroughWalls: Float
+    /// 1 makes the shell dodger prefer, of the speed changes that make the
+    /// shells miss, the one that keeps the most speed.
+    var dodgeKeepsSpeed: Float
+    /// 1 makes the builder lay road on a river tile on the path ahead.
+    var riverRoads: Float
+    /// 1 makes the tank send no more shells at a wall than it needs.
+    var countWallShells: Float
 
     /// The values that the robot ships with.
     static let initial = TakeParameters(
         wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
         alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
-        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1)
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 0, burstDodgeAngle: 60, fullRange: 1, driveThroughWalls: 0, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 0)
 
     /// The names of the values in the JSON file of a tuning build.
     static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
@@ -70,7 +90,9 @@ struct TakeParameters: Equatable {
         ("alwaysWalls", \.alwaysWalls), ("minArmour", \.minArmour),
         ("dodgeExit", \.dodgeExit), ("dodgeAngle", \.dodgeAngle), ("exitAtWalls", \.exitAtWalls),
         ("walledRetry", \.walledRetry), ("fewerWalls", \.fewerWalls), ("fewerWallsInterval", \.fewerWallsInterval),
-        ("laneRoads", \.laneRoads), ("shieldPickup", \.shieldPickup), ("laneTake", \.laneTake),
+        ("laneRoads", \.laneRoads), ("shieldPickup", \.shieldPickup), ("laneTake", \.laneTake), ("burstHits", \.burstHits), ("burstDodgeAngle", \.burstDodgeAngle),
+        ("fullRange", \.fullRange), ("driveThroughWalls", \.driveThroughWalls),
+        ("dodgeKeepsSpeed", \.dodgeKeepsSpeed), ("riverRoads", \.riverRoads), ("countWallShells", \.countWallShells),
     ]
 
     /// The values of this process: `initial`, with the changes from a JSON

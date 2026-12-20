@@ -64,13 +64,15 @@ class AimingController {
     }
 
     /// Aims and fires at a solid tile, such as a pillbox, that stops a shell
-    /// on the way. The gun range only needs to reach the tile, so the gun goes
-    /// to a range one tile past it.
+    /// on the way. The gun range only needs to reach the tile. With
+    /// `TakeParameters.fullRange` the gun stays at its longest range, so that
+    /// it is ready for the next target; otherwise it goes one tile past the
+    /// tile.
     func aimAtSolid(tile: TilePos, gameState: GSRobotGameState) -> AimingOutput {
         var output = AimingOutput()
         let target = tile.vec2f
         let targetDist = distance(gameState.tankposition, target)
-        let wantedRange = min(targetDist + 1.0, kMaxRange)
+        let wantedRange = TakeParameters.active.fullRange > 0 ? kMaxRange : min(targetDist + 1.0, kMaxRange)
         if gameState.gunrange < wantedRange - 0.25 {
             output.gunup = true
         } else if gameState.gunrange > wantedRange + 0.75 {

@@ -32,15 +32,23 @@ struct ShellDodger {
     /// pillbox shell over its whole range, with a margin.
     let horizon: Float
 
+    /// True when the dodger prefers, of the speed changes that make the
+    /// shells miss, the one that keeps the most speed. A tank that stops is
+    /// easy for the next shell of a pillbox, which aims at a tank that stands
+    /// still.
+    let keepsSpeed: Bool
+
     /// The margin in seconds that the standard horizon adds to the flight time
     /// of a pillbox shell over its whole range.
     static let standardHorizonMargin: Float = 0.15
 
     /// Makes a dodger that counts a shell within `hitDistance` tiles of the
     /// tank as a hit and looks ahead for the flight time of a pillbox shell
-    /// over its whole range plus `horizonMargin` seconds.
-    init(hitDistance: Float = 0.6, horizonMargin: Float = ShellDodger.standardHorizonMargin) {
+    /// over its whole range plus `horizonMargin` seconds. With `keepsSpeed`, it
+    /// prefers the speed change that keeps the most speed.
+    init(hitDistance: Float = 0.6, horizonMargin: Float = ShellDodger.standardHorizonMargin, keepsSpeed: Bool = false) {
         self.hitDistance = hitDistance
+        self.keepsSpeed = keepsSpeed
         self.horizon = (WorldModel.pillRange - kPillShellStart) / kShellVelocity + horizonMargin
     }
 
@@ -63,6 +71,13 @@ struct ShellDodger {
         if shells.isEmpty { return nil }
         if closestApproach(shells, state: state, change: current) >= hitDistance { return nil }
 
+        if keepsSpeed {
+            for change in [SpeedChange.accelerate, .keep, .brake] where change != current {
+                if closestApproach(shells, state: state, change: change) >= hitDistance {
+                    return change
+                }
+            }
+        }
         var best = current
         var bestDistance = closestApproach(shells, state: state, change: current)
         for change in [SpeedChange.brake, .keep, .accelerate] where change != current {
