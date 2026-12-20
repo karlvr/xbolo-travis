@@ -1162,6 +1162,32 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   in two runs 740 deaths against 701 and 694, about 0.36 more per game.
   The extra deaths happen on the drive back to refuel. Their cause is
   not known yet.
+- **Roads on rubble, and a safer builder.** The builder lays road on a
+  rubble tile within 3 tiles ahead on the path, for example where the tank
+  just broke a wall, and the tank drives on without waiting. Rubble limits
+  a tank to 0.59 tiles per second, a quarter of its speed on grass. A
+  version in which the tank waited for the road stood still 70% longer and
+  died more often in tournament games.
+  The builder now also stays in the tank when a shell in flight may
+  explode within 1 tile of its walk (up to the first tile that stops the
+  shell), or when its walk crosses a visible mine. In a game that hides
+  mines and has an opponent, it goes only to tiles that the tank crossed
+  in the last minute or that were a wall then. The tank does not fire when
+  its shell would land within 1 tile of its builder: a shell kills a
+  builder only within 0.5 tiles of its explosion. A first version that
+  held fire when the builder was near the whole line of fire lost 2
+  pillboxes in Training Barrage. The simulator and `duel.py` have a new
+  option, `--hidden-mines`.
+  Against `38d31f7`: 43 of 43 scenarios with 107 pillbox captures and 30
+  deaths against 102 and 39; Training Barrage 48 of 48; tournament duels
+  +0.00 ± 0.14 bases held, open duels -0.12 ± 0.11, four-player games
+  -0.02 ± 0.07, pillbox duels -0.05 ± 0.18; alone the same pillboxes at 30
+  and 60 minutes. With the builder checks alone, builders lost per game
+  fell from 0.05 to 0.02 in tournament duels and from 0.15 to 0.09 in
+  pillbox duels. Tournament duels with hidden mines: +0.13 ± 0.14 bases
+  held, but in two runs 760 and 757 deaths against 698. Our robots lay no
+  mines, so these duels show the cost of the hidden-mine rule and not its
+  benefit. The cause of the extra deaths is not known yet.
 - **Off for now: two changes in `TakeParameters`.** Each was measured
   alone, alone on Everard Island and in the scenarios.
   - `burstHits`: after the tank has lost 5 armour in a sortie without

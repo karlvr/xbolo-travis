@@ -76,12 +76,16 @@ struct TakeParameters: Equatable {
     var riverRoads: Float
     /// 1 makes the tank send no more shells at a wall than it needs.
     var countWallShells: Float
+    /// 1 makes the builder lay road on a rubble tile on the path ahead while
+    /// the tank drives on; 2 also makes the tank wait for the road; 0 lays
+    /// no road on rubble.
+    var rubbleRoads: Float
 
     /// The values that the robot ships with.
     static let initial = TakeParameters(
         wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
         alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
-        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 0, burstDodgeAngle: 60, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1)
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 0, burstDodgeAngle: 60, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1)
 
     /// The names of the values in the JSON file of a tuning build.
     static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
@@ -93,6 +97,7 @@ struct TakeParameters: Equatable {
         ("laneRoads", \.laneRoads), ("shieldPickup", \.shieldPickup), ("laneTake", \.laneTake), ("burstHits", \.burstHits), ("burstDodgeAngle", \.burstDodgeAngle),
         ("fullRange", \.fullRange), ("driveThroughWalls", \.driveThroughWalls),
         ("dodgeKeepsSpeed", \.dodgeKeepsSpeed), ("riverRoads", \.riverRoads), ("countWallShells", \.countWallShells),
+        ("rubbleRoads", \.rubbleRoads),
     ]
 
     /// The values of this process: `initial`, with the changes from a JSON

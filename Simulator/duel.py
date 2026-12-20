@@ -38,7 +38,7 @@ def build_sim():
     return out.stdout.strip().splitlines()[-1]
 
 
-def run_one(sim, first, second, scenario, seed, run_dir, game_type, keep_trace):
+def run_one(sim, first, second, scenario, seed, run_dir, game_type, keep_trace, hidden_mines=False):
     """Plays one duel and returns (first deaths, first bases, second deaths,
     second bases, the holdings of the first player). The holdings
     (`gamestats.holdings`) also give the builder deaths of each player as
@@ -51,6 +51,8 @@ def run_one(sim, first, second, scenario, seed, run_dir, game_type, keep_trace):
         command += ["--opponent-robot", second]
     if game_type:
         command += ["--game-type", game_type]
+    if hidden_mines:
+        command += ["--hidden-mines"]
     subprocess.run(command, capture_output=True, text=True)
     if not keep_trace:
         trace = os.path.join(run_dir, "trace.jsonl")
@@ -80,6 +82,7 @@ def main():
     p.add_argument("--game-type", choices=["open", "tournament", "strict"],
                    help="the game type (default: the scenario's type)")
     p.add_argument("--keep-traces", action="store_true", help="keep the trace of each duel")
+    p.add_argument("--hidden-mines", action="store_true", help="hide the mines of other players")
     args = p.parse_args()
 
     sim = args.sim or build_sim()
@@ -91,7 +94,7 @@ def main():
         seed, order = job
         first, second = (args.a, args.b) if order == "ab" else (args.b, args.a)
         return order, run_one(sim, first, second, args.scenario, seed, os.path.join(out_dir, f"{order}-{seed}"),
-                              args.game_type, args.keep_traces)
+                              args.game_type, args.keep_traces, args.hidden_mines)
 
     totals = {"A": [0, 0], "B": [0, 0]}
     end_differences = []

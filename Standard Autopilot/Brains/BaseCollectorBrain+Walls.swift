@@ -143,24 +143,34 @@ extension BaseCollectorBrain {
     /// slow tile ahead.
     var roadAheadDistance: Float { 3.0 }
 
-    /// Lays road on a river tile on `path` ahead of the tank, and brakes
-    /// before the tile until the road is down. River without a boat drains a
-    /// shell and a mine every 15 ticks from a tank at a quarter of its speed
-    /// on grass. Returns true when the tank waits for the road.
+    /// Lays road on a river or rubble tile on `path` ahead of the tank, and
+    /// brakes before a river tile until the road is down. River without a
+    /// boat drains a shell and a mine every 15 ticks from a tank at a quarter
+    /// of its speed on grass. Rubble slows the tank to the same speed.
+    /// Returns true when the tank waits for the road.
     func roadAhead(on path: PathResult, cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
         let params = TakeParameters.active
-        guard params.riverRoads > 0, gameState.tankhasboat == 0 else { return false }
+        guard params.riverRoads > 0 || params.rubbleRoads > 0, gameState.tankhasboat == 0 else { return false }
         let position = gameState.tankposition
         let tankTile = tilePosFromVec2f(position)
         // The waypoints ahead of the tank: from the nearest one on.
         guard let nearest = path.waypoints.indices.min(by: {
             distance(path.waypoints[$0].vec2f, position) < distance(path.waypoints[$1].vec2f, position)
         }) else { return false }
-        func wanted(_ tile: TilePos) -> Bool { world.tile(at: tile) == .riverTile }
+        func wanted(_ tile: TilePos) -> Bool {
+            switch world.tile(at: tile) {
+            case .riverTile: return params.riverRoads > 0
+            case .rubbleTile: return params.rubbleRoads > 0
+            default: return false
+            }
+        }
         let ahead = Array(path.waypoints[nearest...])
         guard let index = ahead.firstIndex(where: { $0 != tankTile && wanted($0) }),
               distance(ahead[index].vec2f, position) <= roadAheadDistance else { return false }
         let tile = ahead[index]
+        let rubble = world.tile(at: tile) == .rubbleTile
+        // True when the tank brakes before the tile until the road is down.
+        let waits = !rubble || params.rubbleRoads >= 2
         // A path that takes a boat crosses the water in the boat.
         if ahead.contains(where: { [.boatTile, .seaTile, .minedSeaTile].contains(world.tile(at: $0)) }) { return false }
         // A tank at speed keeps its speed over one river tile, and the
@@ -168,11 +178,11 @@ extension BaseCollectorBrain {
         // road needs no road.
         let run = ahead[index...].prefix { world.tile(at: $0) == .riverTile }.count
         let before = index > 0 ? world.tile(at: ahead[index - 1]) : world.tile(at: tankTile)
-        if run < 2 && before != .riverTile && gameState.tankspeed > 1.5 { return false }
+        if !rubble && run < 2 && before != .riverTile && gameState.tankspeed > 1.5 { return false }
         if gameState.builderstate == 2 {
             // The builder is out: wait before the tile while it may be the
             // road.
-            if gameState.buildertargetx == Int32(tile.x) && gameState.buildertargety == Int32(tile.y) {
+            if waits && gameState.buildertargetx == Int32(tile.x) && gameState.buildertargety == Int32(tile.y) {
                 cmd.decelerate = true
                 return true
             }
@@ -182,11 +192,12 @@ extension BaseCollectorBrain {
         guard gameState.builderstate == 1, gameState.tanktrees >= trees, cmd.buildercommand == .BUILDERNILL,
               !failedRoads.contains(tile), builderIsSafe(at: tile, from: position),
               world.builderCanWalk(from: position, to: tile) else { return false }
-        NSLog("[Brain] Builder: road ahead at (%d, %d) on river", tile.x, tile.y)
+        NSLog("[Brain] Builder: road ahead at (%d, %d) on %@", tile.x, tile.y, rubble ? "rubble" : "river")
         builderJob = .road(tile: tile, before: world.tile(at: tile))
         cmd.buildercommand = .BUILDERROAD
         cmd.builderx = Int32(tile.x)
         cmd.buildery = Int32(tile.y)
+        guard waits else { return false }
         cmd.decelerate = true
         return true
     }

@@ -427,10 +427,12 @@ extension BaseCollectorBrain {
     /// Returns true when the builder can work on `tile` safely: no hostile
     /// pillbox covers `tile`, no enemy tank is within `builderEnemyDistance`
     /// of it, and the walk from `origin` to `tile` does not come near the
-    /// fire line of a friendly pillbox. `origin` is the place where the
+    /// fire line of a friendly pillbox, a shell in flight, a visible mine, or
+    /// a tile that may hold a hidden mine. `origin` is the place where the
     /// builder leaves the tank, and the tank is there by default.
     func builderIsSafe(at tile: TilePos, from origin: Vec2f? = nil) -> Bool {
-        return world.pillsThreatening(tile).isEmpty
+        return !hazards.threatens(from: origin ?? lastTankPosition, to: tile, world: world)
+            && world.pillsThreatening(tile).isEmpty
             && !world.enemyTanks.contains { distance($0.position, tile.vec2f) < builderEnemyDistance }
             && !world.routeCrossesFireLine(from: origin ?? lastTankPosition, to: tile.vec2f)
     }

@@ -343,6 +343,10 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
 
         let tankTile = tilePosFromVec2f(gameState.tankposition)
         traffic.record(tankTile, onFoot: !currentHasBoat)
+        hazards.update(gameState: gameState, opponents: world.hasOpponents)
+        if let shots = wallShots, world.tile(at: shots.wall) == .rubbleTile {
+            hazards.noteCleared(shots.wall)
+        }
 
         // Detect respawn: tank teleported far away (spawned at a new location).
         let teleported = lastTankTile.x >= 0
@@ -486,6 +490,11 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             applyShellDodging(cmd: cmd, gameState: gameState)
         }
 
+        // A shell can kill the tank's own builder.
+        if cmd.fire && hazards.shotEndangersBuilder(gameState: gameState, world: world) {
+            cmd.fire = false
+        }
+
 //        NSLog("[Cmd] accel=%d decel=%d left=%d right=%d",
 //              cmd.accelerate ? 1 : 0, cmd.decelerate ? 1 : 0,
 //              cmd.left ? 1 : 0, cmd.right ? 1 : 0)
@@ -531,6 +540,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var failedRoads: Set<TilePos> = []
     /// How often the tank drove onto each tile on foot in this game.
     var traffic = TileTraffic()
+    /// The shells and mines that can kill the builder.
+    var hazards = BuilderHazards()
     /// The times of the last threats from other players.
     var threatWatch = ThreatWatch()
     /// The estimated armour of each enemy tank.

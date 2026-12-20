@@ -40,6 +40,7 @@ xbolo-sim --map "Shared/Resources/Everard Island.bmap" --seed 1 --ticks 30000 --
 | `--opponents N` | Play against N opponent robots. The default is the scenario's `opponents`, or 0. The map needs a start for each robot. |
 | `--opponent-robot PATH` | The opponents' robot bundle. The default is the first robot's bundle. |
 | `--game-type TYPE` | `open`, `tournament` or `strict`. The default is the scenario's `gameType`, or `open`. |
+| `--hidden-mines` | Hide the mines of other players. `duel.py` has the same option. |
 
 The simulator hosts a domination game with a base control time of about 11
 days, so the game does not end when the robot owns every base. When a
