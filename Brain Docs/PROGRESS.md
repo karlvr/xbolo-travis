@@ -1143,19 +1143,32 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held, open duels +0.16 ± 0.12, four-player games -0.07 ± 0.07, pillbox
   duels +0.27 ± 0.18; 42 of 43 scenarios with 107 pillbox captures against
   99 (one `everard-island` seed had 4 deaths, one more than the limit).
-- **Off for now: three changes in `TakeParameters`.** Each was measured
+- **Fire at walls while driving, and count the shells.** When a wall is
+  on the path, the tank fires at it on the way in and drives on. It stops
+  and turns to the wall only when it stands within 1.5 tiles of it. It
+  sends no more shells than the wall needs: 5 at a whole wall, and 2 more
+  each time that all its shells have landed and the wall still stands. A
+  tank that presses against a wall with a clear shot at it does not count
+  as stuck. The first version counted the press as stuck and gave up its
+  goal 4085 times in 24 games against 45, which made the solo game a
+  minute slower.
+  Against `c626109`: the Everard range 36.9 armour per take against 38.3,
+  and 30.3 against 33.9 with a carried pillbox; pillbox duels +0.24 ± 0.17
+  bases held, open duels +0.14 ± 0.11, four-player games -0.06 ± 0.13;
+  43 of 43 scenarios with 102 pillbox captures against 107; Training
+  Barrage 48 of 48. Alone on Everard Island in 96 games of 60 minutes per
+  game type: 258 and 305 deaths against 279 and 269, the same pillboxes
+  at 30 and 60 minutes. Tournament duels: -0.12 ± 0.14 bases held, but
+  in two runs 740 deaths against 701 and 694, about 0.36 more per game.
+  The extra deaths happen on the drive back to refuel. Their cause is
+  not known yet.
+- **Off for now: two changes in `TakeParameters`.** Each was measured
   alone, alone on Everard Island and in the scenarios.
   - `burstHits`: after the tank has lost 5 armour in a sortie without
     walls, it leaves at an angle of 60°. It cut the Everard range from 55
     to 38.5 armour per take on the pillboxes without walls, but alone on
     Everard Island the deaths rose to 104 and 83 against 76 and 70, and
     the scenarios took 83 pillboxes against 99.
-  - `driveThroughWalls` and `countWallShells`: the tank fires at a wall on
-    its path while it drives, and sends no more shells than the wall
-    needs. The first version made the solo game a minute slower, because
-    a tank that pressed against a wall counted as stuck and gave up its
-    goal (4085 times in 24 games against 45). With that fixed, the solo
-    game is as fast as `brain`.
   - `dodgeKeepsSpeed`: a dodge of pillbox shells keeps the tank's speed
     when it can. Level alone, and 92 pillbox captures in the scenarios
     against 99.

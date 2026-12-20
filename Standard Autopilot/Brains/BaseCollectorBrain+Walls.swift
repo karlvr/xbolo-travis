@@ -78,9 +78,9 @@ extension BaseCollectorBrain {
                 // Fire on the way in. Driving into the wall does no harm:
                 // the tank only turns to it when it stands against the wall
                 // and does not point at it.
-                if dist <= wallStopDistance {
+                if clear && dist <= wallStopDistance {
                     // A tank that presses against the wall that it shoots
-                    // is not stuck.
+                    // is not stuck. Without a clear shot it is.
                     wallPressTick = tickCount
                 }
                 if clear && dist <= wallStopDistance && gameState.tankspeed < 0.3 {
