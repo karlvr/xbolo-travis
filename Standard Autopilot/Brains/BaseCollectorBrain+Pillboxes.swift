@@ -278,6 +278,9 @@ extension BaseCollectorBrain {
 
         if case .buildingWalls(let startTick) = attack.phase {
             buildWalls(&attack, pill: pill, startTick: startTick, cmd: cmd, gameState: gameState, tankTile: tankTile)
+            if let take = attack.take {
+                setGunRange(distance(take.spot.vec2f, pill.pos.vec2f) + 0.5, cmd: cmd, gameState: gameState)
+            }
             return
         }
 
@@ -471,6 +474,15 @@ extension BaseCollectorBrain {
             attack.wallsPlanned = true
             attack.take = world.wallTake(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
                                          maxDistance: pillSpotMaxDistance, wallCount: wallCount(for: pill))
+            // A causeway over water costs more trees than the walls alone:
+            // the tank gets them first, and plans again.
+            if let take = attack.take, Int32(treesToBuild(take)) > gameState.tanktrees,
+               startTreeTrip(needed: Int32(treesToBuild(take)), resumesPillAttack: true, gameState: gameState, tankTile: tankTile) {
+                NSLog("[Brain] Trees for a causeway of %d tiles to the walls of pillbox %d", take.causeway.count, pill.number)
+                attack.wallsPlanned = false
+                attack.take = nil
+                return
+            }
         }
         if let take = attack.take, attack.spot == nil {
             NSLog("[Brain] Walls for pillbox %d: %d, and %d against other pillboxes, firing from (%d, %d)",
@@ -492,6 +504,9 @@ extension BaseCollectorBrain {
 
         // Drive to a firing spot.
         attack.phase = .approaching
+        if let take = attack.take {
+            setGunRange(distance(take.spot.vec2f, pill.pos.vec2f) + 0.5, cmd: cmd, gameState: gameState)
+        }
         if attack.spot == nil || replanCounter >= replanInterval || currentPath == nil {
             let found = attack.take.map { CoveredSpot(tile: $0.spot, coverShells: 0) } ?? attackSpot(for: pill, near: tankTile)
             guard let spot = found?.tile else {
@@ -770,6 +785,14 @@ extension BaseCollectorBrain {
     }
     /// The steps after which the brain gives up building walls.
     var wallBuildTimeout: Int { 1500 }
+    /// Returns the trees that the builder still needs for `take`: 2 for each
+    /// road tile that it has not laid and each wall that does not stand.
+    func treesToBuild(_ take: WallTake) -> Int {
+        let roads = take.roads.filter { world.isSlowRoadSite($0) }.count
+            + take.causeway.filter { world.tile(at: $0) == .riverTile }.count
+        return 2 * (roads + take.allWalls.filter { !world.isShellBlock(at: $0) }.count)
+    }
+
     /// The steps that each road tile of a lane adds to `wallBuildTimeout`.
     var laneRoadTimeout: Int { 600 }
 
@@ -793,6 +816,7 @@ extension BaseCollectorBrain {
         }
         let missingWalls = take.allWalls.filter { !world.isShellBlock(at: $0) }
         let roadsLeft = take.roads.filter { world.isSlowRoadSite($0) }
+            + take.causeway.filter { world.tile(at: $0) == .riverTile }
         let missing = roadsLeft + missingWalls
         let built = take.allWalls.count - missingWalls.count
         let outOfTrees = gameState.tanktrees < 2 && gameState.builderstate == 1
@@ -803,7 +827,7 @@ extension BaseCollectorBrain {
         let interval = pillHeat.fireInterval(of: pill.number)
         let cooling = params.walledRetry > 0 && interval < pillRetryCalmInterval
             && walledSortieHits(interval: interval, walls: take.walls.count) < pill.armorLevel
-        let buildTimeout = wallBuildTimeout + laneRoadTimeout * take.roads.count
+        let buildTimeout = wallBuildTimeout + laneRoadTimeout * (take.roads.count + take.causeway.count)
         let timedOut = tickCount - startTick > (missing.isEmpty && cooling ? pillCoolingTimeout : buildTimeout)
         if (missing.isEmpty && !cooling) || timedOut || outOfTrees {
             NSLog("[Brain] %d of %d walls for pillbox %d", built, take.allWalls.count, pill.number)
@@ -856,7 +880,8 @@ extension BaseCollectorBrain {
         let shellsLanded = gameState.tick - lastHitTick >= 2 * pillShellFlightTicks
         guard shellsLanded, gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL, let wall = missing.first,
               !world.enemyTanks.contains(where: { distance($0.position, wall.vec2f) < builderEnemyDistance }) else { return }
-        guard world.builderCanWalk(from: gameState.tankposition, to: wall) else {
+        guard take.causeway.contains(wall) || (!take.causeway.isEmpty && take.walls.contains(wall))
+                || world.builderCanWalk(from: gameState.tankposition, to: wall) else {
             NSLog("[Brain] The builder cannot reach the wall at (%d, %d)", wall.x, wall.y)
             if take.coverWalls.contains(where: { !world.isWall(at: $0) }) {
                 abandonPillAttack(pill)
@@ -901,6 +926,18 @@ extension BaseCollectorBrain {
         cmd.buildery = Int32(wall.y)
     }
 
+    /// Turns the gun toward a range of `range` tiles, at most the reach of
+    /// the gun, so that the tank can fire as soon as it stands on its spot.
+    /// The gun changes its range slowly.
+    func setGunRange(_ range: Float, cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+        let wanted = min(range, kMaxRange)
+        if gameState.gunrange < wanted - 0.25 {
+            cmd.gunup = true
+        } else if gameState.gunrange > wanted + 0.75 {
+            cmd.gundown = true
+        }
+    }
+
     /// Turns the tank into the middle of `window`, sets the gun range to
     /// reach the pillbox tile, and fires when the tank points inside the
     /// window.
@@ -912,8 +949,10 @@ extension BaseCollectorBrain {
         } else if diff < -threshold {
             cmd.right = true
         }
+        // The gun must reach at least past the entry into the pillbox tile,
+        // or the tank never fires.
         let wantedRange = min(window.entryDistance + 1.0, kMaxRange)
-        if gameState.gunrange < wantedRange - 0.25 {
+        if gameState.gunrange < min(max(wantedRange - 0.25, window.entryDistance + 0.2), kMaxRange) {
             cmd.gunup = true
         } else if gameState.gunrange > wantedRange + 0.75 {
             cmd.gundown = true

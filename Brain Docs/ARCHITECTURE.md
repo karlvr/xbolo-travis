@@ -310,7 +310,20 @@ On swamp, craters and rubble a tank is slow, so it stays in the range for
 long. Before the walls, the builder lays road on the slow tiles of the lane
 from the firing spot to the waiting tile (`WallTake.roads`), from the
 waiting tile in, so that it walks on its own road. On the road, the tank
-leaves straight along the lane. A friendly pillbox on a wall tile, such as
+leaves straight along the lane.
+
+A wall on a river tile needs road under it, and the builder walks only on
+land and road. So when a wall tile is river, or the builder's straight walk
+to it crosses river, the builder first lays a causeway of road out from the
+shore (`WallTake.causeway`), nearest to the waiting tile first. The tank
+gets the trees for the causeway and the walls before it plans again. This
+is how the robot walls off a pillbox in a lake.
+
+While the builder works and while the tank drives to its spot, the tank
+sets its gun range, so that it can fire as soon as it stops. The gun always
+reaches past the point where the shell enters the pillbox tile.
+
+A friendly pillbox on a wall tile, such as
 a block that the last sortie shot dead, is still the robot's: the builder
 repairs it, and it stops 15 shells again.
 

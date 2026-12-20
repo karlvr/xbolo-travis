@@ -208,6 +208,41 @@ pillboxes, four-player games +0.04 ± 0.03, tournament duels level in bases
 (−0.08 ± 0.14), 43 of 43 scenarios with 92 pillbox captures against 62, and
 Training Barrage 48 of 48.
 
+**The Everard take range** (`everard-range.py`) takes each of the 16
+pillboxes of Everard Island alone, 6 games each, 10 minutes each. Its first
+run showed that walls make the difference: where a wall plan works, a take
+costs 11 to 26 armour, and without one 40 to 77. The worst was pillbox 13,
+in a lake: 172 armour and 33 hits per take, and 3 of 6 taken. Two changes
+(2026-12-20):
+
+- **Causeways.** A wall on a river tile needs road under it. The builder
+  now lays a road causeway out from the shore to the wall tile, and the
+  tank gets the trees first.
+- **The gun reaches.** At a firing spot near the edge of the gun's reach,
+  the gun stopped 0.02 tiles short of the point where the tank fires: 0.15
+  tiles past the entry into the pillbox tile. The tank then aimed correctly
+  behind its wall and never fired until the wall fell. The gun now always
+  rises to 0.2 tiles past the entry, and the tank sets the range on its way
+  in.
+
+| Everard range | `brain` | Now |
+|---|---|---|
+| All pillboxes | 73 of 96 taken, 53.4 armour, 9.6 hits | 75 of 96, 38.9 armour, 6.9 hits |
+| Pillbox 13, in a lake | 3 of 6, 172 armour, 387 s | 5 of 6, 37 armour, 161 s |
+| Pillbox 1 | 61 armour | 18 armour |
+| Seconds from entering range to the first shot | 0.8 to 2.6 | 0.6 to 2.2 |
+
+The take range, the duels, the four-player games and the pillbox duels are
+level, and 43 of 43 scenarios pass with 103 pillbox captures against 92.
+Alone on Everard Island the robot holds 10.0 and 11.0 pillboxes at 30
+minutes (tournament and open), with 85 and 67 deaths. A rule that aimed
+only where a shell crosses at least 0.3 tiles of the pillbox tile cost 1 to
+2 armour per take on the take range and gave nothing, so it is gone.
+
+Still open on the Everard range: at the lake the planner finds room for one
+wall, so a sortie lasts about a second. Pillboxes 9, 10 and 14 get no wall
+plan and cost 50 to 77 armour. Pillbox 0, in a wall maze, is never taken.
+
 ### Games against a person
 
 Three games against a person with two or three robot players showed:

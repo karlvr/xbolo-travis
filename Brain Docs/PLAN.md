@@ -191,30 +191,39 @@ What the tests showed so far (2026-12-19):
    enemy tank coming, the tank grabs the dead pillbox at once. Another is
    to repair a carried pillbox used as a block after it dies, instead of
    a new wall: it stops 15 shells again.
-10. **Walls.** Build a wall between a neutral pillbox and a friendly base,
+10. **Let pillboxes do the shooting (from the user, 2026-12-20).**
+    - **Make a firing spot.** When a pillbox has no firing spot, shoot out
+      walls or build road to make one. To save shells, stand on the far
+      side of a wall and let the pillbox shoot the wall out. A pillbox that
+      has taken a few hits fires faster, so it clears the wall faster.
+    - **One pillbox against another.** When two pillboxes stand in a line,
+      an angry one can shoot out the other one. Place the robot's own
+      pillboxes so that no enemy can line them up like this, but close
+      enough to cover each other.
+11. **Walls.** Build a wall between a neutral pillbox and a friendly base,
    so that the base is safe to refuel on. Then walls and mines around
    forts: the craters slow a tank that comes to take a pillbox.
-11. **Trees.** Clear the forests near an enemy's bases: a tournament tank
+12. **Trees.** Clear the forests near an enemy's bases: a tournament tank
    spawns without trees, so this slows its boats and pillboxes, and the
    enemy comes for trees where forest is left. A tank without shells can do
    it, and so can a tank with them. Trees grow back over time.
-12. **A tank without bases or shells.** Take a base that has just changed
+13. **A tank without bases or shells.** Take a base that has just changed
     hands, which keeps almost no armour for some seconds, pick up dead
     pillboxes, wait in forest near contested bases, and build roads to enemy
     pillboxes and walls in front of enemy bases.
-13. **Shorter retreats.** A retreat and the refuel after it take about 36%
+14. **Shorter retreats.** A retreat and the refuel after it take about 36%
    of a duel. A better choice of the base to refuel on can cut that.
-14. **Pillbox heat and targets.** A hit on a base also heats its owner's
+15. **Pillbox heat and targets.** A hit on a base also heats its owner's
    pillboxes within 8 tiles, and the estimate does not include that. A
    pillbox fires only at the nearest hostile tank, so a tank behind an
    enemy is safe from it.
-15. **Death spots.** Paths avoid the places of the last 8 deaths, also
+16. **Death spots.** Paths avoid the places of the last 8 deaths, also
     after a death in a tank fight, where the place is not dangerous. Test
     them without fight deaths, with an expiry, or not at all.
-16. **Better tank fights.** The fight settings make no clear difference,
+17. **Better tank fights.** The fight settings make no clear difference,
     and turns to dodge shells did not help. Choose when to fight on from the
     hits that the tank gave.
-17. **A learned part.** When hand-written rules for tank fights stop
+18. **A learned part.** When hand-written rules for tank fights stop
     improving, train a small policy for them in duels in the simulator, and
     keep the classical brain for paths and goals.
 

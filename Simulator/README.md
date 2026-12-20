@@ -384,6 +384,25 @@ tuning, and `--keep` keeps the traces and logs.
 Simulator/take-range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --seeds 24
 ```
 
+## Everard take range
+
+`everard-range.py` measures how fast and how cheaply a robot takes each
+pillbox of a real map, Everard Island unless `--map` names another. Each
+game is 10 minutes alone on a copy of the map in which the player owns every
+other pillbox and every base, and one pillbox is neutral. The tank starts on
+the nearest friendly base out of the pillbox's range. For each pillbox the
+tool prints the share of games in which the robot took it, and for those
+takes the median seconds from the first entry into its range to the
+capture, the armour lost, the hits, the deaths, the shells fired and the
+wall plans. For each sortie of the attacking tank into the range it also
+prints the median seconds to the first shot, the mean armour lost before
+it, and the sorties per game. `--pills` chooses pillboxes, and `--params`
+and `--keep` work as in the take range.
+
+```bash
+Simulator/everard-range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --seeds 6
+```
+
 ## Driving report
 
 `drive-report.py` reads the traces and events of runs and prints how the
