@@ -89,6 +89,8 @@ struct PillAttack {
     var endedWithBurst = false
     /// The number of times that the tank waited and attacked again.
     var returns = 0
+    /// True when the tank spends its armour to kill a weak pillbox.
+    var finishing = false
     /// True while the tank stands in the pillbox's fire.
     var underFire: Bool {
         switch phase {
@@ -357,6 +359,15 @@ extension BaseCollectorBrain {
                     replanCounter = replanInterval
                     return
                 }
+                if !otherPillFires, attack.returns < finishReturnsLimit,
+                   canFinish(pill, interval: PillHeatTracker.calmInterval, gameState: gameState) {
+                    NSLog("[Brain] Staying to finish pillbox %d: the tank has %d armour, the pillbox %d",
+                          pill.number, gameState.tankarmor, pill.armorLevel)
+                    attack.phase = .cooling(startTick: tickCount)
+                    attack.finishing = true
+                    return
+                }
+                attack.finishing = false
                 state = .scanning
                 return
             }
@@ -398,8 +409,13 @@ extension BaseCollectorBrain {
         let canFire = onLand && !otherPillFires && reaches && lineIsOpen
         let firing: Bool
         if case .firing = attack.phase { firing = true } else { firing = false }
-        let minArmour = attack.returns > 0 ? Int(TakeParameters.active.burstRetryArmour) : pillAttackMinArmour
-        if !firing && gameState.tankarmor <= Int32(minArmour) - 10 && !refuelsByDeath {
+        let minArmour = attack.returns == 0 ? pillAttackMinArmour
+            : attack.finishing ? 10
+            : Int(TakeParameters.active.burstRetryArmour)
+        // In the range of a pillbox that it passes, a tank that turns back
+        // stays in the fire longer than one that drives on.
+        let passesPill = TakeParameters.active.driveOnPastPills > 0 && otherPillFires
+        if !firing && gameState.tankarmor <= Int32(minArmour) - 10 && !refuelsByDeath && !passesPill {
             // Hits on the way cost too much armour: refuel first.
             NSLog("[Brain] Armour too low to attack pillbox %d", pill.number)
             attack.phase = .approaching
@@ -424,7 +440,11 @@ extension BaseCollectorBrain {
             }
         }
         let atSpot = attack.take.map { !$0.lane || distance(gameState.tankposition, $0.spot.vec2f) < 0.3 } ?? true
-        if canFire && atSpot && (firing || dist - stopping <= pillFiringDistance) {
+        // On the way to its spot, the tank can get a clear shot from much
+        // nearer. There, nearly each shell of the pillbox hits it, so it
+        // drives on.
+        let tooNear = attack.take == nil && dist - stopping < TakeParameters.active.minFireDistance
+        if canFire && atSpot && (firing || (dist - stopping <= pillFiringDistance && !tooNear)) {
             // Stand, turn the gun to the pillbox and fire.
             if !firing {
                 attack.firingArmour = gameState.tankarmor
@@ -459,7 +479,7 @@ extension BaseCollectorBrain {
             // it never keeps more than pillCeaseMaxArmour for the way out.
             // A tank that came back for another burst drives out at once after
             // the burst, so it keeps less.
-            let ceaseArmour = attack.returns > 0 ? Int32(pillCeaseArmour) : pillCeaseArmourLevel(atDistance: dist)
+            let ceaseArmour = attack.finishing ? 0 : attack.returns > 0 ? Int32(pillCeaseArmour) : pillCeaseArmourLevel(atDistance: dist)
             let outOfShells = gameState.tankshells <= Int32(kLowShellsThreshold)
             if refuelsByDeath {
                 // A tank that a death refuels keeps firing: it has no trip to a
@@ -480,7 +500,7 @@ extension BaseCollectorBrain {
                               gameState: gameState, tankTile: tankTile)
             } else if let take = attack.take, wallsAreSpent(take, pill: pill) {
                 endPillSortie(&attack, pill: pill, dist: dist, reason: "walls", gameState: gameState, tankTile: tankTile)
-            } else if attack.take == nil, burstIsOver(attack, pill: pill, dist: dist, gameState: gameState) {
+            } else if attack.take == nil, !attack.finishing, burstIsOver(attack, pill: pill, dist: dist, gameState: gameState) {
                 // Without walls, the hits come faster with each hit on the
                 // pillbox. The tank leaves after a burst, while its shells are
                 // still in flight.
@@ -511,7 +531,7 @@ extension BaseCollectorBrain {
             let wayBackIsOpen = lineIsOpen || attack.take != nil
             let canStepBack = !otherPillFires && wayBackIsOpen && !reaches && dist <= pillFiringDistance + pillStepBackDistance
             let stepBackArmour = pillReapproachArmour(atDistance: dist, interval: pillHeat.fireInterval(of: pill.number))
-            if canStepBack && (refuelsByDeath || gameState.tankarmor > stepBackArmour) {
+            if canStepBack && (refuelsByDeath || attack.finishing || gameState.tankarmor > stepBackArmour) {
                 applySteeringToCmd(steering.steerToward(target: pill.pos.vec2f, gameState: gameState), cmd: cmd)
                 return
             }
@@ -877,13 +897,56 @@ extension BaseCollectorBrain {
         return armour > 0 && Float(gameState.tankarmor) >= armour && gameState.tankshells > 2 * Int32(kLowShellsThreshold)
     }
 
+    /// The most times that the tank goes back in to finish a weak pillbox
+    /// before it refuels.
+    var finishReturnsLimit: Int { 3 }
+
+    /// Returns the hits that the tank takes while it kills a pillbox of
+    /// `armour` that fires each `interval` ticks when the tank comes in range.
+    /// Each hit on the pillbox halves its interval.
+    func hitsToFinish(armour: Int, interval: Float) -> Float {
+        var hits = finishAimTicks / interval
+        var current = interval
+        for _ in 1..<max(armour, 1) {
+            current = max(current / 2, PillHeatTracker.hottestInterval)
+            hits += finishReloadTicks / current
+        }
+        return hits
+    }
+    /// The ticks from the range of a pillbox to the first hit on it: the
+    /// tank stops and aims, and the shell flies.
+    var finishAimTicks: Float { 80 }
+    /// The ticks between two shells of the tank.
+    var finishReloadTicks: Float { 13 }
+
+    /// Returns true when the armour of the tank covers the hits of the kill of
+    /// `pill`, if the pillbox fires each `interval` ticks at the start.
+    /// Another tank can take a weak pillbox with a few shells, so the tank
+    /// spends its armour on the kill and refuels afterwards.
+    func canFinish(_ pill: PillInfo, interval: Float, gameState: GSRobotGameState) -> Bool {
+        let params = TakeParameters.active
+        guard params.finishWeakPills > 0, pill.armorLevel > 0,
+              Int(gameState.tankshells) > Int(pill.armorLevel) else { return false }
+        return 5 * hitsToFinish(armour: Int(pill.armorLevel), interval: interval) + params.finishReserve
+            <= Float(gameState.tankarmor)
+    }
+
+    /// True when the tank is on an attack that finishes a weak pillbox. It
+    /// then does not break off to refuel.
+    var finishesWeakPill: Bool {
+        guard state == .attackingPill, let attack = pillAttack else { return false }
+        return attack.finishing
+    }
+
     /// Stands still out of the range of `pill` until it is cool enough for
     /// the next burst, and then starts the way back in. A tank that lost
     /// more armour, or that another pillbox fires at, ends the attack.
     func waitForCooling(_ attack: inout PillAttack, pill: PillInfo, startTick: Int, dist: Float, otherPillFires: Bool,
                         cmd: GSRobotCommandState, gameState: GSRobotGameState) {
         cmd.decelerate = true
-        guard !otherPillFires, canReturnAfterBurst(gameState: gameState) else {
+        let finishes = canFinish(pill, interval: PillHeatTracker.calmInterval, gameState: gameState)
+        guard !otherPillFires, canReturnAfterBurst(gameState: gameState) || finishes else {
+            attack.finishing = false
             attack.phase = .approaching
             state = .scanning
             return
@@ -892,11 +955,28 @@ extension BaseCollectorBrain {
             attack.phase = .ceasing(PillAttack.Cease(tick: gameState.tick, distance: dist, armour: gameState.tankarmor))
             return
         }
-        guard pillHeat.fireInterval(of: pill.number) >= TakeParameters.active.burstRetryInterval
-                || tickCount - startTick > burstCoolingTimeout else { return }
+        let interval = pillHeat.fireInterval(of: pill.number)
+        if canFinish(pill, interval: interval, gameState: gameState) {
+            attack.finishing = true
+        } else if finishes {
+            // The pillbox is weak enough to finish: wait until it is cool
+            // enough for the kill.
+            attack.finishing = true
+            guard interval >= PillHeatTracker.calmInterval || tickCount - startTick > burstCoolingTimeout else { return }
+        } else {
+            attack.finishing = false
+            guard interval >= TakeParameters.active.burstRetryInterval
+                    || tickCount - startTick > burstCoolingTimeout else { return }
+        }
         NSLog("[Brain] Back in for another burst on pillbox %d: the tank has %d armour, the pillbox %d",
               pill.number, gameState.tankarmor, pill.armorLevel)
         attack.returns += 1
+        if attack.take != nil {
+            // The walls of the last sortie are spent: plan the attack again.
+            attack.take = nil
+            attack.spot = nil
+            attack.wallsPlanned = false
+        }
         attack.endedWithBurst = false
         attack.phase = .approaching
         currentPath = nil
@@ -1190,7 +1270,30 @@ extension BaseCollectorBrain {
                 best = (pill, total)
             }
         }
-        return best?.pill
+        guard let target = best?.pill, target.armorLevel > 0 else { return best?.pill }
+        return gatePill(onWayTo: target, from: tankTile, among: candidates, gameState: gameState) ?? target
+    }
+
+    /// Returns the first live pillbox that the way from `tankTile` to
+    /// `target` passes within `TakeParameters.gateDistance` tiles, or nil
+    /// when there is none. A road between live pillboxes can be the only way
+    /// to a part of the map. The tank takes the pillboxes at the road first,
+    /// and then uses the road without fire. Only a pillbox of `candidates`
+    /// that the tank has a way to shoot counts.
+    func gatePill(onWayTo target: PillInfo, from tankTile: TilePos, among candidates: [PillInfo],
+                  gameState: GSRobotGameState) -> PillInfo? {
+        let reach = TakeParameters.active.gateDistance
+        guard reach > 0, let path = pathfinder.findPath(from: tankTile, to: target.pos, breakWalls: true) else { return nil }
+        let gates = candidates.filter { $0.number != target.number && $0.armorLevel > 0 }
+        for tile in path.waypoints {
+            // Near the target, the tank stops at its firing spot.
+            if tile.floatDistance(to: target.pos) <= pillFiringDistance { return nil }
+            guard let gate = gates.first(where: { $0.pos.floatDistance(to: tile) <= reach }) else { continue }
+            guard attackWay(for: gate, near: tankTile, gameState: gameState) != nil else { return nil }
+            NSLog("[Brain] Pillbox %d is on the way to pillbox %d — taking it first", gate.number, target.number)
+            return gate
+        }
+        return nil
     }
 
     /// The distance within which the brain picks up a dead pillbox before
@@ -1247,6 +1350,22 @@ extension BaseCollectorBrain {
                 && unreachableTargets[pill.pos] == nil && world.pillsThreatening(pill.pos).isEmpty
         }
         return candidates.min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
+    }
+
+    /// Returns the dead pillbox that a tank with low armour picks up before it
+    /// refuels, or nil when it refuels first. A dead pillbox does not fire,
+    /// and the next tank that comes by can take it. The pillbox must lie
+    /// within `TakeParameters.pickupReach` tiles, and nearer to the tank than
+    /// to each enemy tank in sight.
+    func pickupBeforeRefuel(gameState: GSRobotGameState, tankTile: TilePos) -> PillInfo? {
+        let reach = TakeParameters.active.pickupReach
+        guard reach > 0, gameState.tankhasboat == 0, state == .retreatingToRefuel || shouldRetreat(gameState: gameState),
+              !(state == .attackingPill && (pillAttack?.underFire ?? false)),
+              let pill = nearDeadPill(tankTile: tankTile) else { return nil }
+        let dist = pill.pos.floatDistance(to: tankTile)
+        guard dist <= reach, world.pillsThreatening(tankTile).isEmpty,
+              !world.enemyTanks.contains(where: { distance($0.position, pill.pos.vec2f) < dist }) else { return nil }
+        return pill
     }
 
     /// Returns about how many hits a sortie lands on a pillbox whose fire

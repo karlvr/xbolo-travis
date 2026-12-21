@@ -341,6 +341,20 @@ last shells fly, waits out of range (`PillAttack.Phase.cooling`) until the
 pillbox is cooler, and goes back in while it has 20 armour or more. When 3
 shells or fewer can still kill the pillbox, it stays and fires them.
 
+The tank starts to fire without walls only from 5.5 tiles or farther
+(`minFireDistance`). With a clear shot from nearer, it drives on to its
+firing spot, because nearly each shell of the pillbox hits it there.
+
+When the way to a pillbox passes within 7 tiles of another live pillbox, the
+tank takes that one first (`gatePill`). A road between pillboxes can be the
+only way to a part of the map. A tank that passes a live pillbox does not
+turn back when its armour gets low: the way back through the fire is no
+shorter than the way out (`driveOnPastPills`).
+
+A tank with low armour picks up a dead pillbox within 15 tiles before it
+refuels, unless a live pillbox covers it or an enemy tank is nearer to it
+(`pickupBeforeRefuel`).
+
 When another live pillbox covers the dead pillbox, the brain chooses. With
 no enemy tank within 20 tiles and the live pillbox calm, the builder walls
 the live pillbox off on its line of fire to the dead one, and the tank

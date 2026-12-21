@@ -76,6 +76,24 @@ struct TakeParameters: Equatable {
     /// The fire interval in ticks to which the pillbox must cool before the
     /// tank attacks it again after a burst.
     var burstRetryInterval: Float
+    /// The nearest distance in tiles from which the tank starts to fire at a
+    /// pillbox without walls. 0 lets it fire from any distance.
+    var minFireDistance: Float
+    /// 1 makes a tank that passes a live pillbox on its way to another one
+    /// drive on when its armour gets low; 0 lets it turn back there.
+    var driveOnPastPills: Float
+    /// The distance in tiles within which a tank with low armour picks up a
+    /// dead pillbox before it refuels. 0 makes it refuel first.
+    var pickupReach: Float
+    /// 1 makes the tank stay near a weak pillbox and kill it before it
+    /// refuels, when its armour covers the hits of the kill.
+    var finishWeakPills: Float
+    /// The armour that the tank must keep after the hits of that kill.
+    var finishReserve: Float
+    /// The distance in tiles from a live pillbox at which the way to another
+    /// pillbox counts as past it, so that the tank takes it first. 0 switches
+    /// the rule off.
+    var gateDistance: Float
     /// 1 keeps the heading of the way out of a pillbox's range until
     /// something blocks it; 0 picks the way out again on each tick.
     var keepWayOut: Float
@@ -111,7 +129,7 @@ struct TakeParameters: Equatable {
     static let initial = TakeParameters(
         wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
         alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
-        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 1, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 50, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 0)
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 1, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 50, minFireDistance: 5.5, driveOnPastPills: 1, pickupReach: 15, finishWeakPills: 0, finishReserve: 5, gateDistance: 7, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 0)
 
     /// The names of the values in the JSON file of a tuning build.
     static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
@@ -123,6 +141,9 @@ struct TakeParameters: Equatable {
         ("laneRoads", \.laneRoads), ("shieldPickup", \.shieldPickup), ("laneTake", \.laneTake), ("burstHits", \.burstHits), ("burstDodgeAngle", \.burstDodgeAngle),
         ("burstFinishShells", \.burstFinishShells),
         ("burstEarlyExit", \.burstEarlyExit), ("burstRetryArmour", \.burstRetryArmour), ("burstRetryInterval", \.burstRetryInterval),
+        ("minFireDistance", \.minFireDistance), ("driveOnPastPills", \.driveOnPastPills),
+        ("gateDistance", \.gateDistance),
+        ("pickupReach", \.pickupReach), ("finishWeakPills", \.finishWeakPills), ("finishReserve", \.finishReserve),
         ("keepWayOut", \.keepWayOut),
         ("fullRange", \.fullRange), ("driveThroughWalls", \.driveThroughWalls),
         ("dodgeKeepsSpeed", \.dodgeKeepsSpeed), ("riverRoads", \.riverRoads), ("countWallShells", \.countWallShells),

@@ -1243,6 +1243,41 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     cost 1.0 to 1.8 captures per game.
   - Tried and removed: a tank with a base within 15 tiles refuels and does
     not wait (-0.29 ± 0.23 captures).
+- **Senseless deaths at pillboxes.** A trace of 178 deaths on the drive to
+  refuel showed that 95% started in the range of a live pillbox, half of
+  them within 2.1 tiles of it. Three rules, each measured in 96 paired games
+  of 30 minutes alone against the version before it:
+  - `minFireDistance` 5.5: the tank fired at pillboxes from 3 to 4 tiles
+    while it drove through. +0.54 ± 0.23 captures, -0.54 ± 0.18 deaths.
+    4.5 tiles is level with 5.5, and 6.2 costs 0.41 ± 0.19 captures.
+  - `driveOnPastPills`: -0.26 ± 0.12 deaths, -0.10 ± 0.16 captures.
+  - `gateDistance` 7: on Everard Island, only two roads lead to the west,
+    each between two pillboxes. The tank drove past them to pillbox 10.
+    +0.58 ± 0.22 captures, -0.29 ± 0.14 deaths. 2.5 and 4.5 tiles give
+    +0.46 and +0.40 captures.
+  - All three against the brain before: 21 deaths against 28 in the
+    scenarios with the same captures, +0.04 ± 0.02 pillboxes held in
+    four-player games, and level duels. Training Barrage is level in 48
+    games (+0.04 ± 0.09 captures).
+  - Tried and removed: leave the range of a pillbox before the drive to a
+    base (+0.59 ± 0.16 deaths), the way out with the fewest expected hits
+    (level), and no brakes in the dodge while the tank flees (level).
+- **The pickup comes before the refuel.** With less than 20 armour after the
+  kill, the tank refuelled first in all 85 of 85 cases, and the dead pillbox
+  stood open for 27 seconds (median). `pickupReach` 15 makes it take the
+  pillbox first: +0.18 ± 0.13 captures alone, and the direct pickups take 6
+  seconds.
+- **Off for now: `finishWeakPills`.** The tank waits near a weak pillbox until
+  its armour covers the hits of the kill, and then fires until the pillbox is
+  dead. The time from a weak pillbox to its pickup falls from 40 to 34
+  seconds, but the captures alone and 384 duels are level (with the pickup
+  rule too, -0.07 ± 0.20 captures against the brain with neither rule). In the duels, no robot steals
+  weak pillboxes, so they do not show what the rule is worth.
+- **Tried and removed: a carried pillbox goes down at once.** A tank with 15,
+  25 or 40 armour or less put it down next to itself. That cost 0.44, 1.03
+  and 1.82 captures per game alone, and up to 0.23 ± 0.04 defended bases in
+  pillbox duels. The rule for an enemy tank nearby stays
+  (`nearEnemyPillSpot`).
 - **Off for now: `dodgeKeepsSpeed`.** A dodge of pillbox shells keeps the
   tank's speed when it can. Level alone, and 92 pillbox captures in the
   scenarios against 99.

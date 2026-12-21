@@ -412,8 +412,13 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // more armour.
         let underPillFire = state == .attackingPill && (pillAttack?.underFire ?? false)
         fightOrFlight = makeFightOrFlight(gameState: gameState, tankTile: tankTile)
-        if shouldRetreat(gameState: gameState) && state != .retreatingToRefuel && state != .refueling && !underPillFire
-            && fightOrFlight.advice != .fight {
+        if let pill = pickupBeforeRefuel(gameState: gameState, tankTile: tankTile) {
+            if state != .attackingPill || pillAttack?.pill != pill.number {
+                NSLog("[Brain] Picking up the dead pillbox %d before the refuel, with %d armour", pill.number, gameState.tankarmor)
+                startPillAttack(pill)
+            }
+        } else if shouldRetreat(gameState: gameState) && state != .retreatingToRefuel && state != .refueling && !underPillFire
+            && fightOrFlight.advice != .fight && !finishesWeakPill {
             transitionToRetreat(tankTile: tankTile)
         }
 
