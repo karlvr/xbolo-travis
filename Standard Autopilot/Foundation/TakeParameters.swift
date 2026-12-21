@@ -125,11 +125,16 @@ struct TakeParameters: Equatable {
     /// the shells miss. 0 dodges with changes of speed only.
     var dodgeTurns: Float
 
+    /// The distance in tiles by which a live pillbox that covers a friendly
+    /// base may be farther than the nearest other goal, and still come first.
+    /// Below 0, it always comes first.
+    var guardLead: Float
+
     /// The values that the robot ships with.
     static let initial = TakeParameters(
         wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
         alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
-        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 1, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 50, minFireDistance: 5.5, driveOnPastPills: 1, pickupReach: 15, finishWeakPills: 0, finishReserve: 5, gateDistance: 7, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 0)
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 1, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 50, minFireDistance: 5.5, driveOnPastPills: 1, pickupReach: 15, finishWeakPills: 0, finishReserve: 5, gateDistance: 7, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 0, guardLead: 0)
 
     /// The names of the values in the JSON file of a tuning build.
     static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
@@ -147,7 +152,7 @@ struct TakeParameters: Equatable {
         ("keepWayOut", \.keepWayOut),
         ("fullRange", \.fullRange), ("driveThroughWalls", \.driveThroughWalls),
         ("dodgeKeepsSpeed", \.dodgeKeepsSpeed), ("riverRoads", \.riverRoads), ("countWallShells", \.countWallShells),
-        ("rubbleRoads", \.rubbleRoads), ("hitCostPaths", \.hitCostPaths), ("deathCost", \.deathCost), ("dodgeTurns", \.dodgeTurns),
+        ("rubbleRoads", \.rubbleRoads), ("hitCostPaths", \.hitCostPaths), ("deathCost", \.deathCost), ("dodgeTurns", \.dodgeTurns), ("guardLead", \.guardLead),
     ]
 
     /// The values of this process: `initial`, with the changes from a JSON

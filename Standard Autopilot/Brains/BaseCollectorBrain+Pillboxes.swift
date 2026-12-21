@@ -694,6 +694,15 @@ extension BaseCollectorBrain {
         }
     }
 
+    /// Returns true when the tank can take another pillbox that is more than
+    /// `TakeParameters.guardLead` tiles nearer than `pill`. The drive across
+    /// the map to a pillbox costs more than the pillbox next door.
+    func hasMuchNearerPill(than pill: PillInfo, tankTile: TilePos, gameState: GSRobotGameState) -> Bool {
+        let lead = TakeParameters.active.guardLead
+        guard lead >= 0, let other = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) else { return false }
+        return other.pos.floatDistance(to: tankTile) + lead < pill.pos.floatDistance(to: tankTile)
+    }
+
     /// The most tank shells of cover on the line of fire that the brain
     /// accepts at a firing spot.
     var pillCoverShellsLimit: Int { 6 }

@@ -64,7 +64,7 @@ state machine, its goals and refuelling, and these files add the rest:
 |---|---|
 | `BaseCollectorBrain+Exploration.swift` | Explores where the most unknown map is near. After a round on foot and a round with a boat that find nothing more, it stops. In a game with opponents, it then visits a place that the tank has not seen for 5 minutes, as its lowest priority. |
 | `BaseCollectorBrain+Respawn.swift` | Decides when a death costs less than a trip to a base (`refuelsByDeath`), and puts carried pillboxes down on the map when it has no friendly base. |
-| `BaseCollectorBrain+Pillboxes.swift` | Attacks pillboxes in sorties and picks them up. It chooses the pillbox that covers a friendly base first, and picks the cheapest pillbox for which the tank has a way to a firing spot. |
+| `BaseCollectorBrain+Pillboxes.swift` | Attacks pillboxes in sorties and picks them up. It prefers the pillbox that covers a friendly base, unless another one is nearer, and picks the cheapest pillbox for which the tank has a way to a firing spot. |
 | `BaseCollectorBrain+BuilderShots.swift` | Shoots a visible enemy builder out of its tank (state `shootingBuilder`): the tank stands, turns, sets the gun range to the point where the shell meets the builder on its forecast path, and fires. It starts from travel, refuelling, a defence post, or a wait while its own builder gets trees or builds a boat, when no enemy tank or hostile pillbox can shoot it. It does not fire when the shell could explode within 1.5 tiles of its own builder or the tile that the builder goes to. |
 | `BaseCollectorBrain+Defence.swift` | Defends a defended base (one that a live friendly pillbox covers) or a friendly pillbox that a visible enemy tank threatens: the tank drives to the base, or to a free tile next to the pillbox, and fights from there. Bases come before pillboxes. |
 | `BaseCollectorBrain+Territory.swift` | The defended area: the friendly bases that live friendly pillboxes cover. The choice of the next base counts a hostile base within 20 tiles of the player's area (its defended bases, or all its bases while none is defended) as 15 tiles nearer. |
@@ -198,7 +198,7 @@ The order of goals is:
     to reach. The brain remembers the places that it could not reach for 3
     minutes. It looks again when the tank gets a boat.
 11. Take a live pillbox, neutral or hostile, that covers a friendly base
-    (`guardPillTarget`). The tank needs 35 armour and 20 shells, and no enemy
+    (`guardPillTarget`), unless the target of step 12 is nearer. The tank needs 35 armour and 20 shells, and no enemy
     tank may have come within 30 tiles for 2 minutes. When no way leads to
     a firing spot for that pillbox, the pillbox that covers its firing
     tiles comes first. The tank needs no safe base for this: the covered

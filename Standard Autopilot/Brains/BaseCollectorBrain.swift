@@ -756,9 +756,10 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             } else {
                 transitionToExploring(tankTile: tankTile)
             }
-        } else if let pill = guardPillTarget(tankTile: tankTile, gameState: gameState) {
+        } else if let pill = guardPillTarget(tankTile: tankTile, gameState: gameState),
+                  !hasMuchNearerPill(than: pill, tankTile: tankTile, gameState: gameState) {
             // A pillbox that covers a friendly base comes before any other
-            // live pillbox.
+            // live pillbox that is not much nearer.
             NSLog("[Brain] Pillbox %d covers a friendly base — taking it first", pill.number)
             startPillAttack(pill)
         } else if let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) {

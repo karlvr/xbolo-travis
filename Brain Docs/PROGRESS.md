@@ -1267,6 +1267,21 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   stood open for 27 seconds (median). `pickupReach` 15 makes it take the
   pillbox first: +0.18 ± 0.13 captures alone, and the direct pickups take 6
   seconds.
+- **The nearest pillbox comes first.** The brain first took the pillboxes that
+  cover its bases, at any distance. It drove 65 tiles west to one, and left
+  the pillbox next door: it never captured pillbox 15 in 69 of 96 games. With
+  `guardLead` 0, a pillbox that covers a base comes first only when no other
+  target is nearer: +1.11 ± 0.25 captures alone (12.3 in 30 minutes), +0.12
+  ± 0.15 deaths. A lead of 10, 25 and 45 tiles gives +0.88, +0.60 and +0.18.
+  256 tournament duels and 128 pillbox duels are level, with no more bases
+  lost. In the choice of a target, 40 tiles for each covering pillbox and 2
+  tiles for each armour stay: 10, 20 and 80, and 1 and 4, are level or worse.
+- **Time in takes: level changes that are not in the code.** The tank stands
+  still for about 8 of 30 minutes near pillboxes, for the builder and for a
+  pillbox to cool. No lane roads: -0.95 ± 0.14 captures. A cost for lane
+  roads in the choice of a spot: +0.12 ± 0.09 at most. A higher cost for
+  causeways: 0.00 ± 0.08. Bursts again at the interval 35 and 25, not 50:
+  -0.04 ± 0.20 and +0.21 ± 0.21, with +0.36 ± 0.14 deaths at 25.
 - **Off for now: `finishWeakPills`.** The tank waits near a weak pillbox until
   its armour covers the hits of the kill, and then fires until the pillbox is
   dead. The time from a weak pillbox to its pickup falls from 40 to 34
