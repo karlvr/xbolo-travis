@@ -22,6 +22,10 @@ enum PlayStyle: String {
     /// fort, and sends its builder for trees whenever no enemy tank is in
     /// sight.
     case fortifier
+    /// Steals pillboxes. The brain takes a few neutral bases to refuel on,
+    /// leaves hostile bases alone, and attacks only the pillboxes that
+    /// another tank made weak.
+    case thief
 
     /// The style of this process: the value of the environment variable
     /// `XBSTYLE`, or `standard` when it is not set or not known.
@@ -41,6 +45,13 @@ enum PlayStyle: String {
     /// The distance from the fort base within which the brain takes live
     /// pillboxes for the fort.
     var fortPillReach: Float { self == .fortifier ? 25 : 12 }
+
+    /// The most armour of the pillboxes that the brain attacks, when it leaves
+    /// the stronger ones to other tanks, or nil when it attacks all.
+    var stolenPillArmour: Int? { self == .thief ? 7 : nil }
+
+    /// The number of bases that a brain which steals pillboxes takes.
+    var thiefBases: Int { 3 }
 
     /// True when the brain gets trees for its stock in a game with opponents
     /// while no enemy tank is in sight.

@@ -253,6 +253,20 @@ and gets trees while no enemy tank is in sight. The standard style is the robot 
 pillbox only 0 to 30% of the time, so it is not yet much stronger at
 defence than the standard robot.
 
+The style `thief` takes three neutral bases to refuel on and leaves hostile
+bases alone. It waits out of range of damaged hostile pillboxes, and takes
+those with 7 armour or less. `thief.py` plays robots against it on Everard
+Island and compares them on the same seeds:
+
+```sh
+Simulator/thief.py --sim path/to/xbolo-sim --thief "path/to/new.xbolorobot" \
+    --seeds 64 old="path/to/old.xbolorobot" new="path/to/new.xbolorobot"
+```
+
+Use it for changes that leave a weak pillbox standing for longer or for less
+time. A duel of two standard robots does not show the cost, because neither
+one steals. A game of 30 minutes takes some minutes to play.
+
 ## Arena
 
 `arena.py` plays many short fights between two robots and prints the wins of

@@ -1272,7 +1272,11 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   dead. The time from a weak pillbox to its pickup falls from 40 to 34
   seconds, but the captures alone and 384 duels are level (with the pickup
   rule too, -0.07 ± 0.20 captures against the brain with neither rule). In the duels, no robot steals
-  weak pillboxes, so they do not show what the rule is worth.
+  weak pillboxes, so `Simulator/thief.py` plays against one that does. Over
+  192 games the rule is level there too: 0.62 pillboxes stolen per game with
+  and without it, and +0.02 ± 0.13 captures. The brain without the four
+  rules above dies more against the thief (+0.50 ± 0.19) and loses as many
+  pillboxes.
 - **Tried and removed: a carried pillbox goes down at once.** A tank with 15,
   25 or 40 armour or less put it down next to itself. That cost 0.44, 1.03
   and 1.82 captures per game alone, and up to 0.23 ± 0.04 defended bases in
