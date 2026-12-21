@@ -387,6 +387,10 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                     world.block(tile, until: tickCount + blockedTankDuration)
                 }
             }
+            if state == .fetchingBuilder {
+                // The same drive would fail again at once.
+                pauseBuilderFetch()
+            }
             if state == .attackingPill {
                 if let attack = pillAttack, let pill = world.pill(number: attack.pill) {
                     unreachableTargets[pill.pos] = tickCount
@@ -584,6 +588,12 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The way to get a firing spot for each pillbox, and the step count at
     /// which the brain found it. Nil means that the brain found no way.
     var attackWays: [Int: (tick: Int, way: PillAttackWay?)] = [:]
+    /// True for `isShort` when the drive to the dead pillbox `pill` was short
+    /// at the step count `tick`.
+    var pickupDrive: (pill: Int, tick: Int, isShort: Bool)?
+    /// The numbers of the pillboxes that the tank may shoot through heavy
+    /// cover (`pillHeavyCoverShellsLimit`), because it had nothing else to do.
+    var heavyCoverPills: Set<Int> = []
 
     /// What the tank learned about its respawns: where it spawned, and
     /// whether a new tank has the stocks to attack.
@@ -763,6 +773,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             NSLog("[Brain] Pillbox %d covers a friendly base — taking it first", pill.number)
             startPillAttack(pill)
         } else if let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) {
+            startPillAttack(pill)
+        } else if let pill = heavyCoverPillTarget(tankTile: tankTile, gameState: gameState) {
+            NSLog("[Brain] Nothing else to do — shooting through the walls at pillbox %d", pill.number)
             startPillAttack(pill)
         } else if mayRevisit(tankTile: tankTile) {
             // Nothing else is useful. Look at a part of the map that the tank
@@ -989,11 +1002,11 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // Only replan on the timer — do NOT replan every tick when currentPath is nil,
         // as that runs expensive A* pathfinding 50 times per second.
         if replanCounter >= replanInterval {
-            // Re-evaluate: pickTargetBase already returns the best target
-            // (nearest neutral first, then nearest hostile). If it differs
-            // from our current target, switch — don't cling to a stale goal
-            // when a better one is available.
-            if let better = pickTargetBase(tankTile: tankTile), better.pos != target.pos {
+            // Re-evaluate: `pickTargetBase` goes by the straight distance, so
+            // near water or walls its answer can change with each tile. The
+            // tank switches only when the drive to the other base is shorter.
+            if let better = pickTargetBase(tankTile: tankTile), better.pos != target.pos,
+               isBetterDrive(to: better, than: target, from: tankTile) {
                 targetBase = better
                 planPathToTarget(from: tankTile, to: better.pos, breakWalls: true)
                 return
@@ -1487,6 +1500,26 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         currentPath = nil
         replanCounter = replanInterval // Force immediate replan
     }
+
+    /// Returns true when the tank at `tankTile` does better to go to `base`
+    /// than to go on to its target `current`: `base` is neutral and `current`
+    /// is not, or the path to `base` is shorter. As in `pickTargetBase`, each
+    /// pillbox that covers a base counts as 40 more tiles.
+    func isBetterDrive(to base: BaseInfo, than current: BaseInfo, from tankTile: TilePos) -> Bool {
+        guard let now = world.base(at: current.pos), now.ownership == base.ownership else { return true }
+        func cost(_ target: BaseInfo) -> Float? {
+            pathfinder.findPath(from: tankTile, to: target.pos, breakWalls: stocks.shells >= wallBreakMinShells).map {
+                $0.totalCost / grassPathCost + 40.0 * world.armourFactor * Float(world.pillsThreatening(target.pos).count)
+            }
+        }
+        guard let currentCost = cost(now) else { return true }
+        guard let otherCost = cost(base) else { return false }
+        return otherCost + baseSwitchMargin < currentCost
+    }
+
+    /// The tiles by which the drive to another base must be shorter before the
+    /// tank changes its target.
+    var baseSwitchMargin: Float { 2 }
 
     /// Pick the best target base to go after, skipping recently-unreachable targets.
     func pickTargetBase(tankTile: TilePos) -> BaseInfo? {

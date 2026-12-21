@@ -707,10 +707,17 @@ extension BaseCollectorBrain {
     /// accepts at a firing spot.
     var pillCoverShellsLimit: Int { 6 }
 
+    /// The most tank shells of cover on the line of fire when the tank has
+    /// nothing else to do. Three walls take 15 shells, and a pillbox 15 more,
+    /// so one load of 40 shells is enough. The walls that fell stay down for
+    /// the next sortie.
+    var pillHeavyCoverShellsLimit: Int { Int(TakeParameters.active.heavyCoverShells) }
+
     /// Returns the tile from which the tank shoots `pill`: a plain firing
     /// spot, or when there is none, a tile where the forest and the walls on
-    /// the line of fire take at most `pillCoverShellsLimit` shells. The shells
-    /// of the tank and of the pillbox clear that cover.
+    /// the line of fire take at most `pillCoverShellsLimit` shells, or
+    /// `pillHeavyCoverShellsLimit` for a pillbox of `heavyCoverPills`. The
+    /// shells of the tank and of the pillbox clear that cover.
     func attackSpot(for pill: PillInfo, near tankTile: TilePos) -> CoveredSpot? {
         if let plain = world.firingSpot(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
                                         maxDistance: pillSpotMaxDistance) {
@@ -718,7 +725,25 @@ extension BaseCollectorBrain {
         }
         guard enemiesAreFar else { return nil }
         return world.coveredFiringSpot(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
-                                       maxDistance: pillSpotMaxDistance, maxCoverShells: pillCoverShellsLimit)
+                                       maxDistance: pillSpotMaxDistance,
+                                       maxCoverShells: heavyCoverPills.contains(pill.number) ? pillHeavyCoverShellsLimit : pillCoverShellsLimit)
+    }
+
+    /// Returns a live hostile pillbox to shoot through heavy cover, or nil
+    /// when there is none. Use this when the tank has no other goal: it adds
+    /// each pillbox that the tank had no way to shoot to `heavyCoverPills`.
+    func heavyCoverPillTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+        guard pillHeavyCoverShellsLimit > pillCoverShellsLimit, enemiesAreFar else { return nil }
+        let closed = world.pills.filter {
+            $0.ownership == .hostile && $0.armorLevel > 0 && !heavyCoverPills.contains($0.number)
+                && attackWay(for: $0, near: tankTile, gameState: gameState) == nil
+        }
+        guard !closed.isEmpty else { return nil }
+        for pill in closed {
+            heavyCoverPills.insert(pill.number)
+            attackWays[pill.number] = nil
+        }
+        return pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true)
     }
 
     /// The least armour with which the tank stays near a pillbox for another
@@ -1274,6 +1299,14 @@ extension BaseCollectorBrain {
             if pill.armorLevel > 0 {
                 guard let way = attackWay(for: pill, near: tankTile, gameState: gameState) else { continue }
                 total += way.extraCost
+                let pathWeight = TakeParameters.active.targetPathWeight
+                if pathWeight > 0, best == nil || total < best!.total {
+                    let straight = pill.pos.floatDistance(to: tankTile)
+                    let path = pathfinder.findPath(from: tankTile, to: pill.pos, breakWalls: true)
+                    // Without a path to the pillbox itself, a path to a firing
+                    // spot can still exist, so the pillbox counts as far away.
+                    total += pathWeight * (path.map { max(0, $0.totalCost / grassPathCost - straight) } ?? noPathDetour)
+                }
             }
             if best == nil || total < best!.total {
                 best = (pill, total)
@@ -1304,6 +1337,12 @@ extension BaseCollectorBrain {
         }
         return nil
     }
+
+    /// The path cost of a tile of grass.
+    var grassPathCost: Float { 1.33 }
+
+    /// The detour in tiles that counts for a pillbox to which no path leads.
+    var noPathDetour: Float { 100 }
 
     /// The distance within which the brain picks up a dead pillbox before
     /// anything else.
@@ -1363,18 +1402,41 @@ extension BaseCollectorBrain {
 
     /// Returns the dead pillbox that a tank with low armour picks up before it
     /// refuels, or nil when it refuels first. A dead pillbox does not fire,
-    /// and the next tank that comes by can take it. The pillbox must lie
-    /// within `TakeParameters.pickupReach` tiles, and nearer to the tank than
-    /// to each enemy tank in sight.
+    /// and the next tank that comes by can take it. A pickup starts when the
+    /// pillbox lies within `TakeParameters.pickupReach` tiles, the drive to it
+    /// is short (`isShortDrive`), and no pillbox fires at the tank. A pickup
+    /// that has started goes on until the tank has the pillbox. In both cases
+    /// the pillbox must be nearer to the tank than to each enemy tank in
+    /// sight.
     func pickupBeforeRefuel(gameState: GSRobotGameState, tankTile: TilePos) -> PillInfo? {
         let reach = TakeParameters.active.pickupReach
-        guard reach > 0, gameState.tankhasboat == 0, state == .retreatingToRefuel || shouldRetreat(gameState: gameState),
-              !(state == .attackingPill && (pillAttack?.underFire ?? false)),
-              let pill = nearDeadPill(tankTile: tankTile) else { return nil }
-        let dist = pill.pos.floatDistance(to: tankTile)
-        guard dist <= reach, world.pillsThreatening(tankTile).isEmpty,
-              !world.enemyTanks.contains(where: { distance($0.position, pill.pos.vec2f) < dist }) else { return nil }
+        guard reach > 0, state == .retreatingToRefuel || shouldRetreat(gameState: gameState),
+              !(state == .attackingPill && (pillAttack?.underFire ?? false)) else { return nil }
+        func isNearest(_ pill: PillInfo) -> Bool {
+            let dist = pill.pos.floatDistance(to: tankTile)
+            return !world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) < dist }
+        }
+        if state == .attackingPill, let started = pillAttack.flatMap({ world.pill(number: $0.pill) }), started.armorLevel == 0 {
+            return isNearest(started) ? started : nil
+        }
+        guard gameState.tankhasboat == 0, let pill = nearDeadPill(tankTile: tankTile), isNearest(pill),
+              pill.pos.floatDistance(to: tankTile) <= reach, world.pillsThreatening(tankTile).isEmpty,
+              isShortDrive(to: pill, from: tankTile) else { return nil }
         return pill
+    }
+
+    /// Returns true when the drive from `tankTile` to the dead pillbox `pill`
+    /// is at most twice `TakeParameters.pickupReach`, in tiles of grass. Water
+    /// or walls can make the drive to a near pillbox very long. The brain
+    /// keeps the answer for `attackWayCacheSteps` steps.
+    private func isShortDrive(to pill: PillInfo, from tankTile: TilePos) -> Bool {
+        if let cached = pickupDrive, cached.pill == pill.number, tickCount - cached.tick < attackWayCacheSteps {
+            return cached.isShort
+        }
+        let path = pathfinder.findPath(from: tankTile, to: pill.pos, breakWalls: true)
+        let isShort = path.map { $0.totalCost / grassPathCost <= 2 * TakeParameters.active.pickupReach } ?? false
+        pickupDrive = (pill.number, tickCount, isShort)
+        return isShort
     }
 
     /// Returns about how many hits a sortie lands on a pillbox whose fire

@@ -66,6 +66,18 @@ extension BaseCollectorBrain {
     var treeTripReach: Int { 20 }
     /// The highest path cost of a trip to a forest tile.
     var treeTripMaxCost: Float { 50 }
+    /// The distance in tiles within which a tank with nothing else to do
+    /// looks for forest.
+    var idleTreeTripReach: Int { 60 }
+    /// The highest path cost of a trip to a forest tile for a tank with
+    /// nothing else to do: about 75 tiles of grass.
+    var idleTreeTripMaxCost: Float { 100 }
+    /// The number of forest tiles that a tank with nothing else to do plans
+    /// a path to.
+    var idleTreeTripCandidates: Int { 12 }
+    /// The distance in tiles between those forest tiles, so that they are
+    /// parts of different woods.
+    var idleTreeTripSpacing: Float { 5 }
     /// The distance from the forest tile at which the tank stops, so that
     /// the builder has a short walk.
     var treeTripStopDistance: Float { 1.8 }
@@ -149,7 +161,7 @@ extension BaseCollectorBrain {
         guard gameState.tanktrees < treeBudget, gameState.tankshells > Int32(kLowShellsThreshold),
               !world.hasOpponents || (PlayStyle.current.getsTreesNearOpponents && world.enemyTanks.isEmpty)
         else { return false }
-        return startTreeTrip(needed: treeBudget, resumesPillAttack: false, gameState: gameState, tankTile: tankTile)
+        return startTreeTrip(needed: treeBudget, resumesPillAttack: false, isIdle: true, gameState: gameState, tankTile: tankTile)
     }
 
     /// Starts a trip to the nearest safe forest that the tank reaches, to
@@ -157,16 +169,20 @@ extension BaseCollectorBrain {
     /// tank is there already. Returns true when the trip started. It does
     /// not start while the builder is out, in the range of a hostile
     /// pillbox, or soon after a trip that failed.
-    func startTreeTrip(needed: Int32, resumesPillAttack: Bool, gameState: GSRobotGameState,
+    /// - Parameter isIdle: True when the tank has nothing else to do, so that
+    ///   it also goes to forest that is far away.
+    func startTreeTrip(needed: Int32, resumesPillAttack: Bool, isIdle: Bool = false, gameState: GSRobotGameState,
                        tankTile: TilePos) -> Bool {
         guard tickCount >= treeTripBlockedUntil, gameState.builderstate == 1, gameState.tankhasboat == 0,
               world.pillsThreatening(tankTile).isEmpty else { return false }
         let candidates = world.forestTiles(near: tankTile, within: treeTripReach)
             .filter { !failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }
             .prefix(treeTripCandidates)
-        for forest in candidates {
+            .map { (tile: $0, maxCost: treeTripMaxCost) }
+        let farCandidates = isIdle ? distantForest(from: tankTile).map { (tile: $0, maxCost: idleTreeTripMaxCost) } : []
+        for (forest, maxCost) in candidates + farCandidates {
             guard planPathToTarget(from: tankTile, to: forest), let path = currentPath,
-                  path.totalCost <= treeTripMaxCost else { continue }
+                  path.totalCost <= maxCost else { continue }
             NSLog("[Brain] Going for trees at (%d, %d), has %d, needs %d", forest.x, forest.y, gameState.tanktrees, needed)
             treeTrip = TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, treeBudget)),
                                 neededTrees: needed, startTick: tickCount, resumesPillAttack: resumesPillAttack)
@@ -176,6 +192,21 @@ extension BaseCollectorBrain {
         currentPath = nil
         treeTripBlockedUntil = tickCount + treeTripRetrySteps
         return false
+    }
+
+    /// Returns safe forest tiles within `idleTreeTripReach` tiles of
+    /// `tankTile`, nearest first, that are at least `idleTreeTripSpacing`
+    /// tiles from each other: `idleTreeTripCandidates` at most.
+    private func distantForest(from tankTile: TilePos) -> [TilePos] {
+        var found: [TilePos] = []
+        for tile in world.forestTiles(near: tankTile, within: idleTreeTripReach) {
+            guard found.count < idleTreeTripCandidates else { break }
+            if !failedRoads.contains(tile), found.allSatisfy({ $0.floatDistance(to: tile) >= idleTreeTripSpacing }),
+               builderIsSafe(at: tile, from: tile.vec2f) {
+                found.append(tile)
+            }
+        }
+        return found
     }
 
     /// Drives to forest, stops next to it and sends the builder for trees

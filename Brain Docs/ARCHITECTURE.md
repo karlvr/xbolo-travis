@@ -203,8 +203,11 @@ The order of goals is:
     a firing spot for that pillbox, the pillbox that covers its firing
     tiles comes first. The tank needs no safe base for this: the covered
     base is not safe until the pillbox falls.
-12. Attack the other live pillboxes. A pillbox attack that needs walls or a
-    blocker pillbox gets the trees first.
+12. Attack the other live pillboxes: the nearest by the drive first, with
+    additions for armour, covering pillboxes and a hard firing spot
+    (`pickTargetPill`). A pillbox attack that needs walls or a
+    blocker pillbox gets the trees first. When only pillboxes behind heavy
+    walls are left, shoot through the walls (`heavyCoverPillTarget`).
 13. In a game with opponents, visit a place that the tank has not seen for
     5 minutes, when the map has been explored and the tank has the armour
     for it.

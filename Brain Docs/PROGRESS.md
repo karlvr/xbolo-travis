@@ -55,9 +55,13 @@ line is the median of 24 games of 60 minutes alone on Everard Island.
 |---|---|---|---|---|---|
 | e9e2ee7 | Tournament | 24 of 24, 5.2 min (worst 9.2) | 0 of 24 | 7 / 11 of 16 | 86 |
 | e9e2ee7 | Open | 24 of 24, 4.9 min (worst 6.4) | 0 of 24 | 8 / 10.5 of 16 | 80 |
+| b3db80f | Tournament | 24 of 24 | 4 of 24 | 12.5 / 15 of 16 | 31 |
+| b3db80f | Open | 24 of 24 | 10 of 24 | 13 / 15 of 16 | 47 |
+| after b3db80f | Tournament | 24 of 24, 5.0 min (worst 5.7) | 24 of 24, 36.6 min | 13 / 16 of 16 | 39 |
+| after b3db80f | Open | 24 of 24, 3.9 min (worst 6.2) | 24 of 24, 35.0 min | 14 / 16 of 16 | 43 |
 
-The robot never holds every pillbox of Everard Island in an hour alone, so
-the pillboxes at 60 minutes show the progress until it does.
+"After b3db80f" is the commit that ends the freezes. From there on, the robot
+holds every pillbox of Everard Island in an hour alone.
 
 ## Duels
 
@@ -1276,6 +1280,40 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   256 tournament duels and 128 pillbox duels are level, with no more bases
   lost. In the choice of a target, 40 tiles for each covering pillbox and 2
   tiles for each armour stay: 10, 20 and 80, and 1 and 4, are level or worse.
+- **The nearest pillbox by the drive.** The choice of a pillbox adds the detour
+  of the path to the straight distance (`targetPathWeight` 1): +0.49 ± 0.23
+  captures alone. Weights of 0.3 and 0.6 give +0.23 and +0.43. A pillbox to
+  which no path leads counts as 100 tiles farther, because a path to a firing
+  spot can still exist.
+- **Walls do not save the last pillbox.** Pillbox 0 of Everard Island stands in
+  a wall maze, and the tank accepted cover of 6 shells at most. In 36 of 48
+  games of 60 minutes it was the only one left, and the tank parked with a full
+  load. With nothing else to do, the tank now shoots through cover of 16
+  shells (`heavyCoverShells`). Pillbox 0 falls after 23 minutes (median).
+- **Freezes of 20 to 60 minutes.** Games of 60 minutes show faults that shorter
+  games hide. Each of these stopped the tank for the rest of the game:
+  - The target was exactly between two of the 16 headings, so each heading
+    was wrong and the tank turned back and forth.
+  - The target was exactly behind the tank, so the shorter way round changed
+    on each tick.
+  - A path went to a boat and came back the same way, and the steering took
+    the way back for the way out.
+  - A wall stood on the tile of the builder. The tank now shoots it, and it
+    does not repeat a fetch that failed at once.
+  - The nearest neutral base changed with each tile, on two sides of a river.
+    The tank now changes its target only when the drive to the other base is
+    shorter.
+  - A tank with low armour started and dropped the pickup of a dead pillbox
+    again and again. The drive must now be short, and a pickup that has
+    started goes on.
+  - A tank without trees looked only at the 3 nearest forest tiles. A tank with
+    nothing else to do now goes up to 60 tiles.
+
+  Against the brain before these changes: +0.94 ± 0.24 captures alone in 30
+  minutes, and 47 of 48 games of 60 minutes end with all pillboxes (4 of 24
+  before). 256 tournament duels: +0.55 ± 0.16 bases at the end, and +0.09 ±
+  0.10 over the game. 128 pillbox duels: +0.47 ± 0.20 bases held over the game.
+  Pass `--ticks 180000` to `xbolo-sim` to look for such faults.
 - **Time in takes: level changes that are not in the code.** The tank stands
   still for about 8 of 30 minutes near pillboxes, for the builder and for a
   pillbox to cool. No lane roads: -0.95 ± 0.14 captures. A cost for lane

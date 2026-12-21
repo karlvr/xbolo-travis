@@ -129,12 +129,19 @@ struct TakeParameters: Equatable {
     /// base may be farther than the nearest other goal, and still come first.
     /// Below 0, it always comes first.
     var guardLead: Float
+    /// The share of the detour that counts in the choice of the next
+    /// pillbox: the cost of the path to it, in tiles of grass, less the
+    /// straight distance. 0 counts the straight distance only.
+    var targetPathWeight: Float
+    /// The most tank shells of cover that the tank shoots through to a
+    /// pillbox when it has nothing else to do. 0 turns this off.
+    var heavyCoverShells: Float
 
     /// The values that the robot ships with.
     static let initial = TakeParameters(
         wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
         alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
-        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 1, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 50, minFireDistance: 5.5, driveOnPastPills: 1, pickupReach: 15, finishWeakPills: 0, finishReserve: 5, gateDistance: 7, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 0, guardLead: 0)
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 1, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 50, minFireDistance: 5.5, driveOnPastPills: 1, pickupReach: 15, finishWeakPills: 0, finishReserve: 5, gateDistance: 7, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 0, guardLead: 0, targetPathWeight: 1, heavyCoverShells: 16)
 
     /// The names of the values in the JSON file of a tuning build.
     static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
@@ -152,7 +159,7 @@ struct TakeParameters: Equatable {
         ("keepWayOut", \.keepWayOut),
         ("fullRange", \.fullRange), ("driveThroughWalls", \.driveThroughWalls),
         ("dodgeKeepsSpeed", \.dodgeKeepsSpeed), ("riverRoads", \.riverRoads), ("countWallShells", \.countWallShells),
-        ("rubbleRoads", \.rubbleRoads), ("hitCostPaths", \.hitCostPaths), ("deathCost", \.deathCost), ("dodgeTurns", \.dodgeTurns), ("guardLead", \.guardLead),
+        ("rubbleRoads", \.rubbleRoads), ("hitCostPaths", \.hitCostPaths), ("deathCost", \.deathCost), ("dodgeTurns", \.dodgeTurns), ("guardLead", \.guardLead), ("targetPathWeight", \.targetPathWeight), ("heavyCoverShells", \.heavyCoverShells),
     ]
 
     /// The values of this process: `initial`, with the changes from a JSON

@@ -24,6 +24,23 @@ class SteeringController {
     /// The distance in tiles at which the tank counts as arrived at a target.
     private let arrivalRadius: Float = 0.3
 
+    /// The difference in radians between the heading and the direction to the
+    /// target below which the tank does not turn. The tank has 16 headings, so
+    /// this is half a step, and a little more: when the target is exactly
+    /// between two headings, each of them must be good enough. Otherwise the
+    /// tank turns back and forth between them and never drives.
+    private let turnThreshold: Float = .pi / 16 * 1.03
+
+    /// The difference in radians between the heading and the direction to the
+    /// target above which the tank keeps the direction of its last turn. For a
+    /// target exactly behind the tank, the shorter way round can change on
+    /// each tick, and the tank would never turn away.
+    private let keepTurnAngle: Float = .pi * 0.9
+
+    /// The direction of the last turn: 1 for left, -1 for right, or 0 when the
+    /// tank did not have to turn, and the game tick of it. An older turn does
+    /// not count.
+    private var lastTurn: (direction: Float, tick: Int32) = (0, 0)
 
     /// Steer the tank toward a target position.
     /// Returns steering commands (accelerate/brake/turn).
@@ -62,15 +79,16 @@ class SteeringController {
         // Calculate angular difference
         let angleDiff = normalizeAngle(desiredAngle - currentAngle)
 
-        // Turn toward target.
-        // The tank has 16 discrete headings (22.5° each). Use half a step as the
-        // dead zone so we accept the nearest available heading without oscillating.
-        let turnThreshold: Float = .pi / 16 // 11.25° — half a direction step
-        if angleDiff > turnThreshold {
-            output.left = true
-        } else if angleDiff < -turnThreshold {
-            output.right = true
+        // Turn toward the target, the shorter way round.
+        let tick = gameState.tick
+        let isTurning = lastTurn.direction != 0 && tick - lastTurn.tick <= 2
+        var turn: Float = 0
+        if abs(angleDiff) > turnThreshold {
+            turn = isTurning && abs(angleDiff) > keepTurnAngle ? lastTurn.direction : (angleDiff > 0 ? 1 : -1)
         }
+        lastTurn = (turn, tick)
+        output.left = turn > 0
+        output.right = turn < 0
 
         // Accelerate if roughly facing target, brake if facing away
         let facingThreshold: Float = .pi / 3 // 60 degrees
@@ -149,7 +167,11 @@ class SteeringController {
         var segment = min(lastSegmentIdx, waypoints.count - 2)
         var along: Float = 0
         var bestDistSq = Float.infinity
+        let tankTile = tilePosFromVec2f(tankPos)
         for i in segment...min(waypoints.count - 2, segment + 6) {
+            // The way back lies on the way out, so it does not count before
+            // the tank has been at the tile where the path turns back.
+            if i > segment, turnsBack(waypoints, at: i), tankTile != waypoints[i] { break }
             let (t, distSq) = project(tankPos, waypoints[i].vec2f, waypoints[i + 1].vec2f)
             // On a near tie, prefer the later segment.
             if distSq <= bestDistSq + 0.01 {
@@ -176,6 +198,7 @@ class SteeringController {
             }
             remaining -= length
             point = next
+            if index < waypoints.count - 1, turnsBack(waypoints, at: index), tankTile != waypoints[index] { break }
             if index == waypoints.count - 1 {
                 isPathEnd = true
                 break
@@ -218,6 +241,13 @@ class SteeringController {
         }
 
         return output
+    }
+
+    /// Returns true when the path turns back at the waypoint `index`, by more
+    /// than 90 degrees. A path does so when it fetches a boat, for example.
+    private func turnsBack(_ waypoints: [TilePos], at index: Int) -> Bool {
+        let a = waypoints[index - 1], b = waypoints[index], c = waypoints[index + 1]
+        return (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) < 0
     }
 
     /// Returns the speed in tiles per second at which the tank can make a

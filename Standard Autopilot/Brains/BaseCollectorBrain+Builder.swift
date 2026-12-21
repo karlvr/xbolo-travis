@@ -353,8 +353,7 @@ extension BaseCollectorBrain {
         guard blocked || idle else { return }
         guard planPathToTarget(from: tankTile, to: builderTile), let path = currentPath else {
             // Try again later, and do not wait for the builder meanwhile.
-            builderOutSince = tickCount
-            builderWaitPausedUntil = tickCount + builderWaitPause
+            pauseBuilderFetch()
             return
         }
         NSLog("[Brain] Fetching the builder at (%d, %d)", builderTile.x, builderTile.y)
@@ -362,7 +361,15 @@ extension BaseCollectorBrain {
         state = .fetchingBuilder
     }
 
-    /// Drives to the builder until it is back in the tank.
+    /// Makes the tank go on without its builder for `builderWaitPause` steps.
+    /// Use this when the tank cannot get to the builder.
+    func pauseBuilderFetch() {
+        builderOutSince = tickCount
+        builderWaitPausedUntil = tickCount + builderWaitPause
+    }
+
+    /// Drives to the builder until it is back in the tank. A builder can be
+    /// shut in by a wall on its own tile, and then the tank shoots the wall.
     func handleFetchingBuilder(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
         let builder = gameState.builderposition
         if gameState.builderstate != 2 || tickCount > fetchDeadline {
@@ -381,14 +388,18 @@ extension BaseCollectorBrain {
             return
         }
         let builderTile = tilePosFromVec2f(builder)
+        if tankTile != builderTile, tankTile.distance(to: builderTile) <= 1, world.isWall(at: builderTile),
+           stocks.shells > 0, gameState.tankhasboat == 0 {
+            shoot(wall: builderTile, cmd: cmd, gameState: gameState)
+            return
+        }
         if tankTile == builderTile || tankTile.distance(to: builderTile) <= 1 {
             applySteeringToCmd(steering.steerToward(target: builder, gameState: gameState, stopAtTarget: true), cmd: cmd)
             return
         }
         if replanCounter >= replanInterval || currentPath == nil {
             if !planPathToTarget(from: tankTile, to: builderTile) {
-                builderOutSince = tickCount
-                builderWaitPausedUntil = tickCount + builderWaitPause
+                pauseBuilderFetch()
                 state = .scanning
                 return
             }
