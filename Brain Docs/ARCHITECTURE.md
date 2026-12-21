@@ -336,6 +336,11 @@ A friendly pillbox on a wall tile, such as
 a block that the last sortie shot dead, is still the robot's: the builder
 repairs it, and it stops 15 shells again.
 
+Without walls, the tank fires in bursts. It leaves after one hit, while its
+last shells fly, waits out of range (`PillAttack.Phase.cooling`) until the
+pillbox is cooler, and goes back in while it has 20 armour or more. When 3
+shells or fewer can still kill the pillbox, it stays and fires them.
+
 When another live pillbox covers the dead pillbox, the brain chooses. With
 no enemy tank within 20 tiles and the live pillbox calm, the builder walls
 the live pillbox off on its line of fire to the dead one, and the tank

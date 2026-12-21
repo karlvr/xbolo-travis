@@ -636,6 +636,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                tilePosFromVec2f(lastTankPosition).distance(to: take.staging) <= 1 {
                 return false
             }
+            // Out of range, it waits on purpose for a pillbox to cool.
+            if let attack = pillAttack, case .cooling = attack.phase { return false }
             return !(pillAttack?.underFire ?? false)
         case .defending:
             // On its stand tile, the tank waits on purpose.

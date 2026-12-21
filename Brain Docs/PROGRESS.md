@@ -1216,20 +1216,36 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
 - **Most deaths alone come on the drive back to refuel:** 187 of 226 in 96
   games. The tank mostly starts it with 15 armour and dies 3.5 seconds
   later (median), after 3 more hits. Not fixed yet.
-- **Off for now: two changes in `TakeParameters`.** Each was measured
-  alone, alone on Everard Island and in the scenarios.
-  - `burstHits`: after the tank has lost 5 armour in a sortie without
-    walls, it leaves at an angle of 60°. It cut the Everard range from 55
-    to 38.5 armour per take on the pillboxes without walls, but alone on
-    Everard Island the deaths rose to 104 and 83 against 76 and 70, and
-    the scenarios took 83 pillboxes against 99. Most of these deaths came
-    from the way out, which is now fixed. With the fix, the deaths are level
-    and the tank takes 17 fewer hits per 30 minutes, but it captures 0.91 ±
-    0.20 fewer pillboxes: after 80% of the bursts it drives off to refuel
-    with about 33 armour, and does not wait for the pillbox to cool.
-  - `dodgeKeepsSpeed`: a dodge of pillbox shells keeps the tank's speed
-    when it can. Level alone, and 92 pillbox captures in the scenarios
-    against 99.
+- **Bursts against pillboxes without walls.** After one hit on the tank,
+  the tank leaves at an angle of 60° while its last shells fly
+  (`burstHits`). With 20 armour or more, it waits out of range until the
+  pillbox fires once per 50 ticks or slower, and goes back in
+  (`burstRetryArmour`, `burstRetryInterval`). While 3 shells or fewer can
+  still kill the pillbox, it stays and fires them, and it leaves when
+  enough shells are in the air (`burstFinishShells`). It is on because the
+  user chose it: it is level with `a76dc09`, not better.
+  - Alone on Everard Island, 96 paired games of 30 minutes: -0.10 ± 0.19
+    pillbox captures, -0.03 ± 0.17 deaths, 17.8 ± 1.9 fewer hits.
+  - Duels with varied starts, bases held: tournament 0.00 ± 0.14, open
+    -0.06 ± 0.12, four-player -0.02 ± 0.01, pillbox duels -0.03 ± 0.24.
+    256 pillbox duels had only 142 bursts, so the duels hardly measure it.
+  - 43 of 43 scenarios with 102 pillbox captures and 28 deaths against 106
+    and 26; Training Barrage 48 of 48. Alone for 60 minutes: 65 and 50
+    deaths against 58 and 46 in 24 games per game type.
+  - Each part counts, in captures against `a76dc09`: the burst alone -0.91
+    ± 0.20 (after 80% of the bursts the tank refuelled, because an attack
+    needs 35 armour), with the wait -0.22 ± 0.19, with the finish and no
+    wait -0.56 ± 0.23. Without the finish rule, 29% of the bursts that did
+    not kill the pillbox left it with 1 to 3 armour.
+  - Off: `burstEarlyExit` leaves when a shell in flight will hit the tank,
+    not after the hit. A burst with an almost calm pillbox then gives 4.3
+    hits for 1.4 on the tank, against 6.2 for 2.4, but the extra bursts
+    cost 1.0 to 1.8 captures per game.
+  - Tried and removed: a tank with a base within 15 tiles refuels and does
+    not wait (-0.29 ± 0.23 captures).
+- **Off for now: `dodgeKeepsSpeed`.** A dodge of pillbox shells keeps the
+  tank's speed when it can. Level alone, and 92 pillbox captures in the
+  scenarios against 99.
 - **Alone, all bases first.** A rule that took a base after the first one
   only when it was nearer than the next pillbox took 14 pillboxes in the 10
   minutes of `everard-island` against 29, and all bases in 10.4 and 15.7

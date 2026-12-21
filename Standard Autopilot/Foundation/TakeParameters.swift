@@ -63,6 +63,19 @@ struct TakeParameters: Equatable {
     /// The angle in degrees between the way out after a burst and the line
     /// from the pillbox to the tank.
     var burstDodgeAngle: Float
+    /// 1 ends a burst as soon as a shell in flight will hit the tank; 0 waits
+    /// for the hits of `burstHits`.
+    var burstEarlyExit: Float
+    /// The tank does not end a burst while this many shells or fewer can
+    /// kill the pillbox, and ends it when the shells in flight can kill it.
+    /// 0 switches both rules off.
+    var burstFinishShells: Float
+    /// The least armour with which the tank, after a burst, waits out of the
+    /// pillbox's range and attacks again. 0 ends the attack after a burst.
+    var burstRetryArmour: Float
+    /// The fire interval in ticks to which the pillbox must cool before the
+    /// tank attacks it again after a burst.
+    var burstRetryInterval: Float
     /// 1 keeps the heading of the way out of a pillbox's range until
     /// something blocks it; 0 picks the way out again on each tick.
     var keepWayOut: Float
@@ -98,7 +111,7 @@ struct TakeParameters: Equatable {
     static let initial = TakeParameters(
         wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
         alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
-        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 0, burstDodgeAngle: 60, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 0)
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 1, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 50, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 0)
 
     /// The names of the values in the JSON file of a tuning build.
     static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
@@ -108,6 +121,8 @@ struct TakeParameters: Equatable {
         ("dodgeExit", \.dodgeExit), ("dodgeAngle", \.dodgeAngle), ("exitAtWalls", \.exitAtWalls),
         ("walledRetry", \.walledRetry), ("fewerWalls", \.fewerWalls), ("fewerWallsInterval", \.fewerWallsInterval),
         ("laneRoads", \.laneRoads), ("shieldPickup", \.shieldPickup), ("laneTake", \.laneTake), ("burstHits", \.burstHits), ("burstDodgeAngle", \.burstDodgeAngle),
+        ("burstFinishShells", \.burstFinishShells),
+        ("burstEarlyExit", \.burstEarlyExit), ("burstRetryArmour", \.burstRetryArmour), ("burstRetryInterval", \.burstRetryInterval),
         ("keepWayOut", \.keepWayOut),
         ("fullRange", \.fullRange), ("driveThroughWalls", \.driveThroughWalls),
         ("dodgeKeepsSpeed", \.dodgeKeepsSpeed), ("riverRoads", \.riverRoads), ("countWallShells", \.countWallShells),

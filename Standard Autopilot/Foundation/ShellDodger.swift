@@ -82,6 +82,15 @@ struct ShellDodger {
         self.horizon = (WorldModel.pillRange - kPillShellStart) / kShellVelocity + horizonMargin
     }
 
+    /// Returns true when a shell in flight will hit the tank if the tank makes
+    /// `current` until the shell arrives.
+    func hitIsComing(gameState: GSRobotGameState, current: SpeedChange) -> Bool {
+        let all = UnsafeBufferPointer(start: gameState.shells, count: Int(gameState.shellscount))
+        let state = TankMotion(position: gameState.tankposition, heading: gameState.tankheading, speed: gameState.tankspeed)
+        let shells = approachingShells(all, tank: state.position)
+        return !shells.isEmpty && closestApproach(shells, state: state, change: current) < hitDistance
+    }
+
     /// Returns the speed change that makes the shells miss by the most, or nil
     /// when `current`, the speed change of the steering, already misses.
     func dodge(gameState: GSRobotGameState, current: SpeedChange) -> SpeedChange? {
