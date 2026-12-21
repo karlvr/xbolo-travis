@@ -38,6 +38,11 @@ struct PillAttack {
         /// The angle in degrees between the way out and the line from the
         /// pillbox to the tank.
         var dodgeAngle = TakeParameters.active.dodgeAngle
+        /// The heading of the way out in radians, or nil before the brain
+        /// picks one. The tank keeps it until something blocks it: a tank
+        /// that picks again after each push of a hit turns to and fro, and
+        /// stays in the fire.
+        var heading: Float?
 
         init(tick: Int32, distance: Float, armour: Int32) {
             startTick = tick
@@ -261,7 +266,8 @@ extension BaseCollectorBrain {
                     cease.side = dodgeSide(from: pill, gameState: gameState)
                 }
                 attack.phase = .ceasing(cease)
-                dodgeOut(from: pill, side: cease.side, angle: cease.dodgeAngle, cmd: cmd, gameState: gameState)
+                dodgeOut(from: pill, cease: &cease, cmd: cmd, gameState: gameState)
+                attack.phase = .ceasing(cease)
                 return
             }
             if shieldedPickup(&attack, dead: pill, cmd: cmd, gameState: gameState, tankTile: tankTile) {
@@ -338,7 +344,8 @@ extension BaseCollectorBrain {
                     cease.side = dodgeSide(from: pill, gameState: gameState)
                     attack.phase = .ceasing(cease)
                 }
-                dodgeOut(from: pill, side: cease.side, angle: cease.dodgeAngle, cmd: cmd, gameState: gameState)
+                dodgeOut(from: pill, cease: &cease, cmd: cmd, gameState: gameState)
+                attack.phase = .ceasing(cease)
                 return
             }
             // When something behind the tank stops the hits from pushing it,
@@ -741,12 +748,14 @@ extension BaseCollectorBrain {
     /// where a tank at its present velocity will be, so the shells miss a
     /// tank that turns and speeds up. A tank that drives straight away at
     /// full speed leaves the reach of the shells before they catch it.
-    /// `TakeParameters.dodgeAngle` is the angle of the way out from the line
-    /// from the pillbox to the tank.
-    func dodgeOut(from pill: PillInfo, side: Float, angle: Float = TakeParameters.active.dodgeAngle,
+    /// `cease` gives the side and the angle of the way out from the line
+    /// from the pillbox to the tank, and keeps the heading that the tank
+    /// takes. Set its side first.
+    func dodgeOut(from pill: PillInfo, cease: inout PillAttack.Cease,
                   cmd: GSRobotCommandState, gameState: GSRobotGameState) {
         let away = angleTo(from: pill.pos.vec2f, to: gameState.tankposition)
-        let base = angle
+        let side = cease.side
+        let base = cease.dodgeAngle
         // The nearest heading to the way out along which the tank can drive
         // 3 tiles on land: deep water or a wall ahead turns the way out.
         func clearance(_ heading: Float) -> Int {
@@ -768,11 +777,16 @@ extension BaseCollectorBrain {
         if world.tile(at: tilePosFromVec2f(gameState.tankposition)) == .roadTile {
             offsets.insert(0, at: 0)
         }
-        for offset in offsets {
-            let heading = away + side * offset * Float.pi / 180
-            let c = clearance(heading)
-            if c == 6 { target = heading; break }
-            if c > bestClearance { bestClearance = c; target = heading }
+        if TakeParameters.active.keepWayOut > 0, let held = cease.heading, clearance(held) >= 2 {
+            target = held
+        } else {
+            for offset in offsets {
+                let heading = away + side * offset * Float.pi / 180
+                let c = clearance(heading)
+                if c == 6 { target = heading; break }
+                if c > bestClearance { bestClearance = c; target = heading }
+            }
+            cease.heading = target
         }
         let diff = normalizeAngle(target - gameState.tankangle)
         if diff > 0.05 {

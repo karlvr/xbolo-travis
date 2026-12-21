@@ -56,6 +56,19 @@ struct PillHeatTracker {
         return intervals[number] ?? Self.calmInterval
     }
 
+    /// Returns the fire interval of each pillbox that fires faster than a
+    /// calm one, by number, rounded down to the calm interval divided by a
+    /// power of two. The rounded values change seldom.
+    func roundedIntervals() -> [Int: Float] {
+        var result: [Int: Float] = [:]
+        for (number, interval) in intervals {
+            var rounded = Self.calmInterval
+            while rounded > interval && rounded / 2 >= Self.hottestInterval { rounded /= 2 }
+            if rounded < Self.calmInterval { result[number] = max(rounded, Self.hottestInterval) }
+        }
+        return result
+    }
+
     /// Returns the numbers of the pillboxes whose estimated fire interval is
     /// shorter than `interval` ticks.
     func pills(firingFasterThan interval: Float) -> Set<Int> {

@@ -1188,13 +1188,45 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held, but in two runs 760 and 757 deaths against 698. Our robots lay no
   mines, so these duels show the cost of the hidden-mine rule and not its
   benefit. The cause of the extra deaths is not known yet.
+- **One way out of a pillbox's range.** The tank picked its way out again
+  on each tick. Each hit pushed it a little, another heading then looked
+  better, and the tank turned to and fro in the fire until it died. It now
+  keeps one heading until something blocks it (`keepWayOut`). Against
+  `275fcd4`: level alone on Everard Island (-0.06 ± 0.14 deaths in 96
+  paired games of 30 minutes) and in all duels; 43 of 43 scenarios with
+  106 pillbox captures and 26 deaths against 107 and 30; Training Barrage
+  48 of 48. With `burstHits` on, the deaths after a burst fell from 79 to
+  25.
+- **Varied starts (`--vary-starts`).** The opening of a game depends almost
+  only on the start square, and Everard Island has 16. So 256 duels gave
+  about 16 different openings, and the error bars of the duel results
+  above this entry may be too small. With the option, 256 games had 212
+  different start squares. Use it for all duels.
+- **Off for now: the cost of hits on paths (`hitCostPaths`).** It prices
+  pillbox fire by the fire rate, the chance of a hit (0.6 to 3 tiles, 0.3
+  at 3 to 4 tiles, about 0.1 from 5 tiles, measured on Everard Island) and
+  the armour left. With varied starts it is level in all duels, but alone
+  the tank dies 3.26 times per 30 minutes against 2.35. The cause is not
+  known yet.
+- **Off for now: dodges that turn (`dodgeTurns`).** The tank turns when no
+  change of speed makes the shells miss, and holds the plan until the
+  shells pass. In 256 paired openings of 70 seconds it takes 0.38 ± 0.19
+  fewer hits, but it reaches the next base 2 seconds later and holds 0.23 ±
+  0.05 fewer bases.
+- **Most deaths alone come on the drive back to refuel:** 187 of 226 in 96
+  games. The tank mostly starts it with 15 armour and dies 3.5 seconds
+  later (median), after 3 more hits. Not fixed yet.
 - **Off for now: two changes in `TakeParameters`.** Each was measured
   alone, alone on Everard Island and in the scenarios.
   - `burstHits`: after the tank has lost 5 armour in a sortie without
     walls, it leaves at an angle of 60°. It cut the Everard range from 55
     to 38.5 armour per take on the pillboxes without walls, but alone on
     Everard Island the deaths rose to 104 and 83 against 76 and 70, and
-    the scenarios took 83 pillboxes against 99.
+    the scenarios took 83 pillboxes against 99. Most of these deaths came
+    from the way out, which is now fixed. With the fix, the deaths are level
+    and the tank takes 17 fewer hits per 30 minutes, but it captures 0.91 ±
+    0.20 fewer pillboxes: after 80% of the bursts it drives off to refuel
+    with about 33 armour, and does not wait for the pillbox to cool.
   - `dodgeKeepsSpeed`: a dodge of pillbox shells keeps the tank's speed
     when it can. Level alone, and 92 pillbox captures in the scenarios
     against 99.

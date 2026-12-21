@@ -41,6 +41,7 @@ xbolo-sim --map "Shared/Resources/Everard Island.bmap" --seed 1 --ticks 30000 --
 | `--opponent-robot PATH` | The opponents' robot bundle. The default is the first robot's bundle. |
 | `--game-type TYPE` | `open`, `tournament` or `strict`. The default is the scenario's `gameType`, or `open`. |
 | `--hidden-mines` | Hide the mines of other players. `duel.py` has the same option. |
+| `--vary-starts` | Move each start of the map by up to 3 sea or river tiles in each direction, by the seed. Without it, the opening of a game depends almost only on the start square, and Everard Island has only 16 starts. `duel.py` and `ffa.py` have the same option. |
 
 The simulator hosts a domination game with a base control time of about 11
 days, so the game does not end when the robot owns every base. When a

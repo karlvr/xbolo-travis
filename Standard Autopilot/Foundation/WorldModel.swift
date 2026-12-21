@@ -235,6 +235,37 @@ class WorldModel {
     }
     /// How much more a hot pillbox counts in `dangerCost` than a calm one.
     static let hotPillDangerFactor: Float = 4.0
+    /// The fire interval in ticks of each pillbox that fires faster than a
+    /// calm one, by number. Round the intervals coarsely, because each
+    /// change clears the stored danger of all tiles. Set this before the
+    /// pathfinder runs.
+    var pillIntervals: [Int: Float] = [:] {
+        didSet {
+            if pillIntervals != oldValue {
+                dangerCache.removeAll(keepingCapacity: true)
+                boatDangerCache.removeAll(keepingCapacity: true)
+            }
+        }
+    }
+    /// The number of the pillbox that the tank attacks, or nil. Its fire is
+    /// part of the cost of the attack, which the attack weighs, so paths do
+    /// not count it.
+    var attackedPill: Int? {
+        didSet {
+            if attackedPill != oldValue {
+                dangerCache.removeAll(keepingCapacity: true)
+                boatDangerCache.removeAll(keepingCapacity: true)
+            }
+        }
+    }
+    /// The time in seconds that the tank takes to cross a tile of cost 1 (a
+    /// road tile) at full speed.
+    static let costUnitSeconds: Float = 1 / kRoadMaxSpeed
+    /// The cost of the armour of one hit, in the time units of a road tile:
+    /// the time on a base to get the armour back.
+    static let repairCost: Float = 6
+    /// The armour that one pillbox shell takes from a tank.
+    static let armourPerHit: Float = 5
     /// The tiles where the tank died recently. A place where the tank died
     /// once is likely to kill it again, for reasons that the danger of
     /// pillboxes does not show, so tiles near it count as dangerous.
@@ -673,10 +704,14 @@ class WorldModel {
         for spot in deathSpots where spot.floatDistance(to: pos) <= Self.deathSpotRadius {
             total += Self.deathSpotDanger
         }
-        for pill in pillsThreatening(pos) {
-            let dist = pill.pos.floatDistance(to: pos)
-            let heat = hotPills.contains(pill.number) ? Self.hotPillDangerFactor : 1.0
-            total += weight * heat * (1.0 - dist / (Self.pillRange + 1.0))
+        if TakeParameters.active.hitCostPaths > 0 && !boatOnWater {
+            total += expectedHitCost(at: pos)
+        } else {
+            for pill in pillsThreatening(pos) {
+                let dist = pill.pos.floatDistance(to: pos)
+                let heat = hotPills.contains(pill.number) ? Self.hotPillDangerFactor : 1.0
+                total += weight * heat * (1.0 - dist / (Self.pillRange + 1.0))
+            }
         }
         if boatOnWater {
             boatDangerCache[pos] = total
@@ -684,6 +719,37 @@ class WorldModel {
             dangerCache[pos] = total
         }
         return total
+    }
+
+    /// Returns the expected cost of pillbox fire for each time unit that the
+    /// tank spends on `pos`, in the time units of a road tile. It is the
+    /// sum, over the pillboxes that can fire at `pos`, of the shots in a time
+    /// unit, the chance that a shot hits, and the cost of a hit. A hit costs
+    /// the repair of its armour, and the cost of a death shared over the
+    /// hits that the tank has left.
+    func expectedHitCost(at pos: TilePos) -> Float {
+        let hitsLeft = max(1, (Float(tankArmour) / Self.armourPerHit).rounded(.up))
+        let hitCost = Self.repairCost + TakeParameters.active.deathCost / hitsLeft
+        var total: Float = 0
+        for pill in pillsThreatening(pos) where pill.number != attackedPill {
+            let interval = pillIntervals[pill.number] ?? PillHeatTracker.calmInterval
+            let shots = Self.costUnitSeconds * Float(kTicksPerSec) / interval
+            total += shots * Self.hitChance(atDistance: pill.pos.floatDistance(to: pos)) * hitCost
+        }
+        return total
+    }
+
+    /// Returns the chance that a pillbox shot hits a moving tank at
+    /// `distance` tiles. A shot from near arrives before the tank can move
+    /// out of its way, and the tank dodges most shots from further away.
+    /// The values come from the shots and hits in games on Everard Island:
+    /// about 0.6 up to 2.5 tiles, 0.3 at 3.5 tiles, and 0.1 from 5 tiles.
+    static func hitChance(atDistance distance: Float) -> Float {
+        let near: Float = 2.5, nearChance: Float = 0.6
+        let far: Float = 5, farChance: Float = 0.1
+        guard distance > near else { return nearChance }
+        guard distance < far else { return farChance }
+        return nearChance + (farChance - nearChance) * (distance - near) / (far - near)
     }
 
     /// Returns the live hostile pillboxes that can fire at a tank on `pos`:

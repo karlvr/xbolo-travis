@@ -63,6 +63,9 @@ struct TakeParameters: Equatable {
     /// The angle in degrees between the way out after a burst and the line
     /// from the pillbox to the tank.
     var burstDodgeAngle: Float
+    /// 1 keeps the heading of the way out of a pillbox's range until
+    /// something blocks it; 0 picks the way out again on each tick.
+    var keepWayOut: Float
     /// 1 keeps the gun at its longest range for walls, pillboxes and bases,
     /// which stop a shell on the way; 0 sets it one tile past the target.
     var fullRange: Float
@@ -80,12 +83,22 @@ struct TakeParameters: Equatable {
     /// the tank drives on; 2 also makes the tank wait for the road; 0 lays
     /// no road on rubble.
     var rubbleRoads: Float
+    /// 1 prices pillbox fire on paths by the expected hits and their cost:
+    /// the fire rate of each pillbox, the chance that a shot hits at its
+    /// distance, and the armour that the tank has left. 0 uses a fixed
+    /// weight for each pillbox.
+    var hitCostPaths: Float
+    /// The cost of a death on a path, in the time units of a road tile.
+    var deathCost: Float
+    /// 1 lets a dodge of shells turn the tank when no change of speed makes
+    /// the shells miss. 0 dodges with changes of speed only.
+    var dodgeTurns: Float
 
     /// The values that the robot ships with.
     static let initial = TakeParameters(
         wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
         alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
-        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 0, burstDodgeAngle: 60, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1)
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 0, burstDodgeAngle: 60, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 0)
 
     /// The names of the values in the JSON file of a tuning build.
     static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
@@ -95,9 +108,10 @@ struct TakeParameters: Equatable {
         ("dodgeExit", \.dodgeExit), ("dodgeAngle", \.dodgeAngle), ("exitAtWalls", \.exitAtWalls),
         ("walledRetry", \.walledRetry), ("fewerWalls", \.fewerWalls), ("fewerWallsInterval", \.fewerWallsInterval),
         ("laneRoads", \.laneRoads), ("shieldPickup", \.shieldPickup), ("laneTake", \.laneTake), ("burstHits", \.burstHits), ("burstDodgeAngle", \.burstDodgeAngle),
+        ("keepWayOut", \.keepWayOut),
         ("fullRange", \.fullRange), ("driveThroughWalls", \.driveThroughWalls),
         ("dodgeKeepsSpeed", \.dodgeKeepsSpeed), ("riverRoads", \.riverRoads), ("countWallShells", \.countWallShells),
-        ("rubbleRoads", \.rubbleRoads),
+        ("rubbleRoads", \.rubbleRoads), ("hitCostPaths", \.hitCostPaths), ("deathCost", \.deathCost), ("dodgeTurns", \.dodgeTurns),
     ]
 
     /// The values of this process: `initial`, with the changes from a JSON

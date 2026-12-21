@@ -143,6 +143,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var lastSpawnTick = 0
     /// The tile that the brain drives to while it escapes pillbox range.
     var escapeTarget: TilePos?
+    /// A turning dodge that the tank holds, and the tick at which it started.
+    var heldDodge: (dodge: ShellDodger.Dodge, start: Int32)?
     /// The pillbox attack in progress, if any.
     var pillAttack: PillAttack?
     /// The estimated fire interval of each pillbox.
@@ -326,6 +328,10 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         world.risk = posture.risk
         pillHeat.update(pills: world.pills, tick: gameState.tick)
         world.hotPills = pillHeat.pills(firingFasterThan: hotPillInterval)
+        if TakeParameters.active.hitCostPaths > 0 {
+            world.pillIntervals = pillHeat.roundedIntervals()
+            world.attackedPill = state == .attackingPill ? pillAttack?.pill : nil
+        }
 
         // Boat status changed — water costs flip, so force a replan
         let currentHasBoat = gameState.tankhasboat != 0
@@ -1519,9 +1525,43 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         } else {
             current = .keep
         }
-        guard let change = dodger.dodge(gameState: gameState, current: current) else { return }
-        cmd.accelerate = change == .accelerate
-        cmd.decelerate = change == .brake
+        guard TakeParameters.active.dodgeTurns > 0 else {
+            guard let change = dodger.dodge(gameState: gameState, current: current) else { return }
+            cmd.accelerate = change == .accelerate
+            cmd.decelerate = change == .brake
+            return
+        }
+        let currentTurn: ShellDodger.Turn = cmd.left == cmd.right ? .none : (cmd.left ? .left : .right)
+        let world = self.world
+        let isClear = { (point: Vec2f) -> Bool in
+            guard let cost = world.movementCost(at: tilePosFromVec2f(point)) else { return false }
+            return cost <= ShellDodger.clearTileCost
+        }
+        let speedLimit = { (point: Vec2f) -> Float in world.tankSpeed(on: tilePosFromVec2f(point)) }
+        let room = goalTile.map { goal in
+            hypotf(Float(goal.x) + 0.5 - gameState.tankposition.x, Float(goal.y) + 0.5 - gameState.tankposition.y)
+        } ?? .infinity
+        var dodge: ShellDodger.Dodge
+        var turn: ShellDodger.Turn
+        if let held = heldDodge, gameState.tick < held.start + Int32(held.dodge.holdTicks),
+           dodger.planStillClears(gameState: gameState, speed: held.dodge.speed, turn: held.dodge.turn,
+                                  turnTicks: max(0, Int(held.start) + held.dodge.ticks - Int(gameState.tick)),
+                                  isClear: isClear, speedLimit: speedLimit) {
+            dodge = held.dodge
+            turn = gameState.tick < held.start + Int32(dodge.ticks) ? dodge.turn : .none
+        } else if let chosen = dodger.dodge(gameState: gameState, current: current, currentTurn: currentTurn,
+                                            isClear: isClear, speedLimit: speedLimit, room: room) {
+            dodge = chosen
+            turn = chosen.turn
+            heldDodge = chosen.holdTicks > 1 ? (chosen, gameState.tick) : nil
+        } else {
+            heldDodge = nil
+            return
+        }
+        cmd.accelerate = dodge.speed == .accelerate
+        cmd.decelerate = dodge.speed == .brake
+        cmd.left = turn == .left
+        cmd.right = turn == .right
     }
 
     // MARK: - Helpers

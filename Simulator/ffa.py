@@ -40,7 +40,7 @@ def build_sim():
     return out.stdout.strip().splitlines()[-1]
 
 
-def run_one(sim, first, others, scenario, seed, run_dir, game_type, keep_trace):
+def run_one(sim, first, others, scenario, seed, run_dir, game_type, keep_trace, vary_starts=False):
     """Plays one game and returns (the holdings of the first player, its deaths)."""
     os.makedirs(run_dir, exist_ok=True)
     command = [sim, "--scenario", scenario, "--seed", str(seed), "--out", run_dir, "--opponents", str(OPPONENTS)]
@@ -50,6 +50,8 @@ def run_one(sim, first, others, scenario, seed, run_dir, game_type, keep_trace):
         command += ["--opponent-robot", others]
     if game_type:
         command += ["--game-type", game_type]
+    if vary_starts:
+        command += ["--vary-starts"]
     subprocess.run(command, capture_output=True, text=True)
     if not keep_trace:
         trace = os.path.join(run_dir, "trace.jsonl")
@@ -84,6 +86,7 @@ def main():
     p.add_argument("--game-type", choices=["open", "tournament", "strict"],
                    help="the game type (default: the scenario's type)")
     p.add_argument("--keep-traces", action="store_true", help="keep the trace of each game")
+    p.add_argument("--vary-starts", action="store_true", help="move each start by a few sea tiles, by the seed")
     args = p.parse_args()
 
     sim = args.sim or build_sim()
@@ -95,7 +98,7 @@ def main():
         seed, first = job
         robot = args.a if first == "a" else args.b
         return job, run_one(sim, robot, args.b, args.scenario, seed, os.path.join(out_dir, f"{first}-{seed}"),
-                            args.game_type, args.keep_traces)
+                            args.game_type, args.keep_traces, args.vary_starts)
 
     results = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
