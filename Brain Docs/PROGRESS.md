@@ -1368,6 +1368,16 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     with 1 shell.
   - Off: `shooterFirst` (attack a pillbox that covers the way in first)
     switched back and forth about 1900 times a game; it needs a fix.
+  - The one-hour benchmark then found faults that the 20-minute replays hid.
+    With `wallSpotsAllRound` the tank never took pillbox 14 (20 of 48 games
+    with all pillboxes), so it is off. The tank waited without a limit for
+    its builder before a burst (now at most 40 seconds), went on meeting a
+    landed builder that it could not reach (now one try), and gave up a
+    pillbox for good when the builder could not build a wall (now it attacks
+    with bursts). After these fixes: 47 of 48 games of 60 minutes end with
+    all 16 pillboxes, in a median of 31.8 minutes (quartiles 29.8 and 33.9),
+    against 47 of 48 in 37.3 minutes (34.9 and 39.1) before the evening's
+    changes, with 1.35 deaths a game against 2.04.
 - **Time in takes: level changes that are not in the code.** The tank stands
   still for about 8 of 30 minutes near pillboxes, for the builder and for a
   pillbox to cool. No lane roads: -0.95 ± 0.14 captures. A cost for lane

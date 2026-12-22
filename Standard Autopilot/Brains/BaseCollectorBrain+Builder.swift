@@ -487,6 +487,8 @@ extension BaseCollectorBrain {
         let landed = builderLanded && builderDistance > 1.5 && TakeParameters.active.fetchLandedBuilder > 0
             && world.pillsThreatening(tankTile).isEmpty && state != .attackingPill
         guard blocked || idle || landed else { return }
+        // One drive to meet a landed builder: a failed one does not repeat.
+        builderLanded = false
         guard planPathToTarget(from: tankTile, to: builderTile), let path = currentPath else {
             // Try again later, and do not wait for the builder meanwhile.
             pauseBuilderFetch()

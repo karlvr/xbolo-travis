@@ -1085,8 +1085,9 @@ extension BaseCollectorBrain {
             guard interval >= TakeParameters.active.burstRetryInterval
                     || tickCount - startTick > burstCoolingTimeout else { return }
         }
-        // The builder comes back before the tank goes in.
-        guard gameState.builderstate == 1 else { return }
+        // The builder comes back before the tank goes in, for a while: a
+        // builder can be stuck, and a dead one takes long to come back.
+        if gameState.builderstate == 2, tickCount - startTick <= builderReturnWait { return }
         NSLog("[Brain] Back in for another burst on pillbox %d: the tank has %d armour, the pillbox %d",
               pill.number, gameState.tankarmor, pill.armorLevel)
         attack.returns += 1
@@ -1188,6 +1189,10 @@ extension BaseCollectorBrain {
     /// The distance from the tank within which a cool pillbox is attacked
     /// while another one cools.
     var coolPartnerDistance: Float { 14 }
+
+    /// The steps after the start of the wait for a pillbox to cool for which
+    /// the tank also waits for its builder: 40 seconds.
+    var builderReturnWait: Int { 2000 }
 
     /// The armour at or below which the pillbox that the tank attacked last
     /// comes first.
@@ -1296,12 +1301,19 @@ extension BaseCollectorBrain {
         }
         // The builder may fail on a tile that the brain sees wrong, such as a
         // hidden mine, or that it cannot reach. After a few tries a road is
-        // left out, and a wall ends the attack.
+        // left out, and a wall ends the walls of the attack.
         laneRoadTries[wall, default: 0] += 1
         let tries = laneRoadTries[wall, default: 0]
         if roadsLeft.first != wall, tries > laneRoadMaxTries {
+            // The attack goes on without walls, with bursts.
             laneRoadTries[wall] = nil
-            abandonPillAttack(pill, reason: "the builder did not build the wall")
+            NSLog("[Brain] The builder did not build the wall at (%d, %d) — attacking pillbox %d without walls",
+                  wall.x, wall.y, pill.number)
+            attack.take = nil
+            attack.spot = nil
+            attack.wallsPlanned = true
+            attack.phase = .approaching
+            currentPath = nil
             return
         }
         if roadsLeft.first == wall {
