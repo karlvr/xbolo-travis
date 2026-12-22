@@ -188,7 +188,10 @@ extension BaseCollectorBrain {
             return false
         }
         let trees = gameState.tankpillcount > 0 ? roadMinTrees : 2
-        let reason: String? = gameState.builderstate != 1 ? "the builder is out"
+        // A job that the builder has not started yet stays; ordering it again
+        // would restart its check.
+        let reason: String? = builderJob != nil ? "the builder has a job"
+            : gameState.builderstate != 1 ? "the builder is out"
             : gameState.tanktrees < trees ? "too few trees"
             : cmd.buildercommand != .BUILDERNILL ? "the builder has another order"
             : failedRoads.contains(tile) ? "a failed road"

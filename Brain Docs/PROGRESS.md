@@ -1378,6 +1378,14 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     all 16 pillboxes, in a median of 31.8 minutes (quartiles 29.8 and 33.9),
     against 47 of 48 in 37.3 minutes (34.9 and 39.1) before the evening's
     changes, with 1.35 deaths a game against 2.04.
+  - Steering: a diagonal step of a path costs part of the two corner tiles
+    that the tank clips (`diagonalCorners`). In 16 replays the tank drives on
+    84 slow tiles off its path per game, not 112. The road ahead is not
+    ordered again while the builder has a job that it has not started; each
+    new order restarted the check, so a river road that the builder could not
+    build froze the tank. 48 games of 60 minutes: 48 end with all 16
+    pillboxes, in a median of 31.2 minutes (quartiles 29.3 and 33.9), with
+    0.90 deaths a game.
 - **Time in takes: level changes that are not in the code.** The tank stands
   still for about 8 of 30 minutes near pillboxes, for the builder and for a
   pillbox to cool. No lane roads: -0.95 ± 0.14 captures. A cost for lane

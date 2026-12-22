@@ -214,6 +214,13 @@ class Pathfinder {
                     // costs proportionally more (you're exposed longer). This avoids
                     // distorting paths onto worse terrain just to avoid pillboxes.
                     var baseCost = isDiagonal ? cost * 1.414 : cost
+                    // A tank on a diagonal step clips the two corner tiles, so
+                    // slow corners cost part of their speed.
+                    if isDiagonal && TakeParameters.active.diagonalCorners > 0,
+                       let c1 = world.movementCost(at: TilePos(x: nx, y: currentPos.y), inBoat: inBoat),
+                       let c2 = world.movementCost(at: TilePos(x: currentPos.x, y: ny), inBoat: inBoat) {
+                        baseCost = max(baseCost, 1.414 * (cost + (c1 + c2) / 2) / 2)
+                    }
                     if let discounted = discountedTiles, discounted[ny * width + nx] {
                         baseCost *= Self.discountFactor
                     }
