@@ -320,7 +320,14 @@ extension BaseCollectorBrain {
             // A dead pillbox: drive over it to pick it up.
             attack.phase = .approaching
             if tankTile.distance(to: pill.pos) <= 1 {
-                applySteeringToCmd(steering.steerToward(target: pill.pos.vec2f, gameState: gameState), cmd: cmd)
+                // Next to slow ground or water, the tank stops on the tile
+                // instead of driving on past it.
+                let slowAround = (-1...1).contains { dy in (-1...1).contains { dx in
+                    let tile = TilePos(x: pill.pos.x + dx, y: pill.pos.y + dy)
+                    return world.isWaterTile(at: tile) || world.tankSpeed(on: tile) < kGrassMaxSpeed
+                } }
+                applySteeringToCmd(steering.steerToward(target: pill.pos.vec2f, gameState: gameState,
+                                                        stopAtTarget: slowAround), cmd: cmd)
                 return
             }
             if replanCounter >= replanInterval || currentPath == nil {
@@ -702,20 +709,22 @@ extension BaseCollectorBrain {
     /// true when the tank waits.
     func paveSpot(_ spot: TilePos, pill: PillInfo, cmd: GSRobotCommandState, gameState: GSRobotGameState,
                   tankTile: TilePos) -> Bool {
-        guard TakeParameters.active.paveSpots > 0, world.isSlowRoadSite(spot), !failedRoads.contains(spot),
+        let forest = TakeParameters.active.forestSpots > 0 && world.isForestTile(at: spot)
+        guard TakeParameters.active.paveSpots > 0, world.isSlowRoadSite(spot) || forest, !failedRoads.contains(spot),
               tankTile.floatDistance(to: pill.pos) > WorldModel.pillRange + 0.5,
               tankTile.floatDistance(to: spot) <= builderReach else { return false }
         if gameState.builderstate == 2 && gameState.buildertargetx == Int32(spot.x) && gameState.buildertargety == Int32(spot.y) {
             cmd.decelerate = true
             return true
         }
-        guard gameState.builderstate == 1, gameState.tanktrees >= 2, cmd.buildercommand == .BUILDERNILL,
+        guard gameState.builderstate == 1, forest || gameState.tanktrees >= 2, cmd.buildercommand == .BUILDERNILL,
               world.builderCanWalk(from: gameState.tankposition, to: spot) else { return false }
-        NSLog("[Brain] Builder: road on the firing spot (%d, %d) for pillbox %d", spot.x, spot.y, pill.number)
+        NSLog("[Brain] Builder: %@ on the firing spot (%d, %d) for pillbox %d", forest ? "trees" : "road",
+              spot.x, spot.y, pill.number)
         laneRoadTries[spot, default: 0] += 1
         if laneRoadTries[spot, default: 0] >= laneRoadMaxTries { failedRoads.insert(spot) }
         builderJob = .road(tile: spot, before: world.tile(at: spot))
-        cmd.buildercommand = .BUILDERROAD
+        cmd.buildercommand = forest ? .BUILDERTREE : .BUILDERROAD
         cmd.builderx = Int32(spot.x)
         cmd.buildery = Int32(spot.y)
         cmd.decelerate = true
@@ -1244,7 +1253,11 @@ extension BaseCollectorBrain {
         let cooling = params.walledRetry > 0 && interval < pillRetryCalmInterval
             && walledSortieHits(interval: interval, walls: take.walls.count) < pill.armorLevel
         let buildTimeout = wallBuildTimeout + laneRoadTimeout * (take.roads.count + take.causeway.count)
-        let timedOut = tickCount - startTick > (missing.isEmpty && cooling ? pillCoolingTimeout : buildTimeout)
+        // A builder still out on a wall gets twice the time: the walk can
+        // be long, and a tank that leaves it behind attacks without the wall.
+        let builderOut = TakeParameters.active.waitForWallBuilder > 0 && gameState.builderstate == 2
+        let limit = missing.isEmpty && cooling ? pillCoolingTimeout : buildTimeout * (builderOut ? 2 : 1)
+        let timedOut = tickCount - startTick > limit
         if (missing.isEmpty && !cooling) || timedOut || outOfTrees {
             NSLog("[Brain] %d of %d walls for pillbox %d", built, take.allWalls.count, pill.number)
             // Without its cover walls, the firing spot is in the range of

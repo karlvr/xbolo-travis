@@ -1397,6 +1397,22 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     52 trips instead of about 20, but cost 0.8 captures, so they stay as they
     are. 48 games of 60 minutes: all 48 end with all 16 pillboxes, in a
     median of 31.2 minutes, with 1.21 deaths a game.
+  - From a watched game: the tank goes back to a damaged hostile pillbox
+    (8 armour or less, within 30 tiles) before other goals
+    (`damagedPillsFirst`). Against the thief in 48 games of 30 minutes the
+    thief steals 0.25 ± 0.18 fewer pillboxes and the tank dies 0.60 ± 0.20
+    fewer times (captures -0.77 ± 0.57). Its first version looped when the
+    attack refused the tank for low armour; the rule now uses the same check.
+  - Also from watched games, all on: the tank fills up on a friendly base
+    under it (`topUpOnBase`), keeps the trees for its next walls
+    (`wallTreeStock`), dodges with turns onto ground no slower than grass
+    (`dodgeTurns`), may fire from forest that the builder clears first
+    (`forestSpots`), puts down 2 or more carried pillboxes before another
+    attack (`placeCarriedPills`), gives a builder that is out on a wall twice
+    the time (`waitForWallBuilder`), brakes onto a dead pillbox next to slow
+    ground, and plans causeways without diagonal steps on water. 48 games of
+    60 minutes: 47 of 48 end with all pillboxes, in a median of 31.0 minutes,
+    against 48 and 30.4 with only `damagedPillsFirst`: level.
 - **Time in takes: level changes that are not in the code.** The tank stands
   still for about 8 of 30 minutes near pillboxes, for the builder and for a
   pillbox to cool. No lane roads: -0.95 ± 0.14 captures. A cost for lane

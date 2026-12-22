@@ -821,9 +821,13 @@ class WorldModel {
                 let spot = TilePos(x: pill.pos.x + dx, y: pill.pos.y + dy)
                 let d = spot.floatDistance(to: pill.pos)
                 guard d >= minDistance && d <= maxDistance else { continue }
-                let score = distance(spot.vec2f, ideal)
+                // With `forestSpots`, the builder clears a forest spot first,
+                // which costs a little time.
+                let forest = isForestTile(at: spot)
+                let score = distance(spot.vec2f, ideal) + (forest ? 1.5 : 0)
                 guard score < bestScore else { continue }
-                guard tile(at: spot) != .unknownTile, !isWaterTile(at: spot), !isForestTile(at: spot),
+                guard tile(at: spot) != .unknownTile, !isWaterTile(at: spot),
+                      !forest || TakeParameters.active.forestSpots > 0,
                       movementCost(at: spot) != nil else { continue }
                 guard hasRoomBehind(spot, awayFrom: pill.pos) else { continue }
                 guard pillsThreatening(spot).allSatisfy({ $0.number == pill.number }) else { continue }

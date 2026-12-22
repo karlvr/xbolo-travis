@@ -50,7 +50,10 @@ extension BaseCollectorBrain {
     /// cut more, because trees grow back slowly.
     var treeBudget: Int32 {
         let pills = stocks.pills * pillTrees
-        let walls = pillAttackNeedsWalls ? Int32(wallTakeWalls) * wallTrees : 0
+        // With `wallTreeStock`, the trees for the walls of the next attack
+        // stay in stock while hostile pillboxes are left.
+        let nextAttack = TakeParameters.active.wallTreeStock > 0 && world.pills.contains { $0.ownership == .hostile }
+        let walls = pillAttackNeedsWalls || nextAttack ? Int32(wallTakeWalls) * wallTrees : 0
         let boat = needsBoatTrees ? boatTrees : 0
         return min(Int32(kMaxTrees), pills + walls + boat + treeReserve)
     }

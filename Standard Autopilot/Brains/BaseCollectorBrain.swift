@@ -745,6 +745,23 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             return
         }
 
+        // A tank on a friendly base with stocks, such as a base that it just
+        // took, fills up before it drives on: the base is under the tank.
+        if TakeParameters.active.topUpOnBase > 0, let base = world.base(at: tankTile), base.ownership == .friendly,
+           lastTopUp.map({ $0.base != base.number || tickCount - $0.tick > topUpRepeatSteps }) ?? true {
+            let baseStocks = stocksOf(base, at: gameTick)
+            let lacksShells = Float(stocks.shells) < topUpBelow && baseStocks.shells >= topUpBaseMinimum
+            let lacksArmour = Float(stocks.armour) < topUpBelow && baseStocks.armour >= topUpBaseMinimum
+            if lacksShells || lacksArmour {
+                NSLog("[Brain] Filling up on the base at (%d, %d): %d armour and %d shells", base.pos.x, base.pos.y,
+                      stocks.armour, stocks.shells)
+                lastTopUp = (base.number, tickCount)
+                refuelBase = base
+                state = .refueling
+                return
+            }
+        }
+
         // Look for the best target base. Neutral bases come first; before a
         // hostile base, the tank takes its carried pillboxes to the fort.
         let target = pickTargetBase(tankTile: tankTile)
@@ -753,7 +770,12 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         } else if let pill = nearDeadPill(tankTile: tankTile) {
             NSLog("[Brain] Dead pillbox %d near — picking it up", pill.number)
             startPillAttack(pill)
-        } else if target?.ownership != .neutral, let delivery = pillDeliveryBase(tankTile: tankTile) {
+        } else if let pill = damagedPillTarget(tankTile: tankTile, gameState: gameState) {
+            // Another tank can take a damaged pillbox with a few shells once
+            // it is cool, so the tank finishes it before anything else.
+            NSLog("[Brain] Damaged pillbox %d (armour %d) first", pill.number, pill.armorLevel)
+            startPillAttack(pill)
+        } else if target?.ownership != .neutral || carriesPillsToPlace, let delivery = pillDeliveryBase(tankTile: tankTile) {
             NSLog("[Brain] Taking %d pillboxes to the fort base at (%d, %d)", stocks.pills, delivery.pos.x, delivery.pos.y)
             if let fort = fortBase(near: tankTile), !baseGroup(of: fort).contains(where: { $0.number == delivery.number }) {
                 NSLog("[Brain] The fort base at (%d, %d) has no free tile — pillboxes go to another base", fort.pos.x, fort.pos.y)
@@ -830,6 +852,42 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             park(cmd: cmd, gameState: gameState, tankTile: tankTile)
         }
     }
+
+    /// True when the tank carries `placeCarriedPills` pillboxes or more:
+    /// a death would drop them all, so they go down before the next attack.
+    var carriesPillsToPlace: Bool {
+        let limit = TakeParameters.active.placeCarriedPills
+        return limit > 0 && Float(stocks.pills) >= limit
+    }
+
+    /// The base and step of the last fill-up on a base under the tank.
+    var lastTopUp: (base: Int, tick: Int)?
+    /// The armour or shells below which a tank on a friendly base fills up.
+    var topUpBelow: Float { 30 }
+    /// The least stock of a base for a fill-up on it.
+    var topUpBaseMinimum: Float { 10 }
+    /// The steps before the tank fills up on the same base again: 20 seconds.
+    var topUpRepeatSteps: Int { 1000 }
+
+    /// Returns the nearest hostile pillbox with `damagedPillArmour` armour or
+    /// less within `damagedPillDistance` tiles that the tank can finish
+    /// with its armour and shells, or nil.
+    func damagedPillTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+        // The attack itself refuses a tank with too little armour.
+        guard TakeParameters.active.damagedPillsFirst > 0,
+              gameState.tankarmor > Int32(pillAttackMinArmour) - 10 else { return nil }
+        return world.pills
+            .filter { $0.ownership == .hostile && $0.armorLevel > 0 && $0.armorLevel <= damagedPillArmour
+                && $0.pos.floatDistance(to: tankTile) <= damagedPillDistance
+                && canFinish($0, interval: PillHeatTracker.calmInterval, gameState: gameState) }
+            .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
+    }
+
+    /// The armour at or below which a hostile pillbox counts as damaged.
+    var damagedPillArmour: Int32 { 8 }
+    /// The tiles from the tank within which it goes back to a damaged
+    /// pillbox before other goals.
+    var damagedPillDistance: Float { 30 }
 
     func startPillAttack(_ pill: PillInfo) {
         NSLog("[Brain] Target: pillbox %d at (%d, %d), armour %d", pill.number, pill.pos.x, pill.pos.y, pill.armorLevel)

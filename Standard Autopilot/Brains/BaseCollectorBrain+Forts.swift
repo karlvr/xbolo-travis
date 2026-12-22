@@ -151,7 +151,8 @@ extension BaseCollectorBrain {
             ?? world.friendlyBases.filter(isOpen)
                 .min(by: { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) })
         guard let base = best,
-              base.pos.floatDistance(to: tankTile) <= nearest.pos.floatDistance(to: tankTile) + fortDetour else { return nil }
+              carriesPillsToPlace
+                || base.pos.floatDistance(to: tankTile) <= nearest.pos.floatDistance(to: tankTile) + fortDetour else { return nil }
         return base
     }
 

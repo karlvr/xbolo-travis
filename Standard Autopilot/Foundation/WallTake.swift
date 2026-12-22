@@ -327,15 +327,25 @@ extension WorldModel {
             var last = staging
             for i in 1...steps {
                 let t = Float(i) / Float(steps)
-                let pos = tilePosFromVec2f(Vec2f(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
-                guard pos != last else { continue }
-                last = pos
-                if tile(at: pos) == .riverTile {
-                    tiles.append(pos)
-                } else if pos == wall {
-                    if !canBuildWall(at: pos) && !builderWalks(on: pos) { return nil }
-                } else if !builderWalks(on: pos) {
-                    return nil
+                let next = tilePosFromVec2f(Vec2f(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t))
+                guard next != last else { continue }
+                // The builder steps onto water only from a side, never
+                // across a corner: a diagonal step gets a tile between.
+                var steps = [next]
+                if next.x != last.x && next.y != last.y {
+                    let side = TilePos(x: next.x, y: last.y)
+                    let other = TilePos(x: last.x, y: next.y)
+                    steps.insert(tile(at: side) == .riverTile && builderWalks(on: other) ? other : side, at: 0)
+                }
+                last = next
+                for pos in steps {
+                    if tile(at: pos) == .riverTile {
+                        if !tiles.contains(pos) { tiles.append(pos) }
+                    } else if pos == wall {
+                        if !canBuildWall(at: pos) && !builderWalks(on: pos) { return nil }
+                    } else if !builderWalks(on: pos) {
+                        return nil
+                    }
                 }
             }
             return tiles
