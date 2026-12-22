@@ -1314,6 +1314,21 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   before). 256 tournament duels: +0.55 ± 0.16 bases at the end, and +0.09 ±
   0.10 over the game. 128 pillbox duels: +0.47 ± 0.20 bases held over the game.
   Pass `--ticks 180000` to `xbolo-sim` to look for such faults.
+- **Dead pillboxes and pillboxes in danger.** The tank now goes for a dead
+  pillbox when its armour covers the expected hits of the live pillboxes on
+  the way in and out (`canPickUp`), also when a live pillbox covers the dead
+  one. The drive must be at most 30 tiles of grass (`pickupDrive`). A tank
+  with 10 armour or less that carries a pillbox puts it down at once on a
+  free tile next to it, when an enemy tank is within 12 tiles or a pillbox
+  hits it (`urgentPillSpot`, `urgentPlaceArmour`). In 96 games against the
+  thief, the thief captures 0.34 ± 0.17 fewer pillboxes. Alone and in
+  tournament and pillbox duels the results are level, and pillbox duels lose
+  0.08 ± 0.04 fewer pillboxes. A drive limit of 60 tiles gives the same
+  results as 30.
+  A tank can also go for a dead pillbox where it will likely die, if it can
+  put the pillbox down first and a new tank is back before an enemy tank can
+  take it (`riskyPickup`). In 96 thief games and 384 duels this did not
+  happen once, so `riskyPickup` is 0 until a drill shows the situation.
 - **Time in takes: level changes that are not in the code.** The tank stands
   still for about 8 of 30 minutes near pillboxes, for the builder and for a
   pillbox to cool. No lane roads: -0.95 ± 0.14 captures. A cost for lane

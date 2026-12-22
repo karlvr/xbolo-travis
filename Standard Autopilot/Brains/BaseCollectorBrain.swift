@@ -588,9 +588,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The way to get a firing spot for each pillbox, and the step count at
     /// which the brain found it. Nil means that the brain found no way.
     var attackWays: [Int: (tick: Int, way: PillAttackWay?)] = [:]
-    /// True for `isShort` when the drive to the dead pillbox `pill` was short
-    /// at the step count `tick`.
-    var pickupDrive: (pill: Int, tick: Int, isShort: Bool)?
+    /// For each dead pillbox, whether the tank could go for it at the step
+    /// count `tick` with `armour` armour (`canPickUp`).
+    var pickupChecks: [Int: (tick: Int, armour: Int32, canPickUp: Bool)] = [:]
     /// The numbers of the pillboxes that the tank may shoot through heavy
     /// cover (`pillHeavyCoverShellsLimit`), because it had nothing else to do.
     var heavyCoverPills: Set<Int> = []

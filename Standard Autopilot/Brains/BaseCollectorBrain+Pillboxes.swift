@@ -121,6 +121,14 @@ enum PillAttackWay: Equatable {
     }
 }
 
+/// The drive to a dead pillbox: its length in ticks, and the expected hits of
+/// live pillboxes on the way in and on the way out of their range.
+struct PickupTrip {
+    var ticks: Float = 0
+    var hitsIn: Float = 0
+    var hitsOut: Float = 0
+}
+
 extension BaseCollectorBrain {
 
     // MARK: - Pillbox Attack
@@ -1388,23 +1396,24 @@ extension BaseCollectorBrain {
     }
 
     /// Returns the nearest dead pillbox within `deadPillReach` of the tank
-    /// that no live hostile pillbox covers, or nil when there is none. A tank
-    /// that dies drops its pillboxes with 0 armour, and any tank can pick up a
-    /// dead pillbox, the friendly ones too. Pillboxes are hard to capture, so
-    /// a dead one near the tank comes first.
+    /// that the tank can go for (`canPickUp`), or nil when there is none. A
+    /// tank that dies drops its pillboxes with 0 armour, and any tank can pick
+    /// up a dead pillbox, the friendly ones too. Pillboxes are hard to
+    /// capture, so a dead one near the tank comes first.
     func nearDeadPill(tankTile: TilePos) -> PillInfo? {
         let candidates = world.pills.filter { pill in
             pill.armorLevel == 0 && pill.pos.floatDistance(to: tankTile) <= deadPillReach
-                && unreachableTargets[pill.pos] == nil && world.pillsThreatening(pill.pos).isEmpty
+                && unreachableTargets[pill.pos] == nil
         }
-        return candidates.min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
+        return candidates.sorted { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
+            .first { canPickUp($0, from: tankTile) }
     }
 
     /// Returns the dead pillbox that a tank with low armour picks up before it
     /// refuels, or nil when it refuels first. A dead pillbox does not fire,
     /// and the next tank that comes by can take it. A pickup starts when the
-    /// pillbox lies within `TakeParameters.pickupReach` tiles, the drive to it
-    /// is short (`isShortDrive`), and no pillbox fires at the tank. A pickup
+    /// pillbox lies within `TakeParameters.pickupReach` tiles and the tank can
+    /// go for it (`canPickUp`). A pickup
     /// that has started goes on until the tank has the pillbox. In both cases
     /// the pillbox must be nearer to the tank than to each enemy tank in
     /// sight.
@@ -1420,23 +1429,72 @@ extension BaseCollectorBrain {
             return isNearest(started) ? started : nil
         }
         guard gameState.tankhasboat == 0, let pill = nearDeadPill(tankTile: tankTile), isNearest(pill),
-              pill.pos.floatDistance(to: tankTile) <= reach, world.pillsThreatening(tankTile).isEmpty,
-              isShortDrive(to: pill, from: tankTile) else { return nil }
+              pill.pos.floatDistance(to: tankTile) <= reach else { return nil }
         return pill
     }
 
-    /// Returns true when the drive from `tankTile` to the dead pillbox `pill`
-    /// is at most twice `TakeParameters.pickupReach`, in tiles of grass. Water
-    /// or walls can make the drive to a near pillbox very long. The brain
-    /// keeps the answer for `attackWayCacheSteps` steps.
-    private func isShortDrive(to pill: PillInfo, from tankTile: TilePos) -> Bool {
-        if let cached = pickupDrive, cached.pill == pill.number, tickCount - cached.tick < attackWayCacheSteps {
-            return cached.isShort
+    /// The armour that one hit of a shell takes.
+    private var hitArmour: Float { 5 }
+    /// The ticks that the tank needs to shoot a wall on its way.
+    private var wallOnWayTicks: Float { 150 }
+    /// The ticks that an enemy tank needs to shoot down a new pillbox and
+    /// pick it up, without its drive there.
+    var enemyTakeTicks: Float { 1000 }
+    /// The distance in tiles at which an enemy tank out of sight counts.
+    var unseenEnemyTiles: Float { 30 }
+
+    /// Returns true when the tank on `tankTile` does well to go for the dead
+    /// pillbox `pill` now. The drive must be at most
+    /// `TakeParameters.pickupDrive` tiles of grass. The armour of the tank
+    /// must cover the hits of the live pillboxes on the way in and out. With
+    /// `TakeParameters.riskyPickup`, it is enough that the tank gets there and
+    /// can put the pillbox down (`isWorthDeath`). The brain keeps the answer
+    /// for `attackWayCacheSteps` steps, while the armour stays the same.
+    func canPickUp(_ pill: PillInfo, from tankTile: TilePos) -> Bool {
+        if let cached = pickupChecks[pill.number], cached.armour == stocks.armour,
+           tickCount - cached.tick < attackWayCacheSteps {
+            return cached.canPickUp
         }
-        let path = pathfinder.findPath(from: tankTile, to: pill.pos, breakWalls: true)
-        let isShort = path.map { $0.totalCost / grassPathCost <= 2 * TakeParameters.active.pickupReach } ?? false
-        pickupDrive = (pill.number, tickCount, isShort)
-        return isShort
+        var result = false
+        if let trip = pickupTrip(to: pill, from: tankTile),
+           trip.ticks <= TakeParameters.active.pickupDrive * RefuelPlanner.ticksPerTile {
+            let left = Float(stocks.armour) - hitArmour * trip.hitsIn.rounded(.up)
+            result = left > hitArmour * trip.hitsOut.rounded(.up) || (left > 0 && isWorthDeath(at: pill.pos))
+        }
+        pickupChecks[pill.number] = (tickCount, stocks.armour, result)
+        return result
+    }
+
+    /// Returns the length of the drive from `tankTile` onto `pill` and the
+    /// expected hits on it, or nil when no path leads there. Each live
+    /// pillbox that covers a tile of the path fires at its interval.
+    private func pickupTrip(to pill: PillInfo, from tankTile: TilePos) -> PickupTrip? {
+        guard let path = pathfinder.findPath(from: tankTile, to: pill.pos, breakWalls: stocks.shells >= wallBreakMinShells)
+        else { return nil }
+        var trip = PickupTrip()
+        for tile in path.waypoints {
+            let speed = world.tankSpeed(on: tile)
+            let ticks = speed > 0 ? Float(kTicksPerSec) / speed : wallOnWayTicks
+            let hits = world.pillsThreatening(tile).reduce(Float(0)) { $0 + ticks / pillHeat.fireInterval(of: $1.number) }
+            trip.ticks += ticks
+            trip.hitsIn += hits
+            // The way out is as long as the last part of the way in that a
+            // pillbox covers.
+            trip.hitsOut = hits > 0 ? trip.hitsOut + hits : 0
+        }
+        return trip
+    }
+
+    /// Returns true when the tank may die to put a dead pillbox at `tile` down
+    /// as its own. It has the trees and the builder for it and carries no
+    /// other pillbox, which it would lose. A new tank is back before an enemy
+    /// tank can shoot the pillbox down and take it, so the answer depends on
+    /// the starts of the map (`deathCost`).
+    private func isWorthDeath(at tile: TilePos) -> Bool {
+        guard TakeParameters.active.riskyPickup > 0, world.hasOpponents, stocks.pills == 0, stocks.trees >= pillTrees,
+              builderJob == nil, builderOutSince == nil else { return false }
+        let enemyTiles = world.enemyTanks.map { distance($0.position, tile.vec2f) }.min() ?? unseenEnemyTiles
+        return deathCost(at: tile) < enemyTakeTicks + enemyTiles * RefuelPlanner.ticksPerTile
     }
 
     /// Returns about how many hits a sortie lands on a pillbox whose fire

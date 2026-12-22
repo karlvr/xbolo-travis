@@ -71,7 +71,14 @@ extension BaseCollectorBrain {
             checkBuilderJob(job, gameState: gameState)
             builderJob = nil
         }
-        guard cmd.buildercommand == .BUILDERNILL, world.pillsThreatening(tankTile).isEmpty else { return }
+        guard cmd.buildercommand == .BUILDERNILL else { return }
+        if let spot = urgentPillSpot(gameState: gameState, tankTile: tankTile) {
+            NSLog("[Brain] Builder: pillbox at (%d, %d) before the tank dies, with %d armour", spot.x, spot.y, gameState.tankarmor)
+            builderJob = .pill(spot: spot, pillCount: gameState.tankpillcount)
+            send(.BUILDERPILL, to: spot, cmd: cmd)
+            return
+        }
+        guard world.pillsThreatening(tankTile).isEmpty else { return }
         if let spot = nearEnemyPillSpot(gameState: gameState, tankTile: tankTile) {
             let enemyDistance = world.enemyTanks.map { distance($0.position, gameState.tankposition) }.min() ?? 0
             NSLog("[Brain] Builder: pillbox at (%d, %d), enemy tank near at %.1f tiles, %@, %d trees", spot.x, spot.y,
@@ -469,6 +476,43 @@ extension BaseCollectorBrain {
         return best
     }
 
+
+    // MARK: - Pillbox before the tank dies
+
+    /// The distance of an enemy tank within which a weak tank is in danger.
+    var urgentEnemyDistance: Float { 12 }
+    /// The ticks after a hit for which a tank in the range of a pillbox is in
+    /// danger.
+    var urgentHitTicks: Int32 { 150 }
+
+    /// Returns the tile where the builder puts a carried pillbox down at once
+    /// because the tank will likely die, or nil when it will not. A pillbox
+    /// that stands stays ours, and one that the tank drops goes to the first
+    /// tank that comes. The tank has at most `TakeParameters.urgentPlaceArmour`
+    /// armour, and an enemy tank is near or a pillbox hits the tank. Any free
+    /// tile next to the tank does, and the nearest is the best.
+    func urgentPillSpot(gameState: GSRobotGameState, tankTile: TilePos) -> TilePos? {
+        guard Float(gameState.tankarmor) <= TakeParameters.active.urgentPlaceArmour,
+              gameState.tankpillcount > 0, gameState.tanktrees >= pillTrees, gameState.tankhasboat == 0 else { return nil }
+        let tank = gameState.tankposition
+        let enemyIsNear = world.enemyTanks.contains { distance($0.position, tank) <= urgentEnemyDistance }
+        let isUnderFire = gameState.tick - lastHitTick <= urgentHitTicks && !world.pillsThreatening(tankTile).isEmpty
+        guard enemyIsNear || isUnderFire else { return nil }
+        var best: TilePos?
+        var bestWalk = Float.greatestFiniteMagnitude
+        for dy in -2...2 {
+            for dx in -2...2 {
+                let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
+                let walk = distance(spot.vec2f, tank)
+                guard nearEnemyPillDistance.contains(walk), walk < bestWalk, world.canPlacePill(at: spot),
+                      !failedPlacements.contains(spot), world.builderCanWalk(from: tank, to: spot),
+                      world.pillKeepsWayOpen(at: spot, around: tankTile) else { continue }
+                best = spot
+                bestWalk = walk
+            }
+        }
+        return best
+    }
 
     // MARK: - Pillbox when an enemy tank is near
 
