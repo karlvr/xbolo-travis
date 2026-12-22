@@ -122,7 +122,7 @@ def play(sim, robot, map_path, target, seed, out, keep, params=None, carry=0):
                 if first is None and r["alive"] and dist <= PILL_RANGE:
                     first = r["t"]
                 if sortie is None:
-                    if r["alive"] and dist <= PILL_RANGE and r["s"] == "attackingPill":
+                    if r["alive"] and dist <= PILL_RANGE and r["s"].split("/")[0] == "attackingPill":
                         sortie = {"start": r["t"], "arm": r["arm"], "shot": False}
                 elif not r["alive"] or dist > PILL_RANGE + 0.5:
                     sortie = None

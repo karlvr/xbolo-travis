@@ -646,6 +646,10 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// Returns the state, the goal tile and the planned path of the brain.
     public func debugInfo() -> [String: Any]? {
         var info: [String: Any] = ["state": "\(state)", "pathVersion": pathVersion]
+        if state == .attackingPill, let attack = pillAttack {
+            // The phase name without its values, such as "cooling".
+            info["phase"] = String("\(attack.phase)".prefix { $0 != "(" })
+        }
         if let goal = goalTile {
             info["target"] = [goal.x, goal.y]
         }
