@@ -86,13 +86,14 @@ extension BaseCollectorBrain {
     /// pillbox down, with the work that the tile needs first, or nil when
     /// `base` has its pillboxes or no tile is free. Tiles where a placement
     /// failed and tiles that the builder cannot reach safely from `base` do
-    /// not count. Tiles that the tank crosses often count less, because a
-    /// pillbox stops the tank.
+    /// not count, and neither do tiles where a pillbox cuts a passage. Tiles
+    /// that the tank crosses often count less, because a pillbox stops the
+    /// tank.
     func pillSpot(around base: BaseInfo, fort: BaseInfo?) -> PillSpot? {
         return world.pillPlacementSpot(around: base, maxPills: pillTarget(for: base, fort: fort),
                                        excluding: failedPlacements.union(failedRoads),
                                        allowing: possiblePillWork,
-                                       isAllowed: { self.builderIsSafe(at: $0, from: base.pos.vec2f) },
+                                       isAllowed: { self.builderIsSafe(at: $0, from: base.pos.vec2f) && !self.world.pillBlocksPassage(at: $0) },
                                        cost: { Float(min(self.traffic.count(at: $0), self.busyTileMaxCrossings)) * self.busyTileCost })
     }
 

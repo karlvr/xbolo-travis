@@ -287,12 +287,17 @@ class SteeringController {
     /// tank must keep to the centre line.
     private func needsPrecision(_ waypoints: [TilePos], from segment: Int) -> Bool {
         guard let w = world else { return false }
+        let slowEdges = TakeParameters.active.slowEdgePrecision > 0
         for i in segment...min(waypoints.count - 1, segment + 3) {
             let wp = waypoints[i]
+            let speed = w.tankSpeed(on: wp)
             for dy in -1...1 {
                 for dx in -1...1 where dx != 0 || dy != 0 {
                     let neighbor = TilePos(x: wp.x + dx, y: wp.y + dy)
                     if w.movementCost(at: neighbor) == nil { return true }
+                    // A corner cut onto much slower ground costs more than the
+                    // corner.
+                    if slowEdges && w.tankSpeed(on: neighbor) < speed * 0.6 { return true }
                     if w.hasBoat && w.isWaterTile(at: wp) && !w.isWaterTile(at: neighbor) { return true }
                 }
             }

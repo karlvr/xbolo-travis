@@ -145,12 +145,60 @@ struct TakeParameters: Equatable {
     /// The armour at or below which a tank in danger puts a carried pillbox
     /// down at once. Below 0, it never does.
     var urgentPlaceArmour: Float
+    /// The armour at or below which a hunted tank hides in forest also when
+    /// it does not retreat to a far base. Below 0, it does not.
+    var hideArmour: Float
+    /// Above 0, a pillbox attack builds walls when the way out of the range
+    /// from the plain firing spot crosses slow ground or water.
+    var slowExitWalls: Float
+    /// The bases that the player takes before its first pillbox.
+    var basesFirst: Float
+    /// The bases that the player may take for each pillbox that it holds.
+    /// Below 0, bases always come before pillboxes.
+    var basesPerPill: Float
+    /// Above 0, the ratio of bases to pillboxes holds also in games with
+    /// opponents.
+    var ratioWithOpponents: Float
+    /// Above 0, the steering follows the path closely where it runs next to
+    /// much slower ground.
+    var slowEdgePrecision: Float
+    /// Above 0, a wall take looks for firing spots all round the pillbox,
+    /// not only on the side that faces the tank.
+    var wallSpotsAllRound: Float
+    /// Above 0, the tank attacks a cool pillbox near while the pillbox that
+    /// it attacked cools.
+    var coolPartners: Float
+    /// The fire interval in ticks to which a weak pillbox cools before the
+    /// tank goes back in to finish it.
+    var finishCoolInterval: Float
+    /// Above 0, a slow tank on a river tile has the builder lay a road on its
+    /// own tile.
+    var roadUnderTank: Float
+    /// Above 0, the builder lays roads in the range of a pillbox while the
+    /// tank is not under fire.
+    var roadInPillRange: Float
+    /// Above 0, the builder gets trees on the way to a pillbox.
+    var treesInAttacks: Float
+    /// Above 0, the builder gets trees or builds roads while a pillbox cools.
+    var coolingWork: Float
+    /// Above 0, the tank drives to a new builder that lands by parachute.
+    var fetchLandedBuilder: Float
+    /// Above 0, the builder lays road on a firing spot on slow ground.
+    var paveSpots: Float
+    /// Above 0, a pillbox that covers the way in to the target and is no
+    /// stronger becomes the target.
+    var shooterFirst: Float
+    /// The distance in tiles within which a hunted tank looks for deep forest.
+    var hidingReach: Float
+    /// The steps after which a hiding tank leaves its place whatever the
+    /// enemy does.
+    var hidingLimit: Float
 
     /// The values that the robot ships with.
     static let initial = TakeParameters(
         wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
         alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
-        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 1, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 50, minFireDistance: 5.5, driveOnPastPills: 1, pickupReach: 15, finishWeakPills: 0, finishReserve: 5, gateDistance: 7, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 0, guardLead: 0, targetPathWeight: 1, heavyCoverShells: 16, pickupDrive: 30, riskyPickup: 0, urgentPlaceArmour: 10)
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 1, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 30, minFireDistance: 5.5, driveOnPastPills: 1, pickupReach: 15, finishWeakPills: 0, finishReserve: 5, gateDistance: 7, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 0, guardLead: 0, targetPathWeight: 1, heavyCoverShells: 16, pickupDrive: 30, riskyPickup: 0, urgentPlaceArmour: 10, hideArmour: -1, slowExitWalls: 1, basesFirst: 3, basesPerPill: 0.5, ratioWithOpponents: 0, slowEdgePrecision: 0, wallSpotsAllRound: 1, coolPartners: 1, finishCoolInterval: 50, roadUnderTank: 1, roadInPillRange: 1, treesInAttacks: 1, coolingWork: 1, fetchLandedBuilder: 1, paveSpots: 1, shooterFirst: 0, hidingReach: 7, hidingLimit: 500)
 
     /// The names of the values in the JSON file of a tuning build.
     static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
@@ -170,6 +218,7 @@ struct TakeParameters: Equatable {
         ("dodgeKeepsSpeed", \.dodgeKeepsSpeed), ("riverRoads", \.riverRoads), ("countWallShells", \.countWallShells),
         ("rubbleRoads", \.rubbleRoads), ("hitCostPaths", \.hitCostPaths), ("deathCost", \.deathCost), ("dodgeTurns", \.dodgeTurns), ("guardLead", \.guardLead), ("targetPathWeight", \.targetPathWeight), ("heavyCoverShells", \.heavyCoverShells),
         ("pickupDrive", \.pickupDrive), ("riskyPickup", \.riskyPickup), ("urgentPlaceArmour", \.urgentPlaceArmour),
+        ("hideArmour", \.hideArmour), ("slowExitWalls", \.slowExitWalls), ("basesFirst", \.basesFirst), ("basesPerPill", \.basesPerPill), ("ratioWithOpponents", \.ratioWithOpponents), ("slowEdgePrecision", \.slowEdgePrecision), ("wallSpotsAllRound", \.wallSpotsAllRound), ("coolPartners", \.coolPartners), ("finishCoolInterval", \.finishCoolInterval), ("roadUnderTank", \.roadUnderTank), ("roadInPillRange", \.roadInPillRange), ("treesInAttacks", \.treesInAttacks), ("coolingWork", \.coolingWork), ("fetchLandedBuilder", \.fetchLandedBuilder), ("paveSpots", \.paveSpots), ("shooterFirst", \.shooterFirst), ("hidingReach", \.hidingReach), ("hidingLimit", \.hidingLimit),
     ]
 
     /// The values of this process: `initial`, with the changes from a JSON

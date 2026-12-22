@@ -27,7 +27,7 @@ extension BaseCollectorBrain {
     /// bases are quicker to reach than the wait.
     var hidingBaseDistance: Float { 12 }
     /// The distance in tiles within which the tank looks for a hiding tile.
-    var hidingSearchRadius: Int { 7 }
+    var hidingSearchRadius: Int { Int(TakeParameters.active.hidingReach) }
     /// The distance in tiles from an enemy tank that a hiding tile needs.
     /// Within 3 tiles of a tank, forest does not hide the other tank.
     var hidingClearance: Float { 5 }
@@ -39,14 +39,17 @@ extension BaseCollectorBrain {
     var hidingQuietSteps: Int { 150 }
     /// The steps after which the tank leaves its hiding place whatever the
     /// enemy does: 10 seconds. A tank that hides does not refuel.
-    var hidingLimitSteps: Int { 500 }
+    var hidingLimitSteps: Int { Int(TakeParameters.active.hidingLimit) }
     /// The steps after the end of a hiding in which the tank does not hide
     /// again: 12 seconds.
     var hidingPauseSteps: Int { 600 }
 
-    /// Hides a retreating tank in deep forest while an enemy tank hunts it and
-    /// the base is far, and returns true while the tank hides or drives to its
-    /// hiding place. The tank leaves the place when no enemy tank has been
+    /// Hides the tank in deep forest while an enemy tank hunts it, and returns
+    /// true while the tank hides or drives to its
+    /// hiding place. A retreating tank hides when its base is far. A tank with
+    /// at most `TakeParameters.hideArmour` armour hides also on its way to a
+    /// base that is not its own yet, because the enemy tank kills it on the
+    /// base. The tank leaves the place when no enemy tank has been
     /// near for `hidingQuietSteps` steps, after `hidingLimitSteps` steps, or
     /// when an enemy tank comes within the range at which the forest does not
     /// hide it.
@@ -87,12 +90,13 @@ extension BaseCollectorBrain {
             return true
         }
         guard tickCount >= hidingBlockedUntil, fightOrFlight.isHunted, fightOrFlight.advice != .fight,
-              let baseTiles = fightOrFlight.baseTiles, baseTiles > hidingBaseDistance,
+              (fightOrFlight.baseTiles ?? 0) > hidingBaseDistance || Float(gameState.tankarmor) <= TakeParameters.active.hideArmour,
               gameState.tankhasboat == 0, !world.isDeepForest(at: tankTile) else { return false }
         let enemies = world.enemyTanks.map(\.position)
         guard let tile = world.nearestHidingTile(to: tankTile, within: hidingSearchRadius, clearance: hidingClearance,
                                                  avoiding: enemies) else { return false }
-        NSLog("[Brain] Hiding in the forest at (%d, %d) from the enemy tank, the base is %.0f tiles away", tile.x, tile.y, baseTiles)
+        NSLog("[Brain] Hiding in the forest at (%d, %d) from the enemy tank with %d armour, the base is %.0f tiles away",
+              tile.x, tile.y, gameState.tankarmor, fightOrFlight.baseTiles ?? -1)
         hidingSpot = HidingSpot(tile: tile, startTick: tickCount, arrivedTick: nil, lastEnemyTick: tickCount)
         currentPath = nil
         replanCounter = replanInterval

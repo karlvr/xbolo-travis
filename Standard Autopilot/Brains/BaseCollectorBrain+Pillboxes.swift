@@ -131,6 +131,30 @@ struct PickupTrip {
 
 extension BaseCollectorBrain {
 
+    // MARK: - Bases and pillboxes
+
+    /// The pillboxes that the player holds: its own and the ones that the
+    /// tank carries.
+    var ownPillCount: Int { world.pills.filter { $0.ownership == .friendly }.count + Int(stocks.pills) }
+
+    /// The distance in tiles within which the tank takes a neutral base also
+    /// when the player holds as many bases as its pillboxes allow.
+    var nearBaseTiles: Float { 8 }
+
+    /// Returns true when the player holds as many bases as its pillboxes
+    /// allow, so that a pillbox comes before the next neutral base. The player
+    /// may hold `TakeParameters.basesFirst` bases, and
+    /// `TakeParameters.basesPerPill` more for each pillbox. In a game with
+    /// opponents this holds only with `TakeParameters.ratioWithOpponents`.
+    /// A player that holds every base wins a domination game, so the ratio
+    /// also keeps a test game alone going.
+    func hasBasesAhead() -> Bool {
+        let params = TakeParameters.active
+        guard params.basesPerPill >= 0, !world.hasOpponents || params.ratioWithOpponents > 0 else { return false }
+        let bases = world.bases.filter { $0.ownership == .friendly }.count
+        return Float(bases) >= params.basesFirst + params.basesPerPill * Float(ownPillCount)
+    }
+
     // MARK: - Pillbox Attack
 
     /// The distances from a pillbox of the tiles that the tank drives to, to
@@ -328,6 +352,16 @@ extension BaseCollectorBrain {
                            cmd: cmd, gameState: gameState)
             return
         }
+        // Another pillbox that covers the way in and is no stronger comes
+        // first: it would fire at the tank during the whole attack.
+        if case .approaching = attack.phase, attack.take == nil, TakeParameters.active.shooterFirst > 0,
+           let other = world.pillsThreatening(tankTile).first(where: {
+               $0.number != pill.number && $0.ownership == .hostile && $0.armorLevel > 0 && $0.armorLevel <= pill.armorLevel
+           }) {
+            NSLog("[Brain] Pillbox %d covers the way to pillbox %d — taking it first", other.number, pill.number)
+            startPillAttack(other)
+            return
+        }
 
         if case .ceasing(var cease) = attack.phase {
             // Stand still and let the hits push the tank out of range. The
@@ -350,6 +384,14 @@ extension BaseCollectorBrain {
                 }
                 NSLog("[Brain] Out of range of pillbox %d (armour %d)", pill.number, pill.armorLevel)
                 attack.phase = .approaching
+                if attack.endedWithBurst, !otherPillFires, canReturnAfterBurst(gameState: gameState),
+                   let partner = coolPartner(of: pill, tankTile: tankTile, gameState: gameState) {
+                    // Another pillbox near is cool: the tank attacks it while
+                    // this one cools, and comes back to this one after.
+                    NSLog("[Brain] Pillbox %d while pillbox %d cools", partner.number, pill.number)
+                    startPillAttack(partner)
+                    return
+                }
                 if attack.endedWithBurst, !otherPillFires, canReturnAfterBurst(gameState: gameState) {
                     NSLog("[Brain] Waiting for pillbox %d to cool: the tank has %d armour", pill.number, gameState.tankarmor)
                     attack.phase = .cooling(startTick: tickCount)
@@ -559,7 +601,7 @@ extension BaseCollectorBrain {
         // When the tank has too few trees for the walls, it gets them first.
         let needsWalls = !attack.wallsPlanned && attack.spot == nil && gameState.builderstate != 0
             && (wantsWallTake(pill: pill, gameState: gameState, ignoringTrees: true)
-                || attackSpot(for: pill, near: tankTile) == nil)
+                || attackSpot(for: pill, near: tankTile).map { hasSlowWayOut(from: $0.tile, pill: pill) } ?? true)
         if needsWalls, startTreeTripForTake(gameState: gameState, tankTile: tankTile) {
             return
         }
@@ -626,11 +668,40 @@ extension BaseCollectorBrain {
             // the tile centre and the place where the tank stands.
             attack.coverLimit = (found?.coverShells ?? 0) > 0 ? found!.coverShells + 1 : 0
         }
+        if let spot = attack.spot, paveSpot(spot, pill: pill, cmd: cmd, gameState: gameState, tankTile: tankTile) {
+            return
+        }
         if let path = currentPath, !path.isEmpty {
             followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
         } else {
             cmd.decelerate = true
         }
+    }
+
+    /// Lays road on a firing spot on slow ground before the tank goes in:
+    /// on swamp or rubble the tank turns and drives slowly under fire. The
+    /// tank waits out of the range of `pill` until the road is down. Returns
+    /// true when the tank waits.
+    func paveSpot(_ spot: TilePos, pill: PillInfo, cmd: GSRobotCommandState, gameState: GSRobotGameState,
+                  tankTile: TilePos) -> Bool {
+        guard TakeParameters.active.paveSpots > 0, world.isSlowRoadSite(spot), !failedRoads.contains(spot),
+              tankTile.floatDistance(to: pill.pos) > WorldModel.pillRange + 0.5,
+              tankTile.floatDistance(to: spot) <= builderReach else { return false }
+        if gameState.builderstate == 2 && gameState.buildertargetx == Int32(spot.x) && gameState.buildertargety == Int32(spot.y) {
+            cmd.decelerate = true
+            return true
+        }
+        guard gameState.builderstate == 1, gameState.tanktrees >= 2, cmd.buildercommand == .BUILDERNILL,
+              world.builderCanWalk(from: gameState.tankposition, to: spot) else { return false }
+        NSLog("[Brain] Builder: road on the firing spot (%d, %d) for pillbox %d", spot.x, spot.y, pill.number)
+        laneRoadTries[spot, default: 0] += 1
+        if laneRoadTries[spot, default: 0] >= laneRoadMaxTries { failedRoads.insert(spot) }
+        builderJob = .road(tile: spot, before: world.tile(at: spot))
+        cmd.buildercommand = .BUILDERROAD
+        cmd.builderx = Int32(spot.x)
+        cmd.buildery = Int32(spot.y)
+        cmd.decelerate = true
+        return true
     }
 
     /// The steps without an enemy tank within sight after which the brain
@@ -727,8 +798,12 @@ extension BaseCollectorBrain {
     /// `pillHeavyCoverShellsLimit` for a pillbox of `heavyCoverPills`. The
     /// shells of the tank and of the pillbox clear that cover.
     func attackSpot(for pill: PillInfo, near tankTile: TilePos) -> CoveredSpot? {
+        // A spot with a fast way out comes first, then a spot on fast ground.
         if let plain = world.firingSpot(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
-                                        maxDistance: pillSpotMaxDistance) {
+                                        maxDistance: pillSpotMaxDistance, accepts: { !self.hasSlowWayOut(from: $0, pill: pill) })
+            ?? world.firingSpot(at: pill, near: tankTile, minDistance: pillSpotMinDistance, maxDistance: pillSpotMaxDistance,
+                                accepts: { self.world.tankSpeed(on: $0) >= kGrassMaxSpeed })
+            ?? world.firingSpot(at: pill, near: tankTile, minDistance: pillSpotMinDistance, maxDistance: pillSpotMaxDistance) {
             return CoveredSpot(tile: plain, coverShells: 0)
         }
         guard enemiesAreFar else { return nil }
@@ -1004,12 +1079,14 @@ extension BaseCollectorBrain {
             // The pillbox is weak enough to finish: wait until it is cool
             // enough for the kill.
             attack.finishing = true
-            guard interval >= PillHeatTracker.calmInterval || tickCount - startTick > burstCoolingTimeout else { return }
+            guard interval >= TakeParameters.active.finishCoolInterval || tickCount - startTick > burstCoolingTimeout else { return }
         } else {
             attack.finishing = false
             guard interval >= TakeParameters.active.burstRetryInterval
                     || tickCount - startTick > burstCoolingTimeout else { return }
         }
+        // The builder comes back before the tank goes in.
+        guard gameState.builderstate == 1 else { return }
         NSLog("[Brain] Back in for another burst on pillbox %d: the tank has %d armour, the pillbox %d",
               pill.number, gameState.tankarmor, pill.armorLevel)
         attack.returns += 1
@@ -1072,6 +1149,54 @@ extension BaseCollectorBrain {
                 || pill.armorLevel > expectedSortieHits(interval: pillHeat.fireInterval(of: pill.number)))
     }
 
+    /// Returns true when each way out of the range of `pill` from the firing
+    /// spot `spot` crosses slow ground or water, and
+    /// `TakeParameters.slowExitWalls` is on. The tank leaves straight away
+    /// from the pillbox or at up to `burstDodgeAngle` degrees to the side, and
+    /// a slow tank stays in the fire of the pillbox.
+    func hasSlowWayOut(from spot: TilePos, pill: PillInfo) -> Bool {
+        guard TakeParameters.active.slowExitWalls > 0 else { return false }
+        let away = angleTo(from: pill.pos.vec2f, to: spot.vec2f)
+        let dodge = TakeParameters.active.burstDodgeAngle
+        func isFast(_ heading: Float) -> Bool {
+            var step: Float = 0.5
+            while step <= WorldModel.pillRange + 1.5 {
+                let p = Vec2f(x: spot.vec2f.x + cosf(heading) * step, y: spot.vec2f.y - sinf(heading) * step)
+                if distance(p, pill.pos.vec2f) > WorldModel.pillRange + 1 { return true }
+                let tile = tilePosFromVec2f(p)
+                if world.isWaterTile(at: tile) || world.tankSpeed(on: tile) < kGrassMaxSpeed { return false }
+                step += 0.5
+            }
+            return true
+        }
+        return ![0, dodge / 2, -dodge / 2, dodge, -dodge].contains { isFast(away + $0 * Float.pi / 180) }
+    }
+
+    /// Returns a cool hostile pillbox within `coolPartnerDistance` tiles of
+    /// the tank that the tank can attack while `pill` cools, or nil. A
+    /// pillbox in the range of `pill` does not
+    /// count, because the tank would fight both.
+    func coolPartner(of pill: PillInfo, tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+        guard TakeParameters.active.coolPartners > 0 else { return nil }
+        return pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) { other in
+            other.number != pill.number && other.armorLevel > 0
+                && other.pos.floatDistance(to: tankTile) <= self.coolPartnerDistance
+                && other.pos.floatDistance(to: pill.pos) > WorldModel.pillRange + 1
+        }
+    }
+
+    /// The distance from the tank within which a cool pillbox is attacked
+    /// while another one cools.
+    var coolPartnerDistance: Float { 14 }
+
+    /// The armour at or below which the pillbox that the tank attacked last
+    /// comes first.
+    var unfinishedPillArmour: Int { 8 }
+
+    /// The orders for one tile of a wall take after which the brain leaves a
+    /// road out or ends the attack.
+    var laneRoadMaxTries: Int { 3 }
+
     /// Waits out of the range of `pill` while the builder builds the walls of
     /// the attack, one at a time. When they stand, or when the builder cannot
     /// build more, the tank drives to its firing spot.
@@ -1082,8 +1207,9 @@ extension BaseCollectorBrain {
             return
         }
         let missingWalls = take.allWalls.filter { !world.isShellBlock(at: $0) }
-        let roadsLeft = take.roads.filter { world.isSlowRoadSite($0) }
-            + take.causeway.filter { world.tile(at: $0) == .riverTile }
+        // A road that the builder did not build once is left out.
+        let roadsLeft = take.roads.filter { world.isSlowRoadSite($0) && !failedRoads.contains($0) }
+            + take.causeway.filter { world.tile(at: $0) == .riverTile && !failedRoads.contains($0) }
         let missing = roadsLeft + missingWalls
         let built = take.allWalls.count - missingWalls.count
         let outOfTrees = gameState.tanktrees < 2 && gameState.builderstate == 1
@@ -1168,8 +1294,19 @@ extension BaseCollectorBrain {
             attack.phase = .approaching
             return
         }
+        // The builder may fail on a tile that the brain sees wrong, such as a
+        // hidden mine, or that it cannot reach. After a few tries a road is
+        // left out, and a wall ends the attack.
+        laneRoadTries[wall, default: 0] += 1
+        let tries = laneRoadTries[wall, default: 0]
+        if roadsLeft.first != wall, tries > laneRoadMaxTries {
+            laneRoadTries[wall] = nil
+            abandonPillAttack(pill, reason: "the builder did not build the wall")
+            return
+        }
         if roadsLeft.first == wall {
             NSLog("[Brain] Builder: road at (%d, %d) for pillbox %d", wall.x, wall.y, pill.number)
+            if tries >= laneRoadMaxTries { failedRoads.insert(wall) }
             cmd.buildercommand = .BUILDERROAD
             cmd.builderx = Int32(wall.x)
             cmd.buildery = Int32(wall.y)
@@ -1282,8 +1419,11 @@ extension BaseCollectorBrain {
             let spawnsNear = interval < PillHeatTracker.calmInterval
                 && spawnPoints.contains(where: { $0.floatDistance(to: pill.pos) <= spawnSafetyDistance })
             guard includeLive && (hasRefuelBase || relaxed || refuelsByDeath) && readyToFight, !spawnsNear else { return false }
+            // A weak pillbox that the tank attacked last waits for it: the
+            // attack waits for the pillbox to cool.
             return interval >= minInterval
                 || (interval >= pillFinishMinInterval && pill.armorLevel <= expectedSortieHits(interval: interval))
+                || (pill.number == lastAttackedPill && Int(pill.armorLevel) <= unfinishedPillArmour)
         }
         func cost(_ pill: PillInfo) -> Float {
             if pill.armorLevel == 0 {
@@ -1293,7 +1433,8 @@ extension BaseCollectorBrain {
                 other.number != pill.number && other.ownership == .hostile && other.armorLevel > 0
                     && other.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange
             }.count
-            return pill.pos.floatDistance(to: tankTile) + 2.0 * Float(pill.armorLevel) + 40.0 * Float(covering)
+            let unfinished: Float = pill.number == lastAttackedPill && Int(pill.armorLevel) <= unfinishedPillArmour ? 30 : 0
+            return pill.pos.floatDistance(to: tankTile) + 2.0 * Float(pill.armorLevel) + 40.0 * Float(covering) - unfinished
         }
         // The cheapest pillbox that the tank has a way to shoot. A way costs
         // more than a plain spot, and the search for it is slow, so the brain
@@ -1355,6 +1496,9 @@ extension BaseCollectorBrain {
     /// The distance within which the brain picks up a dead pillbox before
     /// anything else.
     var deadPillReach: Float { 15 }
+    /// The longest drive, in tiles of grass, for which the tank goes back for
+    /// a pillbox that it dropped.
+    var droppedPillDrive: Float { 1000 }
 
     /// The distance in tiles of an enemy tank within which the tank picks up
     /// a dead pillbox at once, without a wall against the pillbox that
@@ -1402,7 +1546,10 @@ extension BaseCollectorBrain {
     /// capture, so a dead one near the tank comes first.
     func nearDeadPill(tankTile: TilePos) -> PillInfo? {
         let candidates = world.pills.filter { pill in
-            pill.armorLevel == 0 && pill.pos.floatDistance(to: tankTile) <= deadPillReach
+            // A pillbox that the tank dropped when it died stays the
+            // player's until another tank takes it: the tank goes back for it
+            // from anywhere.
+            pill.armorLevel == 0 && (pill.pos.floatDistance(to: tankTile) <= deadPillReach || pill.ownership == .friendly)
                 && unreachableTargets[pill.pos] == nil
         }
         return candidates.sorted { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
@@ -1457,7 +1604,7 @@ extension BaseCollectorBrain {
         }
         var result = false
         if let trip = pickupTrip(to: pill, from: tankTile),
-           trip.ticks <= TakeParameters.active.pickupDrive * RefuelPlanner.ticksPerTile {
+           trip.ticks <= (pill.ownership == .friendly ? droppedPillDrive : TakeParameters.active.pickupDrive) * RefuelPlanner.ticksPerTile {
             let left = Float(stocks.armour) - hitArmour * trip.hitsIn.rounded(.up)
             result = left > hitArmour * trip.hitsOut.rounded(.up) || (left > 0 && isWorthDeath(at: pill.pos))
         }

@@ -1329,6 +1329,45 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   put the pillbox down first and a new tank is back before an enemy tank can
   take it (`riskyPickup`). In 96 thief games and 384 duels this did not
   happen once, so `riskyPickup` is 0 until a drill shows the situation.
+- **Fixes from watched games.** The user watched the brain play on Everard
+  with the log on, and these changes answer what they saw. Each was measured
+  only in 16 or 32 solo replays of 20 minutes, with hidden mines, not in
+  duels or against the thief. Over the set, captures in 20 minutes rose from
+  about 8.1 to 10.0.
+  - Bases and pillboxes: without opponents the tank takes 3 bases first and
+    then one more for each 2 pillboxes (`basesFirst`, `basesPerPill`). The
+    first pillbox falls after about 2.6 minutes, not 6.6. A neutral base
+    within 8 tiles still comes first, and one within 4 tiles on the way is
+    taken (`considerBaseOnTheWay`).
+  - Builder: a road job is checked only after the builder left the tank
+    (`BuilderJobProgress`); before, every road was "no change". The builder
+    does not go for trees when the path enters a pillbox range within 5
+    tiles, and the tank waits at most 5 seconds at the edge of the range for
+    it. A new builder that lands by parachute is met (`fetchLandedBuilder`).
+    The builder orders each tile of a wall take at most 3 times.
+  - Pillbox placing: the emergency drop needs an enemy tank near, not a
+    pillbox hit, and only tiles out of pillbox range. Base pillboxes do not
+    go on a tile that cuts a passage (`pillBlocksPassage`). The tank goes
+    back for a pillbox that it dropped from anywhere (`droppedPillDrive`).
+  - Pillbox attacks: a plain spot needs a fast way out (`slowExitWalls`),
+    else a spot on fast ground. A slow spot gets a road first
+    (`paveSpots`). Wall spots are looked for all round the pillbox
+    (`wallSpotsAllRound`). Bursts start again at the interval 30
+    (`burstRetryInterval`), a weak pillbox is finished at 50
+    (`finishCoolInterval`). While a pillbox cools, the tank attacks a cool
+    pillbox within 14 tiles (`coolPartners`), or the builder gets trees or
+    builds roads (`coolingWork`).
+  - Roads and trees: roads on swamp, on one-tile rivers and under a slow tank
+    on a river (`roadUnderTank`), and in pillbox range while the tank is not
+    under fire (`roadInPillRange`). Trees from forest under the path, also on
+    the way to a pillbox (`treesInAttacks`). Shells lost in rivers fell from
+    37 to 24 per game, and the time with fewer than 2 trees from 24% to 18%.
+  - Refuelling: without opponents a defended base costs no extra distance. A
+    base that gives only part of what the tank lacks competes with the
+    others. A tank that shoots through a wall on its way to a base goes on
+    with 1 shell.
+  - Off: `shooterFirst` (attack a pillbox that covers the way in first)
+    switched back and forth about 1900 times a game; it needs a fix.
 - **Time in takes: level changes that are not in the code.** The tank stands
   still for about 8 of 30 minutes near pillboxes, for the builder and for a
   pillbox to cool. No lane roads: -0.95 ± 0.14 captures. A cost for lane

@@ -13,9 +13,9 @@ extension BaseCollectorBrain {
     // MARK: - Tank Fights
 
     /// The distance within which the brain fights an enemy tank.
-    var fightEngageDistance: Float { 6.5 }
+    var fightEngageDistance: Float { PlayStyle.current.fightEngageDistance }
     /// The distance beyond which the brain stops a fight.
-    var fightDisengageDistance: Float { 9.0 }
+    var fightDisengageDistance: Float { PlayStyle.current.fightDisengageDistance }
     /// The armour that the tank needs to start a fight.
     var fightMinArmour: Int32 { 20 }
 

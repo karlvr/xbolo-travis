@@ -805,8 +805,10 @@ class WorldModel {
     /// clear line of fire, with no other pillbox that fires at the tile, and
     /// with room behind it. Of these, it is the tile nearest to the point at
     /// `maxDistance` on the side of the pillbox that faces `near`, so that the
-    /// tank does not drive past the pillbox. Returns nil when there is none.
-    func firingSpot(at pill: PillInfo, near: TilePos, minDistance: Float, maxDistance: Float) -> TilePos? {
+    /// tank does not drive past the pillbox. Only tiles that `accepts` passes
+    /// count. Returns nil when there is none.
+    func firingSpot(at pill: PillInfo, near: TilePos, minDistance: Float, maxDistance: Float,
+                    accepts: (TilePos) -> Bool = { _ in true }) -> TilePos? {
         let toNear = near.floatDistance(to: pill.pos)
         guard toNear > 0 else { return nil }
         let ideal = Vec2f(x: pill.pos.vec2f.x + Float(near.x - pill.pos.x) / toNear * maxDistance,
@@ -825,7 +827,7 @@ class WorldModel {
                       movementCost(at: spot) != nil else { continue }
                 guard hasRoomBehind(spot, awayFrom: pill.pos) else { continue }
                 guard pillsThreatening(spot).allSatisfy({ $0.number == pill.number }) else { continue }
-                guard shellPathIsClear(from: spot.vec2f, to: pill.pos) else { continue }
+                guard shellPathIsClear(from: spot.vec2f, to: pill.pos), accepts(spot) else { continue }
                 best = spot
                 bestScore = score
             }
@@ -946,6 +948,36 @@ class WorldModel {
         let blocked = Set(pills.filter { $0.armorLevel > 0 }.map { $0.pos }).subtracting([anchor])
         return canWalkOut(from: anchor, blocked: blocked.union([spot])) || !canWalkOut(from: anchor, blocked: blocked)
     }
+
+    /// Returns true when a pillbox on `spot` would cut a passage: two of the
+    /// open tiles next to it no longer connect within `passageRadius` tiles
+    /// of it. A pillbox in a corridor of a maze shuts the corridor for the
+    /// tank too.
+    func pillBlocksPassage(at spot: TilePos) -> Bool {
+        let blocked = Set(pills.filter { $0.armorLevel > 0 }.map { $0.pos }).union([spot])
+        let open = [(1, 0), (-1, 0), (0, 1), (0, -1)].map { TilePos(x: spot.x + $0.0, y: spot.y + $0.1) }
+            .filter { !blocked.contains($0) && canWalkOn($0) }
+        guard let first = open.first, open.count > 1 else { return false }
+        var seen: Set<TilePos> = [first]
+        var queue = [first]
+        var next = 0
+        while next < queue.count {
+            let pos = queue[next]
+            next += 1
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let neighbour = TilePos(x: pos.x + dx, y: pos.y + dy)
+                guard !seen.contains(neighbour), !blocked.contains(neighbour), canWalkOn(neighbour),
+                      neighbour.floatDistance(to: spot) <= Self.passageRadius else { continue }
+                seen.insert(neighbour)
+                queue.append(neighbour)
+            }
+        }
+        return open.contains { !seen.contains($0) }
+    }
+
+    /// The distance from a pillbox spot within which its open neighbours must
+    /// connect.
+    static let passageRadius: Float = 6
 
     /// Returns true when a tank on foot can walk from `anchor` to a tile at
     /// least `wayOutDistance` tiles away, without it crossing the tiles in

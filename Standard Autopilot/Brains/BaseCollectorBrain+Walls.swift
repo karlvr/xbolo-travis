@@ -146,7 +146,8 @@ extension BaseCollectorBrain {
     /// Lays road on a river or rubble tile on `path` ahead of the tank, and
     /// brakes before a river tile until the road is down. River without a
     /// boat drains a shell and a mine every 15 ticks from a tank at a quarter
-    /// of its speed on grass. Rubble slows the tank to the same speed.
+    /// of its speed on grass. Rubble and swamp slow the tank to the same
+    /// speed.
     /// Returns true when the tank waits for the road.
     func roadAhead(on path: PathResult, cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
         let params = TakeParameters.active
@@ -160,25 +161,23 @@ extension BaseCollectorBrain {
         func wanted(_ tile: TilePos) -> Bool {
             switch world.tile(at: tile) {
             case .riverTile: return params.riverRoads > 0
-            case .rubbleTile: return params.rubbleRoads > 0
+            case .rubbleTile, .swampTile: return params.rubbleRoads > 0
             default: return false
             }
         }
         let ahead = Array(path.waypoints[nearest...])
-        guard let index = ahead.firstIndex(where: { $0 != tankTile && wanted($0) }),
+        // A slow tank on a river tile drains its shells and mines: the road
+        // goes on its own tile too.
+        let drains = world.tile(at: tankTile) == .riverTile && gameState.tankspeed <= kRubbleMaxSpeed
+            && TakeParameters.active.roadUnderTank > 0 && !failedRoads.contains(tankTile)
+        guard let index = ahead.firstIndex(where: { ($0 != tankTile || drains) && wanted($0) }),
               distance(ahead[index].vec2f, position) <= roadAheadDistance else { return false }
         let tile = ahead[index]
-        let rubble = world.tile(at: tile) == .rubbleTile
+        let rubble = world.tile(at: tile) != .riverTile
         // True when the tank brakes before the tile until the road is down.
         let waits = !rubble || params.rubbleRoads >= 2
         // A path that takes a boat crosses the water in the boat.
         if ahead.contains(where: { [.boatTile, .seaTile, .minedSeaTile].contains(world.tile(at: $0)) }) { return false }
-        // A tank at speed keeps its speed over one river tile, and the
-        // engine drains only a slow tank. So one river tile between land or
-        // road needs no road.
-        let run = ahead[index...].prefix { world.tile(at: $0) == .riverTile }.count
-        let before = index > 0 ? world.tile(at: ahead[index - 1]) : world.tile(at: tankTile)
-        if !rubble && run < 2 && before != .riverTile && gameState.tankspeed > 1.5 { return false }
         if gameState.builderstate == 2 {
             // The builder is out: wait before the tile while it may be the
             // road.
@@ -189,10 +188,22 @@ extension BaseCollectorBrain {
             return false
         }
         let trees = gameState.tankpillcount > 0 ? roadMinTrees : 2
-        guard gameState.builderstate == 1, gameState.tanktrees >= trees, cmd.buildercommand == .BUILDERNILL,
-              !failedRoads.contains(tile), builderIsSafe(at: tile, from: position),
-              world.builderCanWalk(from: position, to: tile) else { return false }
-        NSLog("[Brain] Builder: road ahead at (%d, %d) on %@", tile.x, tile.y, rubble ? "rubble" : "river")
+        let reason: String? = gameState.builderstate != 1 ? "the builder is out"
+            : gameState.tanktrees < trees ? "too few trees"
+            : cmd.buildercommand != .BUILDERNILL ? "the builder has another order"
+            : failedRoads.contains(tile) ? "a failed road"
+            : !roadIsSafe(at: tile, from: position, gameState: gameState) ? "the builder is not safe"
+            : !world.builderCanWalk(from: position, to: tile) ? "the builder cannot walk there"
+            : nil
+        if let reason {
+            if !rubble, tile != lastSkippedRoad {
+                lastSkippedRoad = tile
+                NSLog("[Brain] No road on the river at (%d, %d): %@", tile.x, tile.y, reason)
+            }
+            return false
+        }
+        NSLog("[Brain] Builder: road ahead at (%d, %d) on %@", tile.x, tile.y,
+              world.tile(at: tile) == .swampTile ? "swamp" : (rubble ? "rubble" : "river"))
         builderJob = .road(tile: tile, before: world.tile(at: tile))
         cmd.buildercommand = .BUILDERROAD
         cmd.builderx = Int32(tile.x)
@@ -201,6 +212,21 @@ extension BaseCollectorBrain {
         cmd.decelerate = true
         return true
     }
+
+    /// Returns true when the builder can lay a road on `tile` ahead of the
+    /// tank. A pillbox fires at the tank, not at the builder, so the range
+    /// of a pillbox counts only while the tank is under fire.
+    func roadIsSafe(at tile: TilePos, from position: Vec2f, gameState: GSRobotGameState) -> Bool {
+        guard TakeParameters.active.roadInPillRange > 0 else { return builderIsSafe(at: tile, from: position) }
+        let underFire = gameState.tick - lastHitTick <= roadHitTicks
+        return !hazards.threatens(from: position, to: tile, world: world)
+            && (!underFire || world.pillsThreatening(tile).isEmpty)
+            && !world.enemyTanks.contains { distance($0.position, tile.vec2f) < builderEnemyDistance }
+    }
+
+    /// The ticks after a hit on the tank in which the builder does not lay
+    /// roads in the range of a pillbox: 2 seconds.
+    var roadHitTicks: Int32 { 100 }
 
     /// Returns the first wall on `path` that is within `wallLookAhead` tiles
     /// of the tank, or nil. Walls that the tank passed are rubble.

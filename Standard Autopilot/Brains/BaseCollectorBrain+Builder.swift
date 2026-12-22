@@ -17,6 +17,16 @@ enum BuilderJob {
     case road(tile: TilePos, before: GSTileType)
 }
 
+/// The progress of a job of the builder. The builder leaves the tank some
+/// ticks after the command, so the result of a job shows only after the
+/// builder has been out and is back.
+struct BuilderJobProgress {
+    /// The step count at which the brain sent the builder.
+    let sentTick: Int
+    /// True when the builder has left the tank since the command.
+    var hasLeft = false
+}
+
 extension BaseCollectorBrain {
 
     // MARK: - Builder
@@ -66,8 +76,12 @@ extension BaseCollectorBrain {
     /// from forest next to the tank when the tank has few. The builder works
     /// only on tiles that are safe (`builderIsSafe`).
     func useBuilder(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+        if gameState.builderstate != 1 { builderJobProgress?.hasLeft = true }
         guard gameState.builderstate == 1 else { return }
-        if let job = builderJob {
+        if let job = builderJob, let progress = builderJobProgress {
+            // A builder that has not left yet may still go. One that never
+            // leaves did not take the job.
+            guard progress.hasLeft || tickCount - progress.sentTick > builderStartSteps else { return }
             checkBuilderJob(job, gameState: gameState)
             builderJob = nil
         }
@@ -99,10 +113,22 @@ extension BaseCollectorBrain {
         }) {
             NSLog("[Brain] Builder: repair pillbox at (%d, %d) on the way", damaged.pos.x, damaged.pos.y)
             send(.BUILDERPILL, to: damaged.pos, cmd: cmd)
-        } else if gameState.tanktrees < treeBudget, isDrivingState, !goesOnWater(gameState: gameState, tankTile: tankTile),
+        } else if isCoolingPill, startCoolingWork(cmd: cmd, gameState: gameState, tankTile: tankTile) {
+            // The builder works while a pillbox cools.
+        } else if let forest = forestUnderWay(tankTile: tankTile), gameState.tanktrees < Int32(kMaxTrees) - 1,
+                  collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
+                  !failedRoads.contains(forest), builderIsSafe(at: forest),
+                  !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead) {
+            // Forest on the way slows the tank: a tree from it costs nothing
+            // and clears the way.
+            NSLog("[Brain] Builder: trees at (%d, %d) under the way", forest.x, forest.y)
+            builderJob = .road(tile: forest, before: world.tile(at: forest))
+            send(.BUILDERTREE, to: forest, cmd: cmd)
+        } else if gameState.tanktrees < treeBudget, collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
                   let forest = world.nearestForest(to: tankTile, within: Int(passingTreeReach.rounded(.up))),
                   distance(forest.vec2f, gameState.tankposition) <= passingTreeReach,
-                  !failedRoads.contains(forest), builderIsSafe(at: forest) {
+                  !failedRoads.contains(forest), builderIsSafe(at: forest),
+                  !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead) {
             NSLog("[Brain] Builder: trees at (%d, %d) on the way", forest.x, forest.y)
             builderJob = .road(tile: forest, before: world.tile(at: forest))
             send(.BUILDERTREE, to: forest, cmd: cmd)
@@ -111,6 +137,46 @@ extension BaseCollectorBrain {
 
     /// True when the tank drives to a goal that does not need the builder,
     /// and no fight or pillbox needs the attention of the tank.
+    /// True when the tank drives on foot and the builder can get trees on
+    /// the way: in a driving state, or on the way to a pillbox before any
+    /// walls.
+    var collectsTrees: Bool {
+        if isDrivingState { return true }
+        guard TakeParameters.active.treesInAttacks > 0, state == .attackingPill, let attack = pillAttack,
+              case .approaching = attack.phase else { return false }
+        return attack.take == nil
+    }
+
+    /// True when the tank waits out of the range of a pillbox for it to cool.
+    var isCoolingPill: Bool {
+        guard state == .attackingPill, let attack = pillAttack, case .cooling = attack.phase else { return false }
+        return TakeParameters.active.coolingWork > 0
+    }
+
+    /// Sends the builder for trees from the forest within `builderReach`
+    /// when the tank has fewer than `treeBudget`, or else for a road on a
+    /// busy slow tile. Returns true when the builder goes out.
+    func startCoolingWork(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+        let position = gameState.tankposition
+        if gameState.tanktrees < treeBudget,
+           let forest = roadSpot(from: position, forestOnly: true)
+            ?? world.nearestForest(to: tankTile, within: Int(builderReach)),
+           !failedRoads.contains(forest), builderIsSafe(at: forest),
+           world.builderCanWalk(from: position, to: forest) {
+            NSLog("[Brain] Builder: trees at (%d, %d) while a pillbox cools", forest.x, forest.y)
+            builderJob = .road(tile: forest, before: world.tile(at: forest))
+            send(.BUILDERTREE, to: forest, cmd: cmd)
+            return true
+        }
+        if gameState.tanktrees >= roadMinTrees, let tile = roadSpot(from: position, forestOnly: false) {
+            NSLog("[Brain] Builder: road at (%d, %d) while a pillbox cools", tile.x, tile.y)
+            builderJob = .road(tile: tile, before: world.tile(at: tile))
+            send(.BUILDERROAD, to: tile, cmd: cmd)
+            return true
+        }
+        return false
+    }
+
     private var isDrivingState: Bool {
         switch state {
         case .navigatingToBase, .exploring, .retreatingToRefuel, .scanning:
@@ -255,6 +321,11 @@ extension BaseCollectorBrain {
     /// path to the builder instead. After `builderMaxWait` steps of waiting,
     /// the tank does not wait for `builderWaitPause` steps.
     func waitForBuilder(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+        if holdsAtPillRange(gameState: gameState, tankTile: tankTile) {
+            cmd.accelerate = false
+            cmd.decelerate = true
+            return
+        }
         guard state != .fetchingBuilder, keepsBuilder(gameState) else {
             builderWaitSince = nil
             return
@@ -289,6 +360,52 @@ extension BaseCollectorBrain {
         cmd.accelerate = false
         cmd.decelerate = true
     }
+
+    /// Returns the forest tile under the tank or on the next 2 tiles of its
+    /// path, or nil.
+    func forestUnderWay(tankTile: TilePos) -> TilePos? {
+        if world.tile(at: tankTile) == .forestTile { return tankTile }
+        guard let waypoints = currentPath?.waypoints, !waypoints.isEmpty else { return nil }
+        let here = waypoints.firstIndex(of: tankTile)
+            ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
+        return waypoints[min(here + 1, waypoints.count)..<min(here + 3, waypoints.count)]
+            .first { world.tile(at: $0) == .forestTile }
+    }
+
+    /// The tiles of the path ahead within which a pillbox range keeps the
+    /// builder in the tank.
+    var builderTripLookAhead: Int { 5 }
+
+    /// Returns true when one of the next `within` tiles of the tank's path
+    /// lies in the range of a hostile pillbox, while the tank's own tile does
+    /// not. A builder that leaves the tank there must follow it into the
+    /// fire.
+    func pathEntersPillRange(tankTile: TilePos, within: Int) -> Bool {
+        guard world.pillsThreatening(tankTile).isEmpty, let waypoints = currentPath?.waypoints, !waypoints.isEmpty else { return false }
+        let here = waypoints.firstIndex(of: tankTile)
+            ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
+        return waypoints[min(here + 1, waypoints.count)..<min(here + 1 + within, waypoints.count)]
+            .contains { !world.pillsThreatening($0).isEmpty }
+    }
+
+    /// Returns true when the tank stops at the edge of the range of a hostile
+    /// pillbox until its builder is back: the builder is out, the tank
+    /// travels, and the next 2 tiles of its path lie in the range. The tank
+    /// waits at most `builderHoldMax` steps.
+    func holdsAtPillRange(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+        guard gameState.builderstate != 1, gameState.builderstate != 0, isDrivingState,
+              pathEntersPillRange(tankTile: tankTile, within: 2) else {
+            builderHoldSince = nil
+            return false
+        }
+        let since = builderHoldSince ?? tickCount
+        builderHoldSince = since
+        return tickCount - since <= builderHoldMax
+    }
+
+    /// The most steps that the tank waits at the edge of a pillbox range for
+    /// its builder: 5 seconds.
+    var builderHoldMax: Int { 250 }
 
     /// Returns true when the builder is ahead of the tank or to its side,
     /// along the tank's path: within 90 degrees of the direction to the
@@ -329,9 +446,17 @@ extension BaseCollectorBrain {
     /// builder walks to the tank in a straight line, so a river or a wall can
     /// stop it, and it enters the tank freely only within 0.75 tiles.
     func considerFetchingBuilder(gameState: GSRobotGameState, tankTile: TilePos) {
+        // A new builder lands by parachute after the last one died: dead,
+        // then out of the tank at once.
+        if fetchBuilderState == 0 && gameState.builderstate == 2 {
+            NSLog("[Brain] A new builder lands at (%.1f, %.1f)", gameState.builderposition.x, gameState.builderposition.y)
+            builderLanded = true
+        }
+        fetchBuilderState = gameState.builderstate
         guard gameState.builderstate == 2 else {
             builderOutSince = nil
             builderBlockedSince = nil
+            builderLanded = false
             return
         }
         let since = builderOutSince ?? tickCount
@@ -357,7 +482,11 @@ extension BaseCollectorBrain {
             && !shouldRetreat(gameState: gameState)
         let idle = (state == .scanning || state == .exploring) && tickCount - since >= builderStuckTicks
             && builderDistance > 1.5 && !shouldRetreat(gameState: gameState)
-        guard blocked || idle else { return }
+        // An enemy tank can shoot a builder that walks across the map: the
+        // tank meets it, unless a pillbox fires at the tank.
+        let landed = builderLanded && builderDistance > 1.5 && TakeParameters.active.fetchLandedBuilder > 0
+            && world.pillsThreatening(tankTile).isEmpty && state != .attackingPill
+        guard blocked || idle || landed else { return }
         guard planPathToTarget(from: tankTile, to: builderTile), let path = currentPath else {
             // Try again later, and do not wait for the builder meanwhile.
             pauseBuilderFetch()
@@ -423,6 +552,9 @@ extension BaseCollectorBrain {
         cmd.buildery = Int32(tile.y)
     }
 
+    /// The steps after a command within which the builder leaves the tank.
+    var builderStartSteps: Int { 25 }
+
     /// Records a job that the builder did not do, so that the builder does
     /// not try it again. Call this when the builder is back in the tank.
     private func checkBuilderJob(_ job: BuilderJob, gameState: GSRobotGameState) {
@@ -481,30 +613,31 @@ extension BaseCollectorBrain {
 
     /// The distance of an enemy tank within which a weak tank is in danger.
     var urgentEnemyDistance: Float { 12 }
-    /// The ticks after a hit for which a tank in the range of a pillbox is in
-    /// danger.
-    var urgentHitTicks: Int32 { 150 }
 
     /// Returns the tile where the builder puts a carried pillbox down at once
     /// because the tank will likely die, or nil when it will not. A pillbox
     /// that stands stays ours, and one that the tank drops goes to the first
     /// tank that comes. The tank has at most `TakeParameters.urgentPlaceArmour`
-    /// armour, and an enemy tank is near or a pillbox hits the tank. Any free
-    /// tile next to the tank does, and the nearest is the best.
+    /// armour, and an enemy tank is near. Any free
+    /// tile next to the tank out of the range of hostile pillboxes does, and
+    /// the nearest is the best.
     func urgentPillSpot(gameState: GSRobotGameState, tankTile: TilePos) -> TilePos? {
         guard Float(gameState.tankarmor) <= TakeParameters.active.urgentPlaceArmour,
               gameState.tankpillcount > 0, gameState.tanktrees >= pillTrees, gameState.tankhasboat == 0 else { return nil }
         let tank = gameState.tankposition
-        let enemyIsNear = world.enemyTanks.contains { distance($0.position, tank) <= urgentEnemyDistance }
-        let isUnderFire = gameState.tick - lastHitTick <= urgentHitTicks && !world.pillsThreatening(tankTile).isEmpty
-        guard enemyIsNear || isUnderFire else { return nil }
+        // Only an enemy tank takes a pillbox that the tank drops. A pillbox
+        // does not follow the tank, and the tank can leave its range.
+        guard world.enemyTanks.contains(where: { distance($0.position, tank) <= urgentEnemyDistance }) else { return nil }
         var best: TilePos?
         var bestWalk = Float.greatestFiniteMagnitude
         for dy in -2...2 {
             for dx in -2...2 {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 let walk = distance(spot.vec2f, tank)
+                // In the range of a hostile pillbox, the builder dies on
+                // the way and the new pillbox falls at once.
                 guard nearEnemyPillDistance.contains(walk), walk < bestWalk, world.canPlacePill(at: spot),
+                      world.pillsThreatening(spot).isEmpty, world.pillsThreatening(tankTile).isEmpty || walk < 1.5,
                       !failedPlacements.contains(spot), world.builderCanWalk(from: tank, to: spot),
                       world.pillKeepsWayOpen(at: spot, around: tankTile) else { continue }
                 best = spot

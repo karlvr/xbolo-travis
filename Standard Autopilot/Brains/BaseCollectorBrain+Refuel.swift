@@ -59,11 +59,14 @@ extension BaseCollectorBrain {
     /// `fireLineBaseDetour`. While the tank does not need a safe refuel
     /// (`needsSafeRefuel`), a defended base costs `reserveBaseTiles` more:
     /// its stocks are the reserve of the player, and an open base will
-    /// likely fall to the enemy with its stocks soon. Bases whose numbers are
+    /// likely fall to the enemy with its stocks soon. Without opponents, the
+    /// reserve does not count. Bases whose numbers are
     /// in `excluding` do not count.
     func rankedRefuelBases(near tankTile: TilePos, excluding: Set<Int> = []) -> [RankedBase] {
         let planner = refuelPlanner()
-        let savesReserve = !needsSafeRefuel
+        // Without an opponent, an open base does not fall, so the stocks of
+        // a defended base need no saving.
+        let savesReserve = !needsSafeRefuel && world.hasOpponents
         return world.refuelCandidates(excluding: excluding).map { candidate in
             let tiles = candidate.base.pos.floatDistance(to: tankTile)
                 + (candidate.onFireLine ? WorldModel.fireLineBaseDetour : 0)
@@ -140,10 +143,13 @@ extension BaseCollectorBrain {
         let planner = refuelPlanner()
         let needs = planner.needs
         let here = stocksOf(base, at: gameTick)
-        if !here.given(to: needs).isEmpty || needs.isEmpty {
+        let given = here.given(to: needs)
+        // A base that gives all that the tank lacks keeps it. One that gives
+        // only part of it, slowly as it refills, competes with the others.
+        if needs.isEmpty || (given.armour >= needs.armour && given.shells >= needs.shells) {
             return .stay
         }
-        if planner.canGoOn {
+        if given.isEmpty && planner.canGoOn {
             return .goOn
         }
         let hereCost = planner.cost(tilesAway: 0, stocks: here)

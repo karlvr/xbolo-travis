@@ -400,8 +400,11 @@ extension WorldModel {
             for dx in -reach...reach {
                 let spot = TilePos(x: pill.pos.x + dx, y: pill.pos.y + dy)
                 let d = spot.floatDistance(to: pill.pos)
+                // With `wallSpotsAllRound`, a spot on the far side of the
+                // pillbox counts too: the path there goes round its range.
                 guard d >= minDistance && d <= maxDistance,
-                      spot.floatDistance(to: near) <= pill.pos.floatDistance(to: near) + 2 else { continue }
+                      TakeParameters.active.wallSpotsAllRound > 0
+                        || spot.floatDistance(to: near) <= pill.pos.floatDistance(to: near) + 2 else { continue }
                 guard !isWaterTile(at: spot), !isForestTile(at: spot), movementCost(at: spot) != nil,
                       hasRoomBehind(spot, awayFrom: pill.pos) else { continue }
                 let covering = pillsThreatening(spot).filter { $0.number != pill.number }
