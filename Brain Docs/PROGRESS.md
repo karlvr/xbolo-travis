@@ -1386,6 +1386,17 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     build froze the tank. 48 games of 60 minutes: 48 end with all 16
     pillboxes, in a median of 31.2 minutes (quartiles 29.3 and 33.9), with
     0.90 deaths a game.
+  - `finishWeakPills` is on again, at the user's wish: in a real game another
+    tank takes a weak pillbox that the tank leaves. A wall plan with its
+    firing spot on any side of the pillbox is the fallback when the side of
+    the tank has none (`wallSpotsFallback`). Each attack without walls logs
+    its reason. In 16 replays: the planner finds no plan 81 times (mostly
+    pillboxes in forts, which the tank shoots through their cover), a recent
+    trip for trees failed 66 times, and walls were planned for an earlier
+    sortie 44 times. Tree trips with a path limit of 150 instead of 50 made
+    52 trips instead of about 20, but cost 0.8 captures, so they stay as they
+    are. 48 games of 60 minutes: all 48 end with all 16 pillboxes, in a
+    median of 31.2 minutes, with 1.21 deaths a game.
 - **Time in takes: level changes that are not in the code.** The tank stands
   still for about 8 of 30 minutes near pillboxes, for the builder and for a
   pillbox to cool. No lane roads: -0.95 ± 0.14 captures. A cost for lane

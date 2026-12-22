@@ -613,6 +613,12 @@ extension BaseCollectorBrain {
             attack.take = (lane ? world.laneWallTake(at: pill, near: tankTile) : nil)
                 ?? world.wallTake(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
                                   maxDistance: pillSpotMaxDistance, wallCount: wallCount(for: pill))
+                // Without a plan on the near side, a spot on any side of the
+                // pillbox: the path there goes round its range.
+                ?? (TakeParameters.active.wallSpotsFallback > 0
+                    ? world.wallTake(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
+                                     maxDistance: pillSpotMaxDistance, wallCount: wallCount(for: pill), allRound: true)
+                    : nil)
             // A causeway over water costs more trees than the walls alone:
             // the tank gets them first, and plans again.
             if let take = attack.take, Int32(treesToBuild(take)) > gameState.tanktrees,
@@ -622,6 +628,18 @@ extension BaseCollectorBrain {
                 attack.take = nil
                 return
             }
+        }
+        if attack.take == nil, attack.spot == nil {
+            // The reason for an attack without walls, for studies.
+            let reason = gameState.builderstate == 0 ? "the builder is dead"
+                : attack.wallsPlanned && needsWalls ? "the planner found no walls"
+                : attack.wallsPlanned ? "walls were planned before"
+                : !needsWalls ? "walls are not needed"
+                : tickCount < treeTripBlockedUntil ? "too few trees, a trip failed lately"
+                : !world.pillsThreatening(tankTile).isEmpty ? "too few trees, in range of a pillbox"
+                : gameState.builderstate != 1 ? "too few trees, the builder is out"
+                : "too few trees, no forest in reach"
+            NSLog("[Brain] No walls for pillbox %d: %@", pill.number, reason)
         }
         if let take = attack.take, attack.spot == nil {
             NSLog("[Brain] Walls for pillbox %d%@: %d, and %d against other pillboxes, firing from (%d, %d)",
