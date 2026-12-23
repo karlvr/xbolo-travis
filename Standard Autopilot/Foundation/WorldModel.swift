@@ -97,6 +97,9 @@ struct PillSpot: Equatable {
 
     let tile: TilePos
     let preparation: Preparation
+    /// The walls next to `tile` that the tank shoots first, so that the
+    /// pillbox does not cut a passage.
+    var openings: [TilePos] = []
 }
 
 // MARK: - Enemy Tank
@@ -806,8 +809,9 @@ class WorldModel {
     /// Returns true when a shell that a tank on land fires from `from` reaches
     /// the tile `target` before it hits something. Walls, forest, boats, live
     /// pillboxes and hostile bases stop such a shell. This follows
-    /// shellcollisiontest() in client.c.
-    func shellPathIsClear(from: Vec2f, to target: TilePos) -> Bool {
+    /// shellcollisiontest() in client.c. With `throughForest`, forest on the
+    /// way does not count: use it for shots that cut the forest first.
+    func shellPathIsClear(from: Vec2f, to target: TilePos, throughForest: Bool = false) -> Bool {
         let end = target.vec2f
         let length = distance(from, end)
         let steps = Int(length / 0.1)
@@ -818,7 +822,9 @@ class WorldModel {
             if pos == target { return true }
             if pos == last { continue }
             last = pos
-            if stopsLandShell(tile(at: pos)) { return false }
+            let tile = tile(at: pos)
+            if throughForest, tile == .forestTile || tile == .minedForestTile { continue }
+            if stopsLandShell(tile) { return false }
         }
         return true
     }
@@ -1003,8 +1009,9 @@ class WorldModel {
     /// open tiles next to it no longer connect within `passageRadius` tiles
     /// of it. A pillbox in a corridor of a maze shuts the corridor for the
     /// tank too.
-    func pillBlocksPassage(at spot: TilePos) -> Bool {
+    func pillBlocksPassage(at spot: TilePos, opened: Set<TilePos> = []) -> Bool {
         let blocked = Set(pills.filter { $0.armorLevel > 0 }.map { $0.pos }).union([spot])
+        func canWalkOn(_ pos: TilePos) -> Bool { opened.contains(pos) || self.canWalkOn(pos) }
         let open = [(1, 0), (-1, 0), (0, 1), (0, -1)].map { TilePos(x: spot.x + $0.0, y: spot.y + $0.1) }
             .filter { !blocked.contains($0) && canWalkOn($0) }
         guard let first = open.first, open.count > 1 else { return false }
@@ -1023,6 +1030,44 @@ class WorldModel {
             }
         }
         return open.contains { !seen.contains($0) }
+    }
+
+    /// Returns the walls 1.5 to 3.6 tiles from `pill` that a tank could fire
+    /// from behind at the pillbox: the tile on the line from the pillbox
+    /// through the wall, at the edge of the pillbox's range, is open ground.
+    /// An attacker builds such walls to take the pillbox.
+    func coverWalls(near pill: PillInfo) -> [TilePos] {
+        var walls: [TilePos] = []
+        for dy in -4...4 {
+            for dx in -4...4 {
+                let tile = TilePos(x: pill.pos.x + dx, y: pill.pos.y + dy)
+                let d = tile.floatDistance(to: pill.pos)
+                guard d >= 1.5, d <= 3.6, isWall(at: tile) else { continue }
+                let scale = (Self.pillRange - 0.5) / d
+                let spot = TilePos(x: pill.pos.x + Int((Float(dx) * scale).rounded()),
+                                   y: pill.pos.y + Int((Float(dy) * scale).rounded()))
+                if canWalkOn(spot), !isWall(at: spot) { walls.append(tile) }
+            }
+        }
+        return walls
+    }
+
+    /// Returns the fewest walls next to `spot`, at most `most`, that the tank
+    /// must shoot to rubble so that a pillbox on `spot` does not cut a
+    /// passage. Returns an empty list when the pillbox does not cut one, and
+    /// nil when shooting `most` walls is not enough.
+    func passageOpenings(at spot: TilePos, most: Int) -> [TilePos]? {
+        guard pillBlocksPassage(at: spot) else { return [] }
+        let walls = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
+            .map { TilePos(x: spot.x + $0.0, y: spot.y + $0.1) }
+            .filter { isWall(at: $0) }
+        if most >= 1, let wall = walls.first(where: { !pillBlocksPassage(at: spot, opened: [$0]) }) { return [wall] }
+        if most >= 2 {
+            for (i, a) in walls.enumerated() {
+                for b in walls[(i + 1)...] where !pillBlocksPassage(at: spot, opened: [a, b]) { return [a, b] }
+            }
+        }
+        return nil
     }
 
     /// The distance from a pillbox spot within which its open neighbours must

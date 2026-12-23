@@ -1500,6 +1500,45 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   - A drive to repair a friendly pillbox ends under the fire of a hostile
     pillbox and waits 2 minutes. Before, one game drove 13 times through
     the range of pillbox 13.
+- **Pillboxes per base, maze walls, cover walls, hunting and bursts.**
+  - **Pillboxes per base:** the builder puts at least 2 pillboxes round a
+    base (`basePills`), and 3 round two friendly bases within 7 tiles of
+    each other, counted together (`pairPills`).
+  - **Maze walls:** when every free pillbox tile would cut a passage, the
+    tank shoots up to 2 walls next to the best tile, and the builder waits
+    for them (`mazeWalls`). In 16 replays of 20 minutes, with both rules:
+    10.56 ± 0.45 captures against 10.19 ± 0.45, 87 pillboxes placed against
+    59, and 71 wall shots, none failed.
+  - **Cover walls:** with other players in the game, the tank shoots a wall
+    1.5 to 3.6 tiles from a friendly pillbox that has open ground behind it
+    at the edge of the pillbox's range, and the builder mines the rubble
+    (`clearCover`, `Drills/cover.json`). The first version drove to the
+    wall, the stuck rule ended the work, and it started again: −1.33 ± 0.24
+    bases held over the game in pillbox duels. The tank now shoots only a
+    wall in reach from where it is, and a wall is tried once. Duels:
+    −0.02 ± 0.14 (tournament) and −0.09 ± 0.27 (pillbox) bases held over
+    the game.
+  - **Hunting:** after an enemy tank in a fight goes into forest, the tank
+    fires at that point for 3 seconds while it keeps the shells to kill it
+    (`forestShots`). Forest stops a shell and the shell cuts the forest
+    tile. The tank fights an enemy that carries pillboxes from up to 14
+    tiles (`huntCarriers`), and any enemy from up to 10 tiles
+    (`huntReach`). Duels against the build without them: −0.02 ± 0.13 and
+    −0.06 ± 0.27 for the first two, +0.02 ± 0.14 and +0.10 ± 0.27 for the
+    reach, with 1575 deaths against 1660 in tournament duels. In the chase
+    drill against a prey that hides, the reach gave 1.77 kills against 0.06
+    and 3.23 deaths against 0.
+  - **Bursts:** a sortie without walls now ends after 3 hits on the tank,
+    not 1 (`burstHits`). In 16 replays: 11.19 ± 0.42 captures against
+    10.56 ± 0.45, 0.81 deaths against 1.56. One hour, 48 games: all 16
+    pillboxes in 48 of 48, median 29.0 minutes against 30.6, 1.27 deaths
+    against 1.85. Thief games, 48: 11.00 captures against 9.90 (+1.10 ± 0.39),
+    and the thief took 0.77 pillboxes against 0.85.
+  - **Moat:** on (`fortMoat` 6). Pillbox duels: +0.00 ± 0.26 bases held over
+    the game.
+  - **Not found:** a drive round rubble after a wall shot. In 8 replays, the
+    tank drove over all 78 walls that it shot on its path within 20
+    seconds.
 - **Builder landing drills and the moat.** The drills below create the
   landing and moat situations that duels seldom create.
   - **Clearing** (`Drills/jail.json`, `Drills/jail-ring.json`): the

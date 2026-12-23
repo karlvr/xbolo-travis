@@ -53,8 +53,33 @@ extension BaseCollectorBrain {
     /// Returns the number of friendly pillboxes that the builder puts around
     /// `base`: more when `base` is in the group of the fort base `fort`.
     func pillTarget(for base: BaseInfo, fort: BaseInfo?) -> Int {
-        guard buildsForts, let fort = fort, base.pos.floatDistance(to: fort.pos) <= fortGroupDistance else { return pillsPerBase }
+        guard buildsForts, let fort = fort, base.pos.floatDistance(to: fort.pos) <= fortGroupDistance else {
+            return max(pillsPerBase, Int(TakeParameters.active.basePills))
+        }
         return fortPillsPerBase
+    }
+
+    /// The most distance in tiles between two friendly bases whose pillboxes
+    /// count together.
+    var pairBaseDistance: Float { 7 }
+
+    /// Returns the most friendly pillboxes within 4 tiles of `base` for the
+    /// next placement there. Two friendly bases near each other share
+    /// `pairPills` pillboxes, which counts more than one base alone. Returns
+    /// 0 when the bases already have their pillboxes.
+    func pillLimit(around base: BaseInfo, fort: BaseInfo?) -> Int {
+        let target = pillTarget(for: base, fort: fort)
+        let pairPills = Int(TakeParameters.active.pairPills)
+        guard pairPills > target, let partner = world.friendlyBases.first(where: {
+            $0.pos != base.pos && $0.pos.floatDistance(to: base.pos) <= pairBaseDistance
+        }) else { return target }
+        let friendly = world.pills.filter { $0.ownership == .friendly }
+        let near = friendly.filter { $0.pos.floatDistance(to: base.pos) <= 4 }.count
+        let shared = friendly.filter {
+            $0.pos.floatDistance(to: base.pos) <= 4 || $0.pos.floatDistance(to: partner.pos) <= 4
+        }.count
+        guard shared < pairPills else { return 0 }
+        return max(target, near + 1)
     }
 
     /// The shells that the tank needs to shoot a wall to rubble (5), and some
@@ -90,11 +115,26 @@ extension BaseCollectorBrain {
     /// that the tank crosses often count less, because a pillbox stops the
     /// tank.
     func pillSpot(around base: BaseInfo, fort: BaseInfo?) -> PillSpot? {
-        return world.pillPlacementSpot(around: base, maxPills: pillTarget(for: base, fort: fort),
-                                       excluding: failedPlacements.union(failedRoads),
-                                       allowing: possiblePillWork,
-                                       isAllowed: { self.builderIsSafe(at: $0, from: base.pos.vec2f) && !self.world.pillBlocksPassage(at: $0) },
-                                       cost: { Float(min(self.traffic.count(at: $0), self.busyTileMaxCrossings)) * self.busyTileCost })
+        let maxPills = pillLimit(around: base, fort: fort)
+        let excluded = failedPlacements.union(failedRoads)
+        let cost: (TilePos) -> Float = { Float(min(self.traffic.count(at: $0), self.busyTileMaxCrossings)) * self.busyTileCost }
+        if let spot = world.pillPlacementSpot(around: base, maxPills: maxPills, excluding: excluded, allowing: possiblePillWork,
+                                              isAllowed: { self.builderIsSafe(at: $0, from: base.pos.vec2f) && !self.world.pillBlocksPassage(at: $0) },
+                                              cost: cost) {
+            return spot
+        }
+        // In a maze, the tank shoots the walls next to a tile to make room.
+        let most = Int(TakeParameters.active.mazeWalls)
+        guard most > 0, stocks.shells >= pillWallMinShells else { return nil }
+        var openings: [TilePos: [TilePos]] = [:]
+        guard let spot = world.pillPlacementSpot(around: base, maxPills: maxPills, excluding: excluded, allowing: possiblePillWork,
+                                                 isAllowed: { tile in
+                                                     guard self.builderIsSafe(at: tile, from: base.pos.vec2f),
+                                                           let walls = self.world.passageOpenings(at: tile, most: most) else { return false }
+                                                     openings[tile] = walls
+                                                     return true
+                                                 }, cost: cost) else { return nil }
+        return PillSpot(tile: spot.tile, preparation: spot.preparation, openings: openings[spot.tile] ?? [])
     }
 
     /// True when the tank carries a pillbox and the trees to put it down.
@@ -113,24 +153,36 @@ extension BaseCollectorBrain {
     /// does not fall within `pillWallTimeout` steps, the brain gives up the
     /// tile. Call this on each step while the tank waits on `base`.
     func shootPillWall(on base: BaseInfo, cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard buildsForts, canPlacePill, tankTile == base.pos, gameState.builderstate == 1,
-              let spot = pillSpot(around: base, fort: fortBase(near: tankTile)), spot.preparation == .shootWall else {
+        guard canPlacePill, tankTile == base.pos, gameState.builderstate == 1,
+              let spot = pillSpot(around: base, fort: fortBase(near: tankTile)) else {
             pillWallWork = nil
             return
         }
-        if let work = pillWallWork, work.tile == spot.tile {
+        // The walls that make room in a maze come first, then a wall on the
+        // pillbox tile itself.
+        let wall: TilePos
+        if let opening = spot.openings.first(where: { world.isWall(at: $0) }) {
+            wall = opening
+        } else if spot.preparation == .shootWall, buildsForts {
+            wall = spot.tile
+        } else {
+            pillWallWork = nil
+            return
+        }
+        if let work = pillWallWork, work.tile == wall {
             if tickCount - work.startTick > pillWallTimeout {
-                NSLog("[Brain] The wall at (%d, %d) did not fall — giving up the tile", spot.tile.x, spot.tile.y)
+                NSLog("[Brain] The wall at (%d, %d) did not fall — giving up the tile (%d, %d)", wall.x, wall.y,
+                      spot.tile.x, spot.tile.y)
                 failedPlacements.insert(spot.tile)
                 pillWallWork = nil
                 return
             }
         } else {
-            NSLog("[Brain] Shooting the wall at (%d, %d) for a pillbox at the base at (%d, %d)", spot.tile.x, spot.tile.y,
-                  base.pos.x, base.pos.y)
-            pillWallWork = PillWallWork(tile: spot.tile, startTick: tickCount)
+            NSLog("[Brain] Shooting the wall at (%d, %d) for a pillbox at (%d, %d) at the base at (%d, %d)", wall.x, wall.y,
+                  spot.tile.x, spot.tile.y, base.pos.x, base.pos.y)
+            pillWallWork = PillWallWork(tile: wall, startTick: tickCount)
         }
-        shoot(wall: spot.tile, cmd: cmd, gameState: gameState)
+        shoot(wall: wall, cmd: cmd, gameState: gameState)
     }
 
     /// Returns the friendly base where the tank puts its carried pillboxes

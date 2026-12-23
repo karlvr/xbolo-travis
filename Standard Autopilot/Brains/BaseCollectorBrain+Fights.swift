@@ -8,14 +8,42 @@
 import Foundation
 import BoloKit
 
+/// Where and when the brain last saw the enemy tank of a fight.
+struct FightSighting {
+    let player: Int
+    let position: Vec2f
+    /// The velocity of the tank at the sighting, in tiles per second.
+    let velocity: Vec2f
+    let tick: Int32
+}
+
 extension BaseCollectorBrain {
 
     // MARK: - Tank Fights
 
     /// The distance within which the brain fights an enemy tank.
-    var fightEngageDistance: Float { PlayStyle.current.fightEngageDistance }
+    var fightEngageDistance: Float {
+        let reach = TakeParameters.active.huntReach
+        return reach > 0 && PlayStyle.current != .hunter ? reach : PlayStyle.current.fightEngageDistance
+    }
     /// The distance beyond which the brain stops a fight.
-    var fightDisengageDistance: Float { PlayStyle.current.fightDisengageDistance }
+    var fightDisengageDistance: Float {
+        let reach = TakeParameters.active.huntReach
+        return max(fightEngageDistance + 2.5, PlayStyle.current.fightDisengageDistance, reach > 0 ? reach + 2.5 : 0)
+    }
+
+    /// Returns the number of pillboxes that the tank of `player` carries.
+    func pillsCarried(by player: Int, gameState: GSRobotGameState) -> Int {
+        return UnsafeBufferPointer(start: gameState.pills, count: Int(gameState.pillscount))
+            .filter { $0.carried && !$0.friendly && Int($0.owner) == player }.count
+    }
+
+    /// The shells that the tank needs to kill the tank of `player`: 5
+    /// armour for each hit, and one shell that misses.
+    func shellsToKill(player: Int) -> Int32 {
+        let armour = fightOrFlight.threat?.player == player ? fightOrFlight.threat?.armour ?? Float(kMaxArmor) : Float(kMaxArmor)
+        return Int32((armour / 5).rounded(.up)) + 1
+    }
     /// The armour that the tank needs to start a fight.
     var fightMinArmour: Int32 { 20 }
 
@@ -106,16 +134,26 @@ extension BaseCollectorBrain {
         default:
             break
         }
-        // A tank drops the pillboxes that it carries when it dies, and they go
-        // to the enemy, so it fights then only when it must.
-        guard mustFight || !posture.carriesPills else { return }
         guard mustFight || gameState.tankarmor >= fightMinArmour, gameState.tankshells > Int32(kLowShellsThreshold),
               gameState.tankhasboat == 0, mustFight || gameState.tick >= fightCooldownUntil else { return }
+        // An enemy tank that carries pillboxes drops them when it dies, so the
+        // tank fights it from farther away. A tank drops the pillboxes that it
+        // carries when it dies, and they go to the enemy, so a tank with
+        // pillboxes fights only when it must, or when it is as strong as an
+        // enemy that carries pillboxes too.
+        let carrierReach = TakeParameters.active.huntCarriers
         let near = world.enemyTanks
-            .map { (tank: $0, dist: distance(gameState.tankposition, $0.position)) }
-            .filter { $0.dist <= fightEngageDistance && hasClearShot(at: $0.tank, gameState: gameState) }
+            .map { (tank: $0, dist: distance(gameState.tankposition, $0.position),
+                    carries: carrierReach > 0 && pillsCarried(by: $0.player, gameState: gameState) > 0) }
+            .filter { $0.dist <= ($0.carries ? max(carrierReach, fightEngageDistance) : fightEngageDistance)
+                && hasClearShot(at: $0.tank, gameState: gameState) }
+            .filter { mustFight || !posture.carriesPills || ($0.carries && fightOrFlight.isAsStrong) }
             .min { $0.dist < $1.dist }
         guard let enemy = near else { return }
+        if enemy.carries {
+            NSLog("[Brain] The tank of player %d carries %d pillboxes", enemy.tank.player,
+                  pillsCarried(by: enemy.tank.player, gameState: gameState))
+        }
         NSLog("[Brain] Fighting the tank of player %d with %d armour against about %.0f (%@)", enemy.tank.player,
               gameState.tankarmor, enemy.tank.player == fightOrFlight.threat?.player ? fightOrFlight.threat?.armour ?? -1 : -1,
               !mustFight ? "enough armour" : (fightOrFlight.isAsStrong ? "as strong as the enemy" : "the flight costs more than the armour lasts"))
@@ -134,11 +172,20 @@ extension BaseCollectorBrain {
         if let enemy = fightTarget, hasClearShot(at: enemy, gameState: gameState) {
             fightClearTick = gameState.tick
         }
+        if let enemy = fightTarget {
+            fightSighting = FightSighting(player: enemy.player, position: enemy.position, velocity: enemy.velocity,
+                                          tick: gameState.tick)
+        } else if shootIntoForest(cmd: cmd, gameState: gameState) {
+            return
+        }
+        let carries = pillsCarried(by: fightPlayer ?? -1, gameState: gameState) > 0 && TakeParameters.active.huntCarriers > 0
+        let reach = carries ? max(fightDisengageDistance, TakeParameters.active.huntCarriers + 2.5) : fightDisengageDistance
         guard let enemy = fightTarget,
-              distance(gameState.tankposition, enemy.position) <= fightDisengageDistance,
+              distance(gameState.tankposition, enemy.position) <= reach,
               gameState.tick - fightClearTick < fightBlockedTicks,
               gameState.tankshells > Int32(kLowShellsThreshold) else {
             fightPlayer = nil
+            fightSighting = nil
             fightCooldownUntil = gameState.tick + fightCooldownTicks
             state = .scanning
             return
@@ -150,6 +197,43 @@ extension BaseCollectorBrain {
             shellPathIsClear: { from, to in world.shellPathIsClear(from: from, to: tilePosFromVec2f(to)) },
             terrainSpeed: { world.tankSpeed(on: $0) })
         fightController.act(on: situation).apply(to: cmd)
+    }
+
+    /// Fires at the point where the fight target went out of sight, when that
+    /// point is in forest, for `forestShots` seconds after the last sighting.
+    /// Forest stops a shell, and the shell cuts the forest tile, so the shots
+    /// clear the forest round the hidden tank or hit it. The tank keeps the
+    /// shells to kill the target. Returns true while the tank shoots.
+    func shootIntoForest(cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
+        let seconds = TakeParameters.active.forestShots
+        guard seconds > 0, let seen = fightSighting, seen.player == fightPlayer,
+              Float(gameState.tick - seen.tick) <= seconds * 50,
+              gameState.tankshells > shellsToKill(player: seen.player) else { return false }
+        // The hidden tank went on for about half a second into the forest.
+        // The shots cut the forest where they land, so forest next to the
+        // point counts too.
+        let ahead = seen.velocity * 0.5
+        let length = sqrtf(ahead.x * ahead.x + ahead.y * ahead.y)
+        let target = seen.position + (length > 1.5 ? ahead * (1.5 / length) : ahead)
+        let tile = tilePosFromVec2f(target)
+        guard (-1...1).contains(where: { dx in (-1...1).contains { dy in
+            world.isForestTile(at: TilePos(x: tile.x + dx, y: tile.y + dy)) } }) else { return false }
+        if gameState.tick == seen.tick + 1 {
+            NSLog("[Brain] The tank of player %d went into the forest at (%.1f, %.1f) — shooting there", seen.player,
+                  seen.position.x, seen.position.y)
+        }
+        let dist = distance(gameState.tankposition, target)
+        guard dist <= 7, world.shellPathIsClear(from: gameState.tankposition, to: tile, throughForest: true) else { return false }
+        let desired = angleTo(from: gameState.tankposition, to: target)
+        let turn = normalizeAngle(desired - gameState.tankangle)
+        let pointsAtIt = abs(turn) <= atanf(0.5 / max(dist, 1))
+        if !pointsAtIt {
+            if turn > 0 { cmd.left = true } else { cmd.right = true }
+        }
+        cmd.decelerate = true
+        if gameState.gunrange < dist { cmd.gunup = true } else if gameState.gunrange > dist + 1 { cmd.gundown = true }
+        cmd.fire = pointsAtIt && gameState.gunrange >= dist - 0.5
+        return true
     }
 
     /// The ticks after a hit in which a tank on a base fires back: 3 seconds. A

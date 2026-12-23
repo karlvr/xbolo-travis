@@ -546,6 +546,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var fightClearTick: Int32 = 0
     /// The tick before which the brain does not start a new fight.
     var fightCooldownUntil: Int32 = 0
+    /// The last sighting of the fight target, for the shots into forest
+    /// after the target goes out of sight.
+    var fightSighting: FightSighting?
     /// The work that the builder went out for last, or nil when the builder
     /// went out for nothing that the brain checks.
     var builderJob: BuilderJob? {
@@ -593,6 +596,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var ownLanding: TilePos?
     /// The tiles where the builders that the tank shot land, by player.
     var enemyLandings: [Int: EnemyLanding] = [:]
+    /// The rubble of walls that were cover against friendly pillboxes, for the
+    /// builder to mine.
+    var coverMines: Set<TilePos> = []
     /// The work at a landing tile in the state `landingWork`.
     var landingWork: LandingWork?
     /// The trip for trees in progress, if any.

@@ -1,11 +1,12 @@
 import Foundation
 
-/// Work at the tile where a new builder lands. A builder that dies comes back
-/// by parachute, slowly, to the tile where its tank was at the moment of the
-/// death. A builder that lands inside walls cannot get out. So the tank shoots
-/// a way in before its own builder lands, and the builder walls in the
-/// landing tile of an enemy builder that the tank killed: a wall on the tile
-/// itself is enough.
+/// Work at one tile on the way. A builder that dies comes back by parachute,
+/// slowly, to the tile where its tank was at the moment of the death. A
+/// builder that lands inside walls cannot get out. So the tank shoots a way in
+/// before its own builder lands, and the builder walls in the landing tile of
+/// an enemy builder that the tank killed: a wall on the tile itself is enough.
+/// The tank also shoots a wall near a friendly pillbox that an attacker could
+/// use as cover, and the builder mines the rubble.
 struct LandingWork {
     /// The kinds of work at a landing tile.
     enum Kind: Equatable {
@@ -13,6 +14,9 @@ struct LandingWork {
         case clear
         /// Wall in the landing tile of the builder of an enemy player.
         case trap(player: Int)
+        /// Shoot a wall that an attacker could fire from behind at the
+        /// friendly pillbox with this number, and mine the rubble.
+        case cover(pill: Int)
     }
 
     /// The tile where the builder lands.
@@ -32,6 +36,10 @@ struct EnemyLanding {
 }
 
 extension BaseCollectorBrain {
+
+    /// The most distance in tiles from which the tank shoots a wall that is
+    /// cover against a friendly pillbox.
+    var coverShotDistance: Float { 5 }
 
     /// The steps that the work at a landing tile may take: 60 seconds.
     var landingWorkSteps: Int { 3000 }
@@ -105,6 +113,7 @@ extension BaseCollectorBrain {
             // A way in for the own builder may start again while the builder
             // is in the air.
             if case .trap(let player) = work.kind { enemyLandings[player] = nil }
+            if case .cover = work.kind { failedPlacements.insert(work.tile) }
             landingWork = nil
         }
         for (player, landing) in enemyLandings where !enemyBuilderIsInTheAir(player: player, landing: landing) {
@@ -116,6 +125,13 @@ extension BaseCollectorBrain {
            tile.floatDistance(to: tankTile) <= landingWorkDistance, gameState.tankshells > Int32(kLowShellsThreshold) {
             NSLog("[Brain] Walls close in the landing tile (%d, %d) of the builder — opening a way", tile.x, tile.y)
             landingWork = LandingWork(tile: tile, kind: .clear, startTick: tickCount)
+            currentPath = nil
+            state = .landingWork
+            return
+        }
+        if let (pill, wall) = coverWall(gameState: gameState, tankTile: tankTile) {
+            NSLog("[Brain] Shooting the wall at (%d, %d), cover against pillbox %d", wall.x, wall.y, pill)
+            landingWork = LandingWork(tile: wall, kind: .cover(pill: pill), startTick: tickCount)
             currentPath = nil
             state = .landingWork
             return
@@ -134,6 +150,47 @@ extension BaseCollectorBrain {
             state = .landingWork
             return
         }
+    }
+
+    /// Returns the nearest wall that an attacker could fire from behind at a
+    /// friendly pillbox, with the number of that pillbox, or nil when there
+    /// is none or the tank lacks the shells for it. The tank must be able to
+    /// shoot the wall from where it is, 1.5 to `clearCover` tiles away, so it
+    /// does not drive for it. Walls where the work ended once do not count.
+    func coverWall(gameState: GSRobotGameState, tankTile: TilePos) -> (pill: Int, wall: TilePos)? {
+        let reach = TakeParameters.active.clearCover
+        guard reach > 0, world.hasOpponents, gameState.tankshells >= pillWallMinShells + Int32(kLowShellsThreshold) else { return nil }
+        var best: (pill: Int, wall: TilePos, dist: Float)?
+        for pill in world.pills where pill.ownership == .friendly && pill.armorLevel > 0
+            && pill.pos.floatDistance(to: tankTile) <= reach + 4 {
+            for wall in world.coverWalls(near: pill) where !failedPlacements.contains(wall) {
+                let d = distance(gameState.tankposition, wall.vec2f)
+                guard d >= 1.5, d <= min(reach, coverShotDistance), world.pillsThreatening(wall).isEmpty,
+                      d < best?.dist ?? .infinity,
+                      world.shellPathIsClear(from: gameState.tankposition, to: wall) else { continue }
+                best = (pill.number, wall, d)
+            }
+        }
+        return best.map { ($0.pill, $0.wall) }
+    }
+
+    /// Sends the builder to mine the nearest tile in `coverMines` that it can
+    /// reach safely, when the tank has mines. Tiles that are mined or that
+    /// hold a wall again leave the list. Returns true when the builder goes
+    /// out.
+    func layCoverMine(cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
+        coverMines = coverMines.filter { !BuilderHazards.isMined(world.tile(at: $0)) && !world.isWall(at: $0) }
+        guard gameState.tankmines > 0, gameState.builderstate == 1 else { return false }
+        let position = gameState.tankposition
+        guard let tile = coverMines.filter({
+            distance(position, $0.vec2f) <= builderReach && builderIsSafe(at: $0) && world.builderCanWalk(from: position, to: $0)
+        }).min(by: { distance(position, $0.vec2f) < distance(position, $1.vec2f) }) else { return false }
+        NSLog("[Brain] Builder: mine at (%d, %d), where a wall was cover", tile.x, tile.y)
+        coverMines.remove(tile)
+        cmd.buildercommand = .BUILDERMINE
+        cmd.builderx = Int32(tile.x)
+        cmd.buildery = Int32(tile.y)
+        return true
     }
 
     /// Returns the tiles that still need a wall so that a builder that lands
@@ -191,6 +248,24 @@ extension BaseCollectorBrain {
             if let path = currentPath, !path.isEmpty {
                 followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
             }
+        case .cover:
+            if world.isWall(at: work.tile) {
+                let dist = distance(gameState.tankposition, work.tile.vec2f)
+                guard dist >= 1.5, dist <= coverShotDistance + 1, tickCount - work.startTick <= pillWallTimeout,
+                      world.shellPathIsClear(from: gameState.tankposition, to: work.tile) else {
+                    failedPlacements.insert(work.tile)
+                    endLandingWork()
+                    return
+                }
+                shoot(wall: work.tile, cmd: cmd, gameState: gameState)
+                landingWork?.waiting = true
+                return
+            }
+            failedPlacements.insert(work.tile)
+            // The wall is rubble: the builder mines it as soon as it is free.
+            coverMines.insert(work.tile)
+            if gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL { _ = layCoverMine(cmd: cmd, gameState: gameState) }
+            endLandingWork()
         case .trap(let player):
             guard let landing = enemyLandings[player], enemyBuilderIsInTheAir(player: player, landing: landing),
                   let walls = trapWalls(around: work.tile) else {

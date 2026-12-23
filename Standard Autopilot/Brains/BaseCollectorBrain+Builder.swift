@@ -209,6 +209,8 @@ extension BaseCollectorBrain {
             // 1 tree for each 4 armour.
             NSLog("[Brain] Builder: repair pillbox at (%d, %d)", damaged.pos.x, damaged.pos.y)
             send(.BUILDERPILL, to: damaged.pos, cmd: cmd)
+        } else if layCoverMine(cmd: cmd, gameState: gameState) {
+            // The builder mines the rubble of a wall that was cover.
         } else if moat.shot == nil, let dig = moatSpot(around: base, gameState: gameState) {
             NSLog("[Brain] Builder: mine at (%d, %d) for the moat of the base at (%d, %d)", dig.x, dig.y,
                   base.pos.x, base.pos.y)
@@ -295,6 +297,8 @@ extension BaseCollectorBrain {
     /// work, as with a wall, or lacks the trees for it.
     private func startPillWork(on spot: PillSpot, cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
         let tile = spot.tile
+        // The tank shoots the walls that make room first.
+        if spot.openings.contains(where: { world.isWall(at: $0) }) { return false }
         switch spot.preparation {
         case .ready, .road:
             NSLog("[Brain] Builder: pillbox at (%d, %d)", tile.x, tile.y)

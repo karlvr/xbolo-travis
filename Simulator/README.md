@@ -242,6 +242,12 @@ of each side over the game, its reserve (`gamestats.py`).
   away. Use it for the moat: the brain logs each moat mine, each shot and
   each tile dug.
 
+- `Drills/cover.json`: the robot starts on its base, which two of its
+  pillboxes cover. Walls stand 2 to 3 tiles from one pillbox, with open
+  ground behind them, as an attacker builds them. A still target tank
+  stands far away. Use it for the rule that shoots such walls and mines the
+  rubble: the brain logs each wall and each mine.
+
 - `Drills/busy-enemy.json`: a 30-minute game on a larger map. The robot's
   home base is on the west, and the opponent's home base is near the middle.
   Two pillboxes of its owner cover each home. Five open bases lie on the
