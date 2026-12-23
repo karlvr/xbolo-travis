@@ -182,7 +182,7 @@ extension BaseCollectorBrain {
         case .navigatingToBase, .exploring, .retreatingToRefuel, .scanning:
             return true
         case .attackingBase, .refueling, .escaping, .attackingPill, .fightingTank, .buildingBoat, .angeringPill,
-             .fetchingBuilder, .gettingTrees, .defending, .shootingBuilder:
+             .fetchingBuilder, .repairingPill, .gettingTrees, .defending, .shootingBuilder:
             return false
         }
     }
@@ -295,7 +295,7 @@ extension BaseCollectorBrain {
             // A retreat waits only for a builder that can walk to the tank.
             // The tank fetches the others after the refuel.
             return fightOrFlight.threat == nil && builderBlockedSince == nil
-        case .scanning, .navigatingToBase, .attackingBase, .refueling, .exploring, .buildingBoat, .fetchingBuilder,
+        case .scanning, .navigatingToBase, .attackingBase, .refueling, .exploring, .buildingBoat, .fetchingBuilder, .repairingPill,
              .gettingTrees:
             return true
         }
@@ -434,7 +434,7 @@ extension BaseCollectorBrain {
         case .scanning, .navigatingToBase, .exploring, .retreatingToRefuel, .gettingTrees:
             return true
         case .attackingBase, .refueling, .escaping, .attackingPill, .fightingTank, .buildingBoat, .angeringPill,
-             .fetchingBuilder, .defending, .shootingBuilder:
+             .fetchingBuilder, .repairingPill, .defending, .shootingBuilder:
             return false
         }
     }

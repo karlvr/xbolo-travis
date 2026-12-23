@@ -265,7 +265,7 @@ extension BaseCollectorBrain {
         case .defending:
             return defence.map { tilePosFromVec2f(lastTankPosition) == $0.stand } ?? false
         case .navigatingToBase, .attackingBase, .retreatingToRefuel, .exploring, .escaping, .attackingPill,
-             .fightingTank, .fetchingBuilder:
+             .fightingTank, .fetchingBuilder, .repairingPill:
             return false
         }
     }

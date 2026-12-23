@@ -104,7 +104,7 @@ extension BaseCollectorBrain {
             guard !(pillAttack?.underFire ?? false) else { return }
         case .refueling:
             guard gameState.tankarmor >= fightMinArmour else { return }
-        case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .defending:
+        case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .repairingPill, .defending:
             return
         }
         guard gameState.tankarmor >= defendMinArmour, gameState.tankshells > Int32(kLowShellsThreshold),

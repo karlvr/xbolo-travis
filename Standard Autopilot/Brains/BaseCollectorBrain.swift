@@ -34,6 +34,7 @@ enum BrainState {
     case buildingBoat          // Building a boat on a river, to reach other islands
     case angeringPill          // Shooting a friendly pillbox so that it fires fast at an enemy tank
     case fetchingBuilder       // Driving to the builder, which cannot walk back to the tank
+    case repairingPill         // Driving near a badly damaged friendly pillbox, so that the builder repairs it
     case gettingTrees          // Driving to forest and sending the builder for trees that a goal needs
     case defending             // Driving to a defended base or a friendly pillbox that an enemy tank threatens, and fighting from there
     case shootingBuilder       // Standing and shooting an enemy builder that is out of its tank
@@ -481,6 +482,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             handleAngeringPill(cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .fetchingBuilder:
             handleFetchingBuilder(cmd: cmd, gameState: gameState, tankTile: tankTile)
+        case .repairingPill:
+            handleRepairingPill(cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .gettingTrees:
             handleGettingTrees(cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .defending:
@@ -670,7 +673,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         case .retreatingToRefuel:
             // A tank that hides in forest waits on purpose.
             return hidingSpot?.arrivedTick == nil
-        case .navigatingToBase, .exploring, .escaping, .fetchingBuilder:
+        case .navigatingToBase, .exploring, .escaping, .fetchingBuilder, .repairingPill:
             return true
         case .gettingTrees:
             // The tank waits next to the forest while the builder works.
@@ -717,6 +720,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             return angryPill.flatMap { world.pill(number: $0.pill)?.pos }
         case .fetchingBuilder:
             return tilePosFromVec2f(lastBuilderPosition)
+        case .repairingPill:
+            return repairTrip.flatMap { world.pill(number: $0.pill)?.pos }
         case .gettingTrees:
             return treeTrip?.forest
         case .defending:
@@ -775,6 +780,15 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             // it is cool, so the tank finishes it before anything else.
             NSLog("[Brain] Damaged pillbox %d (armour %d) first", pill.number, pill.armorLevel)
             startPillAttack(pill)
+        } else if let pill = repairTripTarget(tankTile: tankTile, gameState: gameState) {
+            // A badly damaged friendly pillbox falls to an enemy tank with a
+            // few shells: the tank drives near it, and the builder repairs it.
+            NSLog("[Brain] Driving to repair pillbox %d (armour %d)", pill.number, pill.armorLevel)
+            lastRepairTrip[pill.number] = tickCount
+            repairTrip = (pill.number, tickCount)
+            currentPath = nil
+            replanCounter = replanInterval
+            state = .repairingPill
         } else if target?.ownership != .neutral || carriesPillsToPlace, let delivery = pillDeliveryBase(tankTile: tankTile) {
             NSLog("[Brain] Taking %d pillboxes to the fort base at (%d, %d)", stocks.pills, delivery.pos.x, delivery.pos.y)
             if let fort = fortBase(near: tankTile), !baseGroup(of: fort).contains(where: { $0.number == delivery.number }) {
@@ -859,6 +873,69 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         let limit = TakeParameters.active.placeCarriedPills
         return limit > 0 && Float(stocks.pills) >= limit
     }
+
+    /// The friendly pillbox that the tank drives to repair, and the step of
+    /// the start of the drive.
+    var repairTrip: (pill: Int, tick: Int)?
+    /// The step of the last drive to repair each friendly pillbox.
+    var lastRepairTrip: [Int: Int] = [:]
+
+    /// Returns the nearest friendly pillbox with `repairTripArmour` armour or
+    /// less within `repairTripDistance` tiles and out of the builder's
+    /// reach, when the tank has trees and its builder, or nil. Each pillbox
+    /// gets one drive a minute at most.
+    func repairTripTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+        guard repairTripDistance > 0, gameState.tanktrees > 0, gameState.builderstate == 1
+        else { return nil }
+        return world.pills
+            .filter { $0.ownership == .friendly && $0.armorLevel <= repairTripArmour
+                && $0.pos.floatDistance(to: tankTile) <= repairTripDistance
+                && distance($0.pos.vec2f, gameState.tankposition) > builderReach
+                && tickCount - (lastRepairTrip[$0.number] ?? -Int.max / 2) > 3000 }
+            .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
+    }
+
+    /// Drives toward the pillbox of `repairTrip` until the builder can reach
+    /// it, and sends the builder to repair it. The drive ends when the
+    /// pillbox is repaired or lost, or after 30 seconds.
+    func handleRepairingPill(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+        guard let trip = repairTrip, let pill = world.pill(number: trip.pill), pill.ownership == .friendly,
+              pill.armorLevel <= repairTripArmour, tickCount - trip.tick <= repairTripSteps, gameState.tanktrees > 0 else {
+            repairTrip = nil
+            state = .scanning
+            return
+        }
+        if distance(pill.pos.vec2f, gameState.tankposition) <= builderReach - 1, gameState.builderstate == 1,
+           builderIsSafe(at: pill.pos), world.builderCanWalk(from: gameState.tankposition, to: pill.pos) {
+            NSLog("[Brain] Builder: repair pillbox %d at (%d, %d)", pill.number, pill.pos.x, pill.pos.y)
+            cmd.buildercommand = .BUILDERPILL
+            cmd.builderx = Int32(pill.pos.x)
+            cmd.buildery = Int32(pill.pos.y)
+            cmd.decelerate = true
+            repairTrip = nil
+            state = .scanning
+            return
+        }
+        if replanCounter >= replanInterval || currentPath == nil {
+            guard planPathToTarget(from: tankTile, to: pill.pos, breakWalls: false) else {
+                repairTrip = nil
+                state = .scanning
+                return
+            }
+        }
+        if let path = currentPath, !path.isEmpty {
+            applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance),
+                               cmd: cmd)
+        }
+    }
+
+    /// The steps that a drive to repair a pillbox may take: about a second
+    /// for each tile of `repairTripDistance`, and at least 30 seconds.
+    var repairTripSteps: Int { max(1500, Int(repairTripDistance * 60)) }
+    /// The armour at or below which a friendly pillbox gets a repair drive.
+    var repairTripArmour: Int32 { 7 }
+    /// The tiles from the tank within which it drives to repair a pillbox.
+    var repairTripDistance: Float { TakeParameters.active.repairTrips }
 
     /// The base and step of the last fill-up on a base under the tank.
     var lastTopUp: (base: Int, tick: Int)?

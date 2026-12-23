@@ -99,7 +99,7 @@ extension BaseCollectorBrain {
         case .gettingTrees, .buildingBoat:
             guard !isMovingState else { return }
         case .attackingBase, .retreatingToRefuel, .escaping, .attackingPill, .fightingTank, .angeringPill,
-             .fetchingBuilder, .shootingBuilder:
+             .fetchingBuilder, .repairingPill, .shootingBuilder:
             return
         }
         guard gameState.tankhasboat == 0, gameState.tankshells >= builderShotMinShells, gameState.tankarmor >= defendMinArmour,

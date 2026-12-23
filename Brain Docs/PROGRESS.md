@@ -1419,6 +1419,14 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     against 38.7, 1215 slow tiles off the path against 1269, and 11.44
     captures against 11.06. 48 games of 60 minutes: 47 of 48 with all
     pillboxes, in a median of 30.6 minutes.
+  - A new state, `repairingPill`: the tank drives toward a friendly pillbox
+    with 7 armour or less within `repairTrips` tiles (20) until the builder
+    can reach it, and the builder repairs it. Against the thief in 48 games
+    of 30 minutes, the thief steals 0.44 ± 0.21 fewer pillboxes (captures
+    -0.17 ± 0.26). With 60 tiles the thief steals as many as with 20, and
+    the tank holds 0.52 ± 0.46 fewer pillboxes at the end, so 20 stays. 48
+    games of 60 minutes: 47 of 48 with all pillboxes, in a median of 31.4
+    minutes. Next: a race in time against the enemy instead of a distance.
 - **Time in takes: level changes that are not in the code.** The tank stands
   still for about 8 of 30 minutes near pillboxes, for the builder and for a
   pillbox to cool. No lane roads: -0.95 ± 0.14 captures. A cost for lane
