@@ -225,7 +225,8 @@ class SteeringController {
         // next corner before it reaches it. The tank keeps its speed when it
         // does not accelerate, so this applies also while it only turns. A
         // landing never brakes.
-        if precise, let corner = nextCorner(waypoints, from: segment, tankPos: tankPos) {
+        if let corner = nextCorner(waypoints, from: segment, tankPos: tankPos),
+           precise || (TakeParameters.active.slowCornerBrake > 0 && hasSlowerGround(around: waypoints[corner.index])) {
             // On slow terrain the tank turns more slowly, so it must be slower
             // for the same corner.
             let turnRate = min(world?.turnRate(at: tilePosFromVec2f(tankPos)) ?? kRoadTurnRate,
@@ -241,6 +242,17 @@ class SteeringController {
         }
 
         return output
+    }
+
+    /// Returns true when a tile next to `tile` is water or slower than
+    /// `tile`: a tank that runs wide at a corner there loses speed.
+    private func hasSlowerGround(around tile: TilePos) -> Bool {
+        guard let world else { return false }
+        let speed = world.tankSpeed(on: tile)
+        return (-1...1).contains { dy in (-1...1).contains { dx in
+            let next = TilePos(x: tile.x + dx, y: tile.y + dy)
+            return (dx != 0 || dy != 0) && (world.isWaterTile(at: next) || world.tankSpeed(on: next) < speed)
+        } }
     }
 
     /// Returns true when the path turns back at the waypoint `index`, by more

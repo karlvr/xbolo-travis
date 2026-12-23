@@ -1413,6 +1413,12 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     ground, and plans causeways without diagonal steps on water. 48 games of
     60 minutes: 47 of 48 end with all pillboxes, in a median of 31.0 minutes,
     against 48 and 30.4 with only `damagedPillsFirst`: level.
+  - The tank brakes for a corner of its path next to water or slower ground
+    as it does near walls (`slowCornerBrake`). In 16 replays of 20 minutes:
+    2.28 heading changes per 10 tiles against 2.45, 38.1 ticks a tile
+    against 38.7, 1215 slow tiles off the path against 1269, and 11.44
+    captures against 11.06. 48 games of 60 minutes: 47 of 48 with all
+    pillboxes, in a median of 30.6 minutes.
 - **Time in takes: level changes that are not in the code.** The tank stands
   still for about 8 of 30 minutes near pillboxes, for the builder and for a
   pillbox to cool. No lane roads: -0.95 ± 0.14 captures. A cost for lane
