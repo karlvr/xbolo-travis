@@ -207,6 +207,17 @@ class WorldModel {
     private(set) var hostileBases: [BaseInfo] = []
     private(set) var neutralBases: [BaseInfo] = []
     private(set) var hasBoat: Bool = false
+    /// True when the builder can lay road on a river tile ahead of the tank:
+    /// the builder is in the tank, the tank has trees for a few tiles, and
+    /// `bridgePaths` is on. A path then counts a river tile as a road with
+    /// a wait for the builder.
+    private(set) var canBridgeRivers: Bool = false
+    /// True when the tank must get across water fast, for example to reach
+    /// a base to refuel: a river road may then use the last trees. The
+    /// owner of the world model sets it before each update.
+    var urgentCrossing = false
+    /// True when the tank has the shells to shoot mines on its path.
+    private(set) var canClearMines: Bool = false
     /// The tanks of players who are not allies, that the player sees now.
     private(set) var enemyTanks: [EnemyTank] = []
     /// The motion of the visible enemy tanks over the last ticks.
@@ -354,6 +365,12 @@ class WorldModel {
         width = Int(gameState.worldwidth)
         height = Int(gameState.worldheight)
         hasBoat = gameState.tankhasboat != 0
+        let params = TakeParameters.active
+        canClearMines = gameState.tankshells > Int32(kLowShellsThreshold) && gameState.tankhasboat == 0
+        // Forest near the tank gives the trees on the way: 4 trees each.
+        canBridgeRivers = params.bridgePaths > 0 && params.riverRoads > 0 && gameState.builderstate == 1
+            && (gameState.tanktrees >= 6 || (urgentCrossing && gameState.tanktrees >= 2)
+                || nearestForest(to: tilePosFromVec2f(gameState.tankposition), within: Self.bridgeForestReach) != nil)
         let playerList = UnsafeBufferPointer(start: gameState.players, count: Int(gameState.playerscount))
         hasOpponents = playerList.contains { $0.connected && !$0.allied }
         opponentPlayers = playerList.indices.filter { playerList[$0].connected && !playerList[$0].allied }
@@ -455,6 +472,14 @@ class WorldModel {
         return Self.classifyTile(t)
     }
 
+    /// The distance from the tank, in tiles, within which forest counts as
+    /// trees for river roads on the way.
+    static let bridgeForestReach = 8
+
+    /// The path cost of a river tile on which the builder lays road before
+    /// the tank drives on: the road, and the wait for the builder.
+    static let bridgedRiverCost: Float = 8
+
     /// Get the movement cost for pathfinding. Returns nil if impassable.
     /// Accounts for boat status: with a boat, water is cheap but stepping
     /// onto land is penalized (loses the boat). Without a boat, water is
@@ -478,8 +503,9 @@ class WorldModel {
             case .riverTile:
                 // River without a boat: very slow AND drains 1 shell + 1 mine
                 // every 15 ticks (0.3s). Treat as near-impassable so the
-                // pathfinder strongly avoids it.
-                return 20.0
+                // pathfinder strongly avoids it. A builder that lays road on
+                // it makes it a road tile, after a wait.
+                return canBridgeRivers ? Self.bridgedRiverCost : 20.0
             case .boatTile:
                 // Boat pickup! Make this attractive — slightly cheaper than road
                 // to encourage picking up boats when the path goes near water.
@@ -490,11 +516,22 @@ class WorldModel {
         }
 
         switch terrainClass(at: pos) {
-        case .passable(let cost): return cost
+        case .passable(let cost):
+            // A mine that the player sees costs a tank 15 armour. A tank
+            // with shells shoots it first, out of the range of pillboxes,
+            // and drives over the crater.
+            guard TakeParameters.active.avoidMines > 0, BuilderHazards.isMined(t) else { return cost }
+            return cost + (canClearMines && pillsThreatening(pos).isEmpty ? Self.clearedMineCost : Self.minedTileCost)
         case .impassable: return nil
         case .unknown: return 3.0  // Moderate cost — encourage exploration
         }
     }
+
+    /// The extra path cost of a tile with a mine that the player sees.
+    static let minedTileCost: Float = 40
+    /// The extra path cost of a mine that the tank shoots first: the stop
+    /// for the shot, and the crater, which is slow.
+    static let clearedMineCost: Float = 6
 
     /// Extra cost for tiles adjacent to slower or impassable terrain.
     /// The tank has TANKRADIUS=0.375, so its body clips into adjacent tiles.
@@ -825,11 +862,20 @@ class WorldModel {
                 // which costs a little time.
                 let forest = isForestTile(at: spot)
                 let score = distance(spot.vec2f, ideal) + (forest ? 1.5 : 0)
+                    + (tile(at: spot) == .riverTile ? 1.5 : 0)
                 guard score < bestScore else { continue }
-                guard tile(at: spot) != .unknownTile, !isWaterTile(at: spot),
+                // With `riverSpots`, the builder lays road on a river spot
+                // next to land first.
+                let river = tile(at: spot) == .riverTile && TakeParameters.active.riverSpots > 0
+                    && [(0, 1), (1, 0), (0, -1), (-1, 0)].contains { !isWaterTile(at: TilePos(x: spot.x + $0.0, y: spot.y + $0.1)) }
+                guard tile(at: spot) != .unknownTile, !isWaterTile(at: spot) || river,
                       !forest || TakeParameters.active.forestSpots > 0,
                       movementCost(at: spot) != nil else { continue }
-                guard hasRoomBehind(spot, awayFrom: pill.pos) else { continue }
+                // With `roadBehind`, the builder lays road on river tiles
+                // behind the spot.
+                guard TakeParameters.active.roadBehind > 0 && (!isWaterTile(at: spot) || river)
+                        ? hasRoomBehindWithRoads(spot, awayFrom: pill.pos) : hasRoomBehind(spot, awayFrom: pill.pos)
+                else { continue }
                 guard pillsThreatening(spot).allSatisfy({ $0.number == pill.number }) else { continue }
                 guard shellPathIsClear(from: spot.vec2f, to: pill.pos), accepts(spot) else { continue }
                 best = spot
@@ -1201,17 +1247,37 @@ class WorldModel {
     /// `source`, are passable land. A hit from `source` pushes a tank back
     /// that way, and water there drowns a tank without a boat.
     func hasRoomBehind(_ spot: TilePos, awayFrom source: TilePos) -> Bool {
+        let behind = tilesBehindSpot(spot, awayFrom: source)
+        return !behind.isEmpty && behind.allSatisfy { isRoomBehind($0) }
+    }
+
+    /// Returns true when the 2 tiles behind `spot`, on the side away from
+    /// `source`, are passable land or river. The builder can lay road on
+    /// the river tiles, which `riverTilesBehind(_:awayFrom:)` gives.
+    func hasRoomBehindWithRoads(_ spot: TilePos, awayFrom source: TilePos) -> Bool {
+        let behind = tilesBehindSpot(spot, awayFrom: source)
+        return !behind.isEmpty && behind.allSatisfy { isRoomBehind($0) || tile(at: $0) == .riverTile }
+    }
+
+    /// Returns the river tiles of the 2 tiles behind `spot`, on the side
+    /// away from `source`.
+    func riverTilesBehind(_ spot: TilePos, awayFrom source: TilePos) -> [TilePos] {
+        tilesBehindSpot(spot, awayFrom: source).filter { tile(at: $0) == .riverTile }
+    }
+
+    /// Returns the tiles 1 and 2 tiles behind `spot`, on the line away from
+    /// `source`, or none when `spot` is `source`.
+    func tilesBehindSpot(_ spot: TilePos, awayFrom source: TilePos) -> [TilePos] {
         let length = spot.floatDistance(to: source)
-        guard length > 0 else { return false }
+        guard length > 0 else { return [] }
         let ux = Float(spot.x - source.x) / length
         let uy = Float(spot.y - source.y) / length
-        for step in [Float(1), 2] {
-            let behind = tilePosFromVec2f(Vec2f(x: spot.vec2f.x + ux * step, y: spot.vec2f.y + uy * step))
-            if tile(at: behind) == .unknownTile || isWaterTile(at: behind) || movementCost(at: behind) == nil {
-                return false
-            }
-        }
-        return true
+        return [Float(1), 2].map { tilePosFromVec2f(Vec2f(x: spot.vec2f.x + ux * $0, y: spot.vec2f.y + uy * $0)) }
+    }
+
+    /// Returns true when the tank can back onto `pos` without a road first.
+    private func isRoomBehind(_ pos: TilePos) -> Bool {
+        tile(at: pos) != .unknownTile && !isWaterTile(at: pos) && movementCost(at: pos) != nil
     }
 
     /// Returns the highest turn rate of the tank on `pos`, in radians per

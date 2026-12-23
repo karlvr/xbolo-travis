@@ -34,6 +34,7 @@ enum BrainState {
     case buildingBoat          // Building a boat on a river, to reach other islands
     case angeringPill          // Shooting a friendly pillbox so that it fires fast at an enemy tank
     case fetchingBuilder       // Driving to the builder, which cannot walk back to the tank
+    case landingWork           // Opening a way to the landing tile of the own builder, or walling in that of an enemy builder
     case repairingPill         // Driving near a badly damaged friendly pillbox, so that the builder repairs it
     case gettingTrees          // Driving to forest and sending the builder for trees that a goal needs
     case defending             // Driving to a defended base or a friendly pillbox that an enemy tank threatens, and fighting from there
@@ -296,6 +297,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         }
         if lastBuilderState != 0 && gameState.builderstate == 0 && wasAlive {
             NSLog("[Brain] Builder lost")
+            noteOwnBuilderDeath(gameState: gameState)
         }
         lastBuilderState = gameState.builderstate
         wasAlive = true
@@ -312,6 +314,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         world.openBlockedTiles(at: tickCount)
 
         // Update world model
+        world.urgentCrossing = isUrgentCrossing(gameState: gameState)
         world.update(from: gameState)
         gameTick = gameState.tick
         explorationMemory.noteView(from: tilePosFromVec2f(gameState.tankposition), at: tickCount)
@@ -453,6 +456,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         considerDefending(gameState: gameState, tankTile: tankTile)
         considerFetchingBuilder(gameState: gameState, tankTile: tankTile)
         considerShootingBuilder(gameState: gameState, tankTile: tankTile)
+        considerLandingWork(gameState: gameState, tankTile: tankTile)
         considerBaseOnTheWay(tankTile: tankTile)
         noteSlowGroundOffPath(gameState: gameState, tankTile: tankTile)
 
@@ -484,6 +488,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             handleFetchingBuilder(cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .repairingPill:
             handleRepairingPill(cmd: cmd, gameState: gameState, tankTile: tankTile)
+        case .landingWork:
+            handleLandingWork(cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .gettingTrees:
             handleGettingTrees(cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .defending:
@@ -575,6 +581,20 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The wall that the tank shoots to rubble so that the builder can put a
     /// pillbox there, or nil.
     var pillWallWork: PillWallWork?
+    /// The moat work round fort bases: the mined tiles that the tank shoots
+    /// to craters, and the number of tiles dug.
+    var moat = MoatWork()
+    /// The last firing spot of an attack on each pillbox, by number.
+    var lastFiringSpots: [Int: TilePos] = [:]
+    /// The last mine on a path that the tank shot at, for the log.
+    var lastShotMine: TilePos?
+    /// The tile where the own builder lands after its death, while it is in
+    /// the air.
+    var ownLanding: TilePos?
+    /// The tiles where the builders that the tank shot land, by player.
+    var enemyLandings: [Int: EnemyLanding] = [:]
+    /// The work at a landing tile in the state `landingWork`.
+    var landingWork: LandingWork?
     /// The trip for trees in progress, if any.
     var treeTrip: TreeTrip?
     /// The step count before which the brain does not start a trip for trees.
@@ -673,7 +693,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         case .retreatingToRefuel:
             // A tank that hides in forest waits on purpose.
             return hidingSpot?.arrivedTick == nil
-        case .navigatingToBase, .exploring, .escaping, .fetchingBuilder, .repairingPill:
+        case .navigatingToBase, .exploring, .escaping, .fetchingBuilder, .repairingPill, .landingWork:
             return true
         case .gettingTrees:
             // The tank waits next to the forest while the builder works.
@@ -722,6 +742,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             return tilePosFromVec2f(lastBuilderPosition)
         case .repairingPill:
             return repairTrip.flatMap { world.pill(number: $0.pill)?.pos }
+        case .landingWork:
+            return landingWork?.tile
         case .gettingTrees:
             return treeTrip?.forest
         case .defending:
@@ -891,8 +913,27 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             .filter { $0.ownership == .friendly && $0.armorLevel <= repairTripArmour
                 && $0.pos.floatDistance(to: tankTile) <= repairTripDistance
                 && distance($0.pos.vec2f, gameState.tankposition) > builderReach
-                && tickCount - (lastRepairTrip[$0.number] ?? -Int.max / 2) > 3000 }
+                && tickCount - (lastRepairTrip[$0.number] ?? -Int.max / 2) > 3000
+                && winsRepairRace(for: $0, gameState: gameState) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
+    }
+
+    /// Returns true when the tank can reach `pill` before a visible enemy
+    /// tank can reach it and shoot it down, with a margin of 5 seconds, or
+    /// when the player sees no enemy tank. The tank drives at about 2 tiles
+    /// a second, an enemy tank at grass speed, and each shell takes one
+    /// armour off the pillbox, about 3 shells a second.
+    func winsRepairRace(for pill: PillInfo, gameState: GSRobotGameState) -> Bool {
+        let ours = distance(pill.pos.vec2f, gameState.tankposition) / 2.0
+        let theirs = world.enemyTanks
+            .map { distance($0.position, pill.pos.vec2f) / kGrassMaxSpeed + Float(pill.armorLevel) / 3 }
+            .min()
+        guard let theirs, ours > theirs + 5 else { return true }
+        NSLog("[Brain] No drive to repair pillbox %d: an enemy tank gets there first (%.0f s against %.0f s)",
+              pill.number, ours, theirs)
+        // Look again in about 10 seconds.
+        lastRepairTrip[pill.number] = tickCount - 2500
+        return false
     }
 
     /// Drives toward the pillbox of `repairTrip` until the builder can reach
@@ -901,6 +942,15 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     func handleRepairingPill(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
         guard let trip = repairTrip, let pill = world.pill(number: trip.pill), pill.ownership == .friendly,
               pill.armorLevel <= repairTripArmour, tickCount - trip.tick <= repairTripSteps, gameState.tanktrees > 0 else {
+            repairTrip = nil
+            state = .scanning
+            return
+        }
+        // A way in under the fire of a hostile pillbox costs the tank more
+        // than the repair is worth: the tank tries again later.
+        if let threat = world.pillsThreatening(tankTile).first {
+            NSLog("[Brain] Pillbox %d fires on the way to repair pillbox %d — trying again later", threat.number, pill.number)
+            lastRepairTrip[pill.number] = tickCount + repairUnderFirePause
             repairTrip = nil
             state = .scanning
             return
@@ -932,6 +982,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The steps that a drive to repair a pillbox may take: about a second
     /// for each tile of `repairTripDistance`, and at least 30 seconds.
     var repairTripSteps: Int { max(1500, Int(repairTripDistance * 60)) }
+    /// The extra steps before another drive to repair a pillbox, after a
+    /// drive that came under the fire of a hostile pillbox: 2 minutes.
+    var repairUnderFirePause: Int { 6000 }
     /// The armour at or below which a friendly pillbox gets a repair drive.
     var repairTripArmour: Int32 { 7 }
     /// The tiles from the tank within which it drives to repair a pillbox.
@@ -950,12 +1003,14 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// less within `damagedPillDistance` tiles that the tank can finish
     /// with its armour and shells, or nil.
     func damagedPillTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
-        // The attack itself refuses a tank with too little armour.
+        // The attack itself refuses a tank with too little armour. A pillbox
+        // whose attack the tank abandoned waits as for any target.
         guard TakeParameters.active.damagedPillsFirst > 0,
               gameState.tankarmor > Int32(pillAttackMinArmour) - 10 else { return nil }
         return world.pills
             .filter { $0.ownership == .hostile && $0.armorLevel > 0 && $0.armorLevel <= damagedPillArmour
                 && $0.pos.floatDistance(to: tankTile) <= damagedPillDistance
+                && tickCount >= (pillRetryAfter[$0.pos] ?? 0)
                 && canFinish($0, interval: PillHeatTracker.calmInterval, gameState: gameState) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
     }
@@ -1536,6 +1591,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // Shoot the wall that the builder needs for the next pillbox.
         if let base = refuelBase {
             shootPillWall(on: base, cmd: cmd, gameState: gameState, tankTile: tankTile)
+            shootMoatMine(near: base, cmd: cmd, gameState: gameState, tankTile: tankTile)
         }
 
         // Wait until fully restocked — especially armor, since we

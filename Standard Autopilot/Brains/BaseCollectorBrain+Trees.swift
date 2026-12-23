@@ -68,7 +68,10 @@ extension BaseCollectorBrain {
     /// The distance in tiles within which a trip for trees looks for forest.
     var treeTripReach: Int { 20 }
     /// The highest path cost of a trip to a forest tile.
-    var treeTripMaxCost: Float { 50 }
+    var treeTripMaxCost: Float { TakeParameters.active.treeTripMaxCost }
+    /// The distance in tiles from the target of the tank within which
+    /// forest is on the way to the target.
+    var treeStopReach: Int { 14 }
     /// The distance in tiles within which a tank with nothing else to do
     /// looks for forest.
     var idleTreeTripReach: Int { 60 }
@@ -91,7 +94,7 @@ extension BaseCollectorBrain {
     var treeTripRetrySteps: Int { 1500 }
     /// The number of forest tiles that the brain plans a path to when a trip
     /// starts.
-    var treeTripCandidates: Int { 3 }
+    var treeTripCandidates: Int { Int(TakeParameters.active.treeTripCandidates) }
     /// The distance in tiles from a forest tile within which a path costs
     /// less, while the tank has fewer trees than `treeBudget`. The
     /// builder reaches forest within `passingTreeReach`.
@@ -114,7 +117,7 @@ extension BaseCollectorBrain {
         case .navigatingToBase:
             return targetBase?.ownership == .hostile
         case .scanning, .attackingBase, .retreatingToRefuel, .refueling, .escaping, .fightingTank, .buildingBoat,
-             .angeringPill, .fetchingBuilder, .repairingPill, .gettingTrees, .defending, .shootingBuilder:
+             .angeringPill, .fetchingBuilder, .repairingPill, .landingWork, .gettingTrees, .defending, .shootingBuilder:
             return false
         }
     }
@@ -138,10 +141,13 @@ extension BaseCollectorBrain {
     /// Starts a trip for trees when `pillAttack` needs walls or a blocker
     /// pillbox that the tank cannot pay for. Returns true when the trip
     /// started.
-    func startTreeTripForTake(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+    /// - Parameter target: The pillbox that the tank attacks. Forest near it
+    ///   is on the way, so a trip there may cost more.
+    func startTreeTripForTake(toward target: TilePos, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         let needed = gameState.tankpillcount > 0 ? pillTrees : Int32(2 * wallTakeWalls)
         guard gameState.tanktrees < needed else { return false }
-        return startTreeTrip(needed: needed, resumesPillAttack: true, gameState: gameState, tankTile: tankTile)
+        return startTreeTrip(needed: needed, resumesPillAttack: true, toward: target, gameState: gameState,
+                             tankTile: tankTile)
     }
 
     /// Starts a trip for trees when the tank carries pillboxes that the
@@ -174,8 +180,11 @@ extension BaseCollectorBrain {
     /// pillbox, or soon after a trip that failed.
     /// - Parameter isIdle: True when the tank has nothing else to do, so that
     ///   it also goes to forest that is far away.
-    func startTreeTrip(needed: Int32, resumesPillAttack: Bool, isIdle: Bool = false, gameState: GSRobotGameState,
-                       tankTile: TilePos) -> Bool {
+    /// - Parameter target: The place that the tank drives to after the trip,
+    ///   or nil. Safe forest within `treeStopReach` tiles of it is on the
+    ///   way: the trip may cost as much more as the drive to the target.
+    func startTreeTrip(needed: Int32, resumesPillAttack: Bool, isIdle: Bool = false, toward target: TilePos? = nil,
+                       gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         guard tickCount >= treeTripBlockedUntil, gameState.builderstate == 1, gameState.tankhasboat == 0,
               world.pillsThreatening(tankTile).isEmpty else { return false }
         let candidates = world.forestTiles(near: tankTile, within: treeTripReach)
@@ -183,15 +192,30 @@ extension BaseCollectorBrain {
             .prefix(treeTripCandidates)
             .map { (tile: $0, maxCost: treeTripMaxCost) }
         let farCandidates = isIdle ? distantForest(from: tankTile).map { (tile: $0, maxCost: idleTreeTripMaxCost) } : []
-        for (forest, maxCost) in candidates + farCandidates {
-            guard planPathToTarget(from: tankTile, to: forest), let path = currentPath,
-                  path.totalCost <= maxCost else { continue }
+        var stopCandidates: [(tile: TilePos, maxCost: Float)] = []
+        if let target, TakeParameters.active.treeStops > 0 {
+            // A tile of grass costs 4/3 in a path.
+            let drive = target.floatDistance(to: tankTile) * 4 / 3
+            stopCandidates = world.forestTiles(near: target, within: treeStopReach)
+                .filter { tile in !failedRoads.contains(tile) && world.pillsThreatening(tile).isEmpty
+                    && builderIsSafe(at: tile, from: tile.vec2f) && !candidates.contains { $0.tile == tile } }
+                .sorted { $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile) }
+                .prefix(treeTripCandidates)
+                .map { (tile: $0, maxCost: treeTripMaxCost + drive) }
+        }
+        var cheapest: Float = .infinity
+        for (forest, maxCost) in candidates + stopCandidates + farCandidates {
+            guard planPathToTarget(from: tankTile, to: forest), let path = currentPath else { continue }
+            cheapest = min(cheapest, path.totalCost)
+            guard path.totalCost <= maxCost else { continue }
             NSLog("[Brain] Going for trees at (%d, %d), has %d, needs %d", forest.x, forest.y, gameState.tanktrees, needed)
             treeTrip = TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, treeBudget)),
                                 neededTrees: needed, startTick: tickCount, resumesPillAttack: resumesPillAttack)
             state = .gettingTrees
             return true
         }
+        NSLog("[Brain] No trip for trees: %d forest tiles near, %d near the target, cheapest path %.0f",
+              candidates.count, stopCandidates.count, cheapest)
         currentPath = nil
         treeTripBlockedUntil = tickCount + treeTripRetrySteps
         return false

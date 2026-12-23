@@ -20,6 +20,8 @@ struct BuilderShot {
     /// `defending`, `gettingTrees` and `buildingBoat` go on where they were.
     /// Other goals start again from `scanning`.
     let resumeState: BrainState
+    /// The last position at which the tank saw the builder.
+    var lastSeen: Vec2f?
 }
 
 extension BaseCollectorBrain {
@@ -46,8 +48,9 @@ extension BaseCollectorBrain {
     /// The distance in tiles between the point where a shell explodes and a
     /// builder, within which the tank fires.
     var builderShotTolerance: Float { 0.3 }
-    /// The steps for which the tank shoots one builder before it gives up.
-    var builderShotTicks: Int { 400 }
+    /// The steps for which the tank shoots one builder before it gives up:
+    /// more when it may drive to the builder first.
+    var builderShotTicks: Int { TakeParameters.active.huntBuilders > 0 ? 750 : 400 }
     /// The steps without a shell at the builder after which the tank gives it
     /// up. A builder that walks back to its tank from far away is out of the
     /// reach of a shell.
@@ -58,6 +61,12 @@ extension BaseCollectorBrain {
     /// The steps after a builder walked out of reach for which the tank does
     /// not shoot the builder of the same player.
     var builderShotShortPauseTicks: Int { 250 }
+    /// The steps after a shell within which a builder that dies counts as
+    /// killed by it.
+    var builderKillTicks: Int { 100 }
+    /// The least distance in tiles from its tank at which a builder that goes
+    /// out of sight counts as killed.
+    var builderKillTankDistance: Float { 1.5 }
     /// The least shells with which the tank shoots a builder.
     var builderShotMinShells: Int32 { 8 }
     /// The least distance in tiles between the point where a shell explodes
@@ -71,14 +80,37 @@ extension BaseCollectorBrain {
     /// tile, and not paused after a failed shot. The nearest comes first.
     func builderTarget(gameState: GSRobotGameState) -> EnemyBuilder? {
         let tank = gameState.tankposition
+        // The tank hunts only from travel: a refuelling tank or a defender
+        // stays where it is.
+        let hunt = [.scanning, .navigatingToBase, .exploring].contains(state) ? TakeParameters.active.huntBuilders : 0
         return world.enemyBuilders
             .filter { builder in
                 let dist = distance(tank, builder.position)
-                return !builder.isParachute && dist >= builderShotMinDistance && dist <= builderShotMaxDistance
-                    && tickCount >= builderShotPausedUntil[builder.player, default: 0]
+                guard !builder.isParachute, dist >= builderShotMinDistance,
+                      tickCount >= builderShotPausedUntil[builder.player, default: 0] else { return false }
+                // With `huntBuilders`, the tank drives to a builder farther
+                // away, out of the range of hostile pillboxes.
+                if hunt > 0, dist <= hunt, world.pillsThreatening(tilePosFromVec2f(builder.position)).isEmpty {
+                    return true
+                }
+                return dist <= builderShotMaxDistance
                     && world.shellPathIsClear(from: tank, to: tilePosFromVec2f(builder.position))
             }
-            .min { distance(tank, $0.position) < distance(tank, $1.position) }
+            .min { builderShotScore($0, from: tank) < builderShotScore($1, from: tank) }
+    }
+
+    /// Returns the cost of a shot at `builder` from `tank`: its distance in
+    /// tiles, less for a builder that stands at work, and less again for one
+    /// near a friendly pillbox, where it builds walls or a pillbox to attack
+    /// it. The lowest cost comes first.
+    func builderShotScore(_ builder: EnemyBuilder, from tank: Vec2f) -> Float {
+        var score = distance(tank, builder.position)
+        if (builder.stillTicks ?? 0) >= 5 { score -= 3 }
+        if world.pills.contains(where: { $0.ownership == .friendly && $0.armorLevel > 0
+            && distance($0.pos.vec2f, builder.position) <= 4 }) {
+            score -= 4
+        }
+        return score
     }
 
     /// Starts to shoot an enemy builder (`builderTarget`) when the tank is
@@ -99,7 +131,7 @@ extension BaseCollectorBrain {
         case .gettingTrees, .buildingBoat:
             guard !isMovingState else { return }
         case .attackingBase, .retreatingToRefuel, .escaping, .attackingPill, .fightingTank, .angeringPill,
-             .fetchingBuilder, .repairingPill, .shootingBuilder:
+             .fetchingBuilder, .repairingPill, .landingWork, .shootingBuilder:
             return
         }
         guard gameState.tankhasboat == 0, gameState.tankshells >= builderShotMinShells, gameState.tankarmor >= defendMinArmour,
@@ -138,9 +170,18 @@ extension BaseCollectorBrain {
         }
         guard let builder = world.enemyBuilders.first(where: { $0.player == shot.player }), !builder.isParachute else {
             NSLog("[Brain] The builder of player %d is gone", shot.player)
+            // A builder that goes back into its tank goes out of sight at the
+            // tank. One that goes out of sight away from the tank, soon after a
+            // shell, died, and comes back by parachute.
+            if tickCount - shot.lastFireTick <= builderKillTicks, let seen = shot.lastSeen,
+               let tank = world.enemyTanks.first(where: { $0.player == shot.player }),
+               distance(seen, tank.position) > builderKillTankDistance {
+                noteEnemyBuilderKill(player: shot.player)
+            }
             endBuilderShot(pause: 0)
             return
         }
+        builderShot?.lastSeen = builder.position
         let tank = OwnTank(gameState: gameState)
         let builderTile = tilePosFromVec2f(builder.position)
         let dist = distance(tank.position, builder.position)
@@ -148,6 +189,28 @@ extension BaseCollectorBrain {
             NSLog("[Brain] No hit on the builder of player %d in time — giving it up", shot.player)
             endBuilderShot(pause: builderShotPauseTicks)
             return
+        }
+        // With `huntBuilders`, the tank drives toward a builder that is too
+        // far or behind cover, out of the range of hostile pillboxes.
+        let hunt = shot.resumeState == .scanning ? TakeParameters.active.huntBuilders : 0
+        if hunt > 0, dist <= hunt + 2, world.pillsThreatening(builderTile).isEmpty,
+           dist > builderShotFireDistance - 1 || !world.shellPathIsClear(from: tank.position, to: builderTile) {
+            if !world.pillsThreatening(tankTile).isEmpty {
+                NSLog("[Brain] The way to the builder of player %d is under fire", shot.player)
+                endBuilderShot(pause: builderShotPauseTicks)
+                return
+            }
+            if currentPath == nil || replanCounter >= replanInterval || currentPath?.waypoints.last != builderTile {
+                guard planPathToTarget(from: tankTile, to: builderTile, breakWalls: false) else {
+                    endBuilderShot(pause: builderShotShortPauseTicks)
+                    return
+                }
+            }
+            if let path = currentPath, !path.isEmpty {
+                followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
+                builderShot?.lastFireTick = tickCount
+                return
+            }
         }
         guard dist >= 1.0, dist <= builderShotGiveUpDistance,
               world.shellPathIsClear(from: tank.position, to: builderTile) else {

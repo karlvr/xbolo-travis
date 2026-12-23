@@ -1456,6 +1456,50 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   minutes of `everard-island` against 29, and all bases in 10.4 and 15.7
   minutes against 4.8 and 4.3. Bases are the supply for pillbox takes. The
   change is in `build/bench/alone2.patch`.
+- **Terrain work and enemy builders.** The changes below are measured
+  together against the commit before them (`6737dbb`). Alone, in one-hour
+  games on Everard Island, the tank takes all 16 pillboxes in 48 of 48 games,
+  median 31.3 minutes against 32.5, with 1.71 deaths per game. Against the
+  thief (48 games), 10.33 captures against 10.17, and the thief takes 0.83
+  pillboxes against 0.92. Tournament and pillbox duels against the build
+  without hunting and landing work are level (-0.00 ± 0.14 and +0.07 ± 0.26
+  bases held over the game).
+  - Later sorties on a pillbox plan walls again: before, the first plan
+    turned every later sortie into a plain attack. The brain keeps the last
+    firing spot of each pillbox for a sortie that finds none, and a live
+    friendly pillbox counts as a wall in plans. Without these two, pillbox 0
+    stayed untaken in 6 of 48 one-hour games.
+  - A firing spot may have river behind it: the builder lays road there.
+    Wall plans may hold up to 20 road tiles and 4 carried pillboxes; a large
+    plan makes a pillbox cost more, not out of reach. A tank without the
+    trees for the rest of a plan gets them and comes back.
+  - Plain attacks pave the slow tiles of the way in, within the range of the
+    pillbox. On the way elsewhere, the builder paves rubble and swamp only on
+    tiles that the tank crossed twice, or under fire; river always.
+  - A path counts a river tile at 8, not 20, when the builder can bridge it:
+    6 trees, or forest within 8 tiles; on an urgent crossing (refuelling,
+    escape, 13 armour or 5 shells or less), 2 trees and the trees kept for a
+    pillbox. Before a river tile without trees, the builder takes trees from
+    forest nearby. A seen mine costs 6 when the tank can shoot it first,
+    else 40, and the tank shoots a mine on its path from 2.2 to 5 tiles.
+  - While other players are in the game, the builder lays up to 12 mines
+    round a base that 2 pillboxes cover: first on the firing ring of those
+    pillboxes, then on the tiles for walls next to them, then forest and
+    road. The moat (a row of mines next to water, set off with one shot) is
+    off (`fortMoat` 0): in duels, 8 of 8 shots did not set the mine off.
+  - From travel, the tank drives to an enemy builder within 12 tiles
+    (`huntBuilders`), first one that stands at work near a friendly
+    pillbox. In the worker arena (64 games) it killed 18 builders against
+    12; the extra shells went to fights with the target tank.
+  - A builder that dies lands, by parachute at 0.375 tiles a second, on the
+    tile of its tank at the death. The tank shoots a way in when walls close
+    in the landing tile of its own builder, and its builder walls in the
+    landing tile of an enemy builder that it killed (`landingWork`). No
+    drill tests this yet: in the worker arena the enemy tank stays on the
+    landing tile, and duels had 3 kills with a landing tile.
+  - A drive to repair a friendly pillbox ends under the fire of a hostile
+    pillbox and waits 2 minutes. Before, one game drove 13 times through
+    the range of pillbox 13.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.

@@ -49,12 +49,15 @@ extension BaseCollectorBrain {
     /// threatened base comes before any pillbox, and among bases or
     /// pillboxes the nearest to the tank comes first. The player sees enemy
     /// tanks near its own tank and near its pillboxes.
-    func threatenedAsset(gameState: GSRobotGameState, tankTile: TilePos) -> (defence: Defence, enemy: EnemyTank)? {
+    func threatenedAsset(gameState: GSRobotGameState, tankTile: TilePos) -> (defence: Defence, enemy: Threat)? {
         let tank = gameState.tankposition
-        func nearestEnemy(to tile: TilePos) -> EnemyTank? {
-            return world.enemyTanks
-                .filter { distance($0.position, tile.vec2f) <= defendThreatDistance }
-                .min { distance($0.position, tile.vec2f) < distance($1.position, tile.vec2f) }
+        func nearestEnemy(to tile: TilePos) -> Threat? {
+            if let enemy = world.enemyTanks
+                .filter({ distance($0.position, tile.vec2f) <= defendThreatDistance })
+                .min(by: { distance($0.position, tile.vec2f) < distance($1.position, tile.vec2f) }) {
+                return Threat(player: enemy.player, position: enemy.position, isBuilder: false)
+            }
+            return nearestEnemyBuilder(to: tile)
         }
         let bases = defendedBases
             .filter { distance(tank, $0.pos.vec2f) <= defendReach }
@@ -73,6 +76,25 @@ extension BaseCollectorBrain {
             }
         }
         return nil
+    }
+
+    /// An enemy tank or builder near a friendly base or pillbox.
+    struct Threat {
+        let player: Int
+        let position: Vec2f
+        /// True when the threat is a builder. A builder near a friendly base
+        /// or pillbox may build walls or a pillbox of its own there.
+        let isBuilder: Bool
+    }
+
+    /// Returns the enemy builder within `defendThreatDistance` tiles of
+    /// `tile` that is nearest to it, when `defendFromBuilders` is on, or nil.
+    func nearestEnemyBuilder(to tile: TilePos) -> Threat? {
+        guard TakeParameters.active.defendFromBuilders > 0 else { return nil }
+        return world.enemyBuilders
+            .filter { !$0.isParachute && distance($0.position, tile.vec2f) <= defendThreatDistance }
+            .min { distance($0.position, tile.vec2f) < distance($1.position, tile.vec2f) }
+            .map { Threat(player: $0.player, position: $0.position, isBuilder: true) }
     }
 
     /// Returns the free land tile within 2 tiles of `anchor` that is nearest
@@ -104,7 +126,7 @@ extension BaseCollectorBrain {
             guard !(pillAttack?.underFire ?? false) else { return }
         case .refueling:
             guard gameState.tankarmor >= fightMinArmour else { return }
-        case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .repairingPill, .defending:
+        case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .repairingPill, .landingWork, .defending:
             return
         }
         guard gameState.tankarmor >= defendMinArmour, gameState.tankshells > Int32(kLowShellsThreshold),
@@ -116,8 +138,9 @@ extension BaseCollectorBrain {
         case .base: what = "base"
         case .pill(let number): what = "pillbox \(number)"
         }
-        NSLog("[Brain] Defending the %@ at (%d, %d): the tank of player %d is %.1f tiles from it", what,
-              threat.defence.anchor.x, threat.defence.anchor.y, threat.enemy.player,
+        NSLog("[Brain] Defending the %@ at (%d, %d): the %@ of player %d is %.1f tiles from it", what,
+              threat.defence.anchor.x, threat.defence.anchor.y, threat.enemy.isBuilder ? "builder" : "tank",
+              threat.enemy.player,
               distance(threat.enemy.position, threat.defence.anchor.vec2f))
         defence = threat.defence
         state = .defending
@@ -147,12 +170,13 @@ extension BaseCollectorBrain {
             endDefence()
             return
         }
-        if world.enemyTanks.contains(where: { distance($0.position, current.anchor.vec2f) <= defendThreatDistance }) {
+        if world.enemyTanks.contains(where: { distance($0.position, current.anchor.vec2f) <= defendThreatDistance })
+            || nearestEnemyBuilder(to: current.anchor) != nil {
             current.threatTick = tickCount
             defence = current
         }
         if tickCount - current.threatTick > defendHoldTicks {
-            NSLog("[Brain] No enemy tank near (%d, %d) — ending the defence", current.anchor.x, current.anchor.y)
+            NSLog("[Brain] No enemy tank or builder near (%d, %d) — ending the defence", current.anchor.x, current.anchor.y)
             endDefence()
             return
         }

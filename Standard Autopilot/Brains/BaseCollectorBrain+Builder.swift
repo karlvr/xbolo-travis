@@ -182,7 +182,7 @@ extension BaseCollectorBrain {
         case .navigatingToBase, .exploring, .retreatingToRefuel, .scanning:
             return true
         case .attackingBase, .refueling, .escaping, .attackingPill, .fightingTank, .buildingBoat, .angeringPill,
-             .fetchingBuilder, .repairingPill, .gettingTrees, .defending, .shootingBuilder:
+             .fetchingBuilder, .repairingPill, .landingWork, .gettingTrees, .defending, .shootingBuilder:
             return false
         }
     }
@@ -209,6 +209,15 @@ extension BaseCollectorBrain {
             // 1 tree for each 4 armour.
             NSLog("[Brain] Builder: repair pillbox at (%d, %d)", damaged.pos.x, damaged.pos.y)
             send(.BUILDERPILL, to: damaged.pos, cmd: cmd)
+        } else if moat.shot == nil, let dig = moatSpot(around: base, gameState: gameState) {
+            NSLog("[Brain] Builder: mine at (%d, %d) for the moat of the base at (%d, %d)", dig.x, dig.y,
+                  base.pos.x, base.pos.y)
+            moat.mined.insert(dig)
+            moat.ordered[dig] = tickCount
+            send(.BUILDERMINE, to: dig, cmd: cmd)
+        } else if let mine = fortMineSpot(around: base, gameState: gameState) {
+            NSLog("[Brain] Builder: mine at (%d, %d) round the base at (%d, %d)", mine.x, mine.y, base.pos.x, base.pos.y)
+            send(.BUILDERMINE, to: mine, cmd: cmd)
         } else if gameState.tanktrees < treeBudget,
                   let forest = roadSpot(from: position, forestOnly: true)
                     ?? world.nearestForest(to: tankTile, within: Int(builderReach)),
@@ -222,6 +231,64 @@ extension BaseCollectorBrain {
             send(.BUILDERROAD, to: tile, cmd: cmd)
         }
     }
+
+    /// Returns a tile near the friendly `base` for a mine, or nil when the
+    /// builder lays no mine there. Mines go round a base that friendly
+    /// pillboxes cover, while other players are in the game, up to
+    /// `TakeParameters.fortMines`. The tiles that an attacker of those
+    /// pillboxes uses come first: the firing ring of each pillbox, where a
+    /// tank stops to shoot, and the tiles near it, where a builder builds
+    /// walls. An enemy builder that walks onto a mine dies. Then come forest
+    /// tiles, where enemy builders get trees, with
+    /// `TakeParameters.forestMines`, and road tiles near the base: enemy
+    /// tanks drive on roads. A tile that the
+    /// tank drove onto stays free, so that the tank keeps its own ways in and
+    /// out.
+    func fortMineSpot(around base: BaseInfo, gameState: GSRobotGameState) -> TilePos? {
+        let limit = Int(TakeParameters.active.fortMines)
+        let guards = world.pills.filter { $0.ownership == .friendly && $0.armorLevel > 0
+            && $0.pos.floatDistance(to: base.pos) <= WorldModel.pillRange }
+        guard limit > 0, world.hasOpponents, gameState.tankmines >= Int32(kMaxMines / 2), gameState.builderstate == 1,
+              guards.count >= 2 else { return nil }
+        let position = gameState.tankposition
+        let reach = Self.fortMineReach
+        var mined = 0
+        var spots: [(tile: TilePos, score: Float)] = []
+        for dy in -reach...reach {
+            for dx in -reach...reach {
+                let tile = TilePos(x: base.pos.x + dx, y: base.pos.y + dy)
+                let d = tile.floatDistance(to: base.pos)
+                guard d >= 2, d <= Float(reach) else { continue }
+                let kind = world.tile(at: tile)
+                if BuilderHazards.isMined(kind) { mined += 1; continue }
+                // Forest near the fort is where enemy builders get trees.
+                let forest = kind == .forestTile && TakeParameters.active.forestMines > 0
+                guard forest || [.roadTile, .grassTile, .swampTile, .rubbleTile, .craterTile].contains(kind),
+                      world.base(at: tile) == nil, !world.pills.contains(where: { $0.pos == tile }),
+                      traffic.count(at: tile) == 0, !failedRoads.contains(tile), !moat.mined.contains(tile) else { continue }
+                // The firing ring of a guard pillbox, where the tank of an
+                // attacker can back away, and the tiles for its walls.
+                let ring = guards.contains { pill in
+                    let r = tile.floatDistance(to: pill.pos)
+                    return r >= kMaxRange - 0.7 && r <= kMaxRange && world.hasRoomBehind(tile, awayFrom: pill.pos)
+                }
+                let wallTile = guards.contains { pill in
+                    let r = tile.floatDistance(to: pill.pos)
+                    return r >= 1.5 && r <= 3.6
+                }
+                let score: Float = (ring ? 0 : wallTile ? 10 : forest ? 15 : kind == .roadTile ? 20 : 30) + d
+                spots.append((tile, score))
+            }
+        }
+        guard mined < limit else { return nil }
+        return spots.sorted { $0.score < $1.score }.map(\.tile).first { tile in
+            builderIsSafe(at: tile) && world.builderCanWalk(from: position, to: tile)
+        }
+    }
+
+    /// The distance from a base within which the builder lays mines round
+    /// it, in tiles: far enough for the firing rings of its pillboxes.
+    static let fortMineReach = 10
 
     /// Sends the builder out for the pillbox on `spot`, or for the work that
     /// comes before it: cutting forest or building a bridge. Returns true
@@ -295,7 +362,7 @@ extension BaseCollectorBrain {
             // A retreat waits only for a builder that can walk to the tank.
             // The tank fetches the others after the refuel.
             return fightOrFlight.threat == nil && builderBlockedSince == nil
-        case .scanning, .navigatingToBase, .attackingBase, .refueling, .exploring, .buildingBoat, .fetchingBuilder, .repairingPill,
+        case .scanning, .navigatingToBase, .attackingBase, .refueling, .exploring, .buildingBoat, .fetchingBuilder, .repairingPill, .landingWork,
              .gettingTrees:
             return true
         }
@@ -434,7 +501,7 @@ extension BaseCollectorBrain {
         case .scanning, .navigatingToBase, .exploring, .retreatingToRefuel, .gettingTrees:
             return true
         case .attackingBase, .refueling, .escaping, .attackingPill, .fightingTank, .buildingBoat, .angeringPill,
-             .fetchingBuilder, .repairingPill, .defending, .shootingBuilder:
+             .fetchingBuilder, .repairingPill, .landingWork, .defending, .shootingBuilder:
             return false
         }
     }

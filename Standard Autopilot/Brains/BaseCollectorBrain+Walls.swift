@@ -71,6 +71,7 @@ extension BaseCollectorBrain {
     func followPathBreakingWalls(_ path: PathResult, cmd: GSRobotCommandState, gameState: GSRobotGameState,
                                  tolerance: Float) {
         if roadAhead(on: path, cmd: cmd, gameState: gameState) { return }
+        if shootMineAhead(on: path, cmd: cmd, gameState: gameState) { return }
         if let wall = nextWall(on: path, gameState: gameState) {
             let dist = distance(gameState.tankposition, wall.vec2f)
             let clear = gameState.tankhasboat == 0 && world.shellPathIsClear(from: gameState.tankposition, to: wall)
@@ -128,6 +129,7 @@ extension BaseCollectorBrain {
     func countedShot(at wall: TilePos, gameState: GSRobotGameState) -> Bool {
         guard TakeParameters.active.countWallShells > 0 else { return true }
         if wallShots?.wall != wall {
+            NSLog("[Brain] Shooting the wall at (%d, %d) in state %@", wall.x, wall.y, "\(state)")
             wallShots = WallShots(wall: wall, whole: world.tile(at: wall) == .wallTile)
         }
         let step = Int(gameState.tick)
@@ -161,7 +163,13 @@ extension BaseCollectorBrain {
         func wanted(_ tile: TilePos) -> Bool {
             switch world.tile(at: tile) {
             case .riverTile: return params.riverRoads > 0
-            case .rubbleTile, .swampTile: return params.rubbleRoads > 0
+            case .rubbleTile, .swampTile:
+                // With `frequentRoads`, only a tile that costs a lot gets the
+                // road: one under pillbox fire, or one on a route that the
+                // tank uses often.
+                return params.rubbleRoads > 0
+                    && (params.frequentRoads <= 0 || !world.pillsThreatening(tile).isEmpty
+                        || Float(traffic.count(at: tile)) >= params.frequentRoads)
             default: return false
             }
         }
@@ -187,7 +195,8 @@ extension BaseCollectorBrain {
             }
             return false
         }
-        let trees = gameState.tankpillcount > 0 ? roadMinTrees : 2
+        // An urgent river crossing uses the trees kept for a pillbox.
+        let trees = gameState.tankpillcount > 0 && (rubble || !world.urgentCrossing) ? roadMinTrees : 2
         // A job that the builder has not started yet stays; ordering it again
         // would restart its check.
         let reason: String? = builderJob != nil ? "the builder has a job"
@@ -198,6 +207,21 @@ extension BaseCollectorBrain {
             : !roadIsSafe(at: tile, from: position, gameState: gameState) ? "the builder is not safe"
             : !world.builderCanWalk(from: position, to: tile) ? "the builder cannot walk there"
             : nil
+        // A river road without trees: the builder gets them from forest
+        // near the tank first, and the tank waits. Each forest tile gives 4
+        // trees, 2 road tiles.
+        if reason == "too few trees", !rubble, params.bridgePaths > 0, gameState.builderstate == 1,
+           cmd.buildercommand == .BUILDERNILL, builderJob == nil,
+           let forest = world.nearestForest(to: tankTile, within: Int(builderReach)),
+           !failedRoads.contains(forest), builderIsSafe(at: forest), world.builderCanWalk(from: position, to: forest) {
+            NSLog("[Brain] Builder: trees at (%d, %d) for the river road at (%d, %d)", forest.x, forest.y, tile.x, tile.y)
+            builderJob = .road(tile: forest, before: world.tile(at: forest))
+            cmd.buildercommand = .BUILDERTREE
+            cmd.builderx = Int32(forest.x)
+            cmd.buildery = Int32(forest.y)
+            cmd.decelerate = true
+            return true
+        }
         if let reason {
             if !rubble, tile != lastSkippedRoad {
                 lastSkippedRoad = tile
@@ -233,6 +257,50 @@ extension BaseCollectorBrain {
 
     /// Returns the first wall on `path` that is within `wallLookAhead` tiles
     /// of the tank, or nil. Walls that the tank passed are rubble.
+    /// Returns true when the tank must get across water fast: it goes to
+    /// refuel, or it has little armour or few shells left. A river road may
+    /// then use the trees that the brain keeps for later, as a last shell
+    /// may go on a wall in the way to a base.
+    func isUrgentCrossing(gameState: GSRobotGameState) -> Bool {
+        state == .retreatingToRefuel || state == .escaping
+            || gameState.tankarmor <= Int32(kMaxArmor / 3) || gameState.tankshells <= Int32(kLowShellsThreshold)
+    }
+
+    /// The nearest distance in tiles from which the tank shoots a mine: the
+    /// blast also hurts a tank next to the mine.
+    var mineShotMinDistance: Float { 2.2 }
+    /// The farthest distance in tiles from which the tank shoots a mine on
+    /// its path.
+    var mineShotMaxDistance: Float { 5 }
+
+    /// Stops the tank and shoots the next mine that it sees on `path`, out
+    /// of the range of pillboxes, so that it drives over the crater and not
+    /// over the mine. Returns true when the tank shoots. A tank nearer than
+    /// `mineShotMinDistance` does not shoot.
+    func shootMineAhead(on path: PathResult, cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
+        guard TakeParameters.active.avoidMines > 0, world.canClearMines else { return false }
+        let position = gameState.tankposition
+        guard let mine = path.waypoints.first(where: { BuilderHazards.isMined(world.tile(at: $0)) }),
+              world.pillsThreatening(mine).isEmpty else { return false }
+        let dist = distance(position, mine.vec2f)
+        guard dist <= mineShotMaxDistance, world.shellPathIsClear(from: position, to: mine) else { return false }
+        // Too near for a shot: the blast would hurt the tank too.
+        if dist < mineShotMinDistance { return false }
+        if mine != lastShotMine {
+            lastShotMine = mine
+            NSLog("[Brain] Shooting the mine at (%d, %d) on the path", mine.x, mine.y)
+        }
+        cmd.decelerate = true
+        let turn = normalizeAngle(angleTo(from: position, to: mine.vec2f) - gameState.tankangle)
+        let threshold = aiming.hitTolerance(distance: dist) / 2
+        if turn > threshold { cmd.left = true } else if turn < -threshold { cmd.right = true }
+        let aim = aiming.aimAtStationary(target: mine.vec2f, gameState: gameState)
+        cmd.gunup = aim.gunup
+        cmd.gundown = aim.gundown
+        cmd.fire = aim.fire
+        return true
+    }
+
     func nextWall(on path: PathResult, gameState: GSRobotGameState) -> TilePos? {
         for waypoint in path.waypoints where world.isWall(at: waypoint) {
             return distance(gameState.tankposition, waypoint.vec2f) <= wallLookAhead ? waypoint : nil

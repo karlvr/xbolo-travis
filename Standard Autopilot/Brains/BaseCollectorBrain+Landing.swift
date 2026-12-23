@@ -1,0 +1,224 @@
+import Foundation
+
+/// Work at the tile where a new builder lands. A builder that dies comes back
+/// by parachute, slowly, to the tile where its tank was at the moment of the
+/// death. A builder that lands inside walls cannot get out. So the tank shoots
+/// a way in before its own builder lands, and the builder walls in the
+/// landing tile of an enemy builder that the tank killed.
+struct LandingWork {
+    /// The kinds of work at a landing tile.
+    enum Kind: Equatable {
+        /// Open a way to the landing tile of the own builder.
+        case clear
+        /// Wall in the landing tile of the builder of an enemy player.
+        case trap(player: Int)
+    }
+
+    /// The tile where the builder lands.
+    let tile: TilePos
+    let kind: Kind
+    /// The step at which the work started.
+    let startTick: Int
+}
+
+/// The tile where the new builder of an enemy player lands, and the step of
+/// the kill.
+struct EnemyLanding {
+    let tile: TilePos
+    let tick: Int
+}
+
+extension BaseCollectorBrain {
+
+    /// The steps that the work at a landing tile may take: 60 seconds.
+    var landingWorkSteps: Int { 3000 }
+    /// The distance in tiles within which the tank goes to a landing tile.
+    var landingWorkDistance: Float { 25 }
+
+    /// The steps after a kill for which the tank counts the new builder of a
+    /// player as in the air: 2 minutes. A parachute takes about 2.7 seconds
+    /// for each tile from a random start point.
+    var enemyLandingSteps: Int { 6000 }
+
+    /// Returns true when the new builder of `player` may still be in the
+    /// air: the tank has not seen it walk since `landing`.
+    func enemyBuilderIsInTheAir(player: Int, landing: EnemyLanding) -> Bool {
+        tickCount - landing.tick <= enemyLandingSteps
+            && !world.enemyBuilders.contains(where: { $0.player == player && !$0.isParachute })
+    }
+
+    /// Returns true when a builder on `tile` cannot walk away: the tile is a
+    /// wall, or every tile next to it is a wall, a pillbox or water.
+    func landingIsClosed(_ tile: TilePos) -> Bool {
+        if world.isWall(at: tile) { return true }
+        return landingNeighbours(of: tile).allSatisfy { !builderCanStep(onto: $0) }
+    }
+
+    /// Returns the 8 tiles next to `tile`.
+    func landingNeighbours(of tile: TilePos) -> [TilePos] {
+        (-1...1).flatMap { dy in (-1...1).compactMap { dx in
+            dx == 0 && dy == 0 ? nil : TilePos(x: tile.x + dx, y: tile.y + dy)
+        } }
+    }
+
+    /// Returns true when a walking builder can step onto `tile`.
+    func builderCanStep(onto tile: TilePos) -> Bool {
+        if world.pills.contains(where: { $0.pos == tile && $0.armorLevel > 0 }) { return false }
+        switch world.tile(at: tile) {
+        case .wallTile, .damagedWallTile, .riverTile, .seaTile, .minedSeaTile, .boatTile:
+            return false
+        default:
+            return true
+        }
+    }
+
+    /// Notes the death of the own builder: the new builder lands on the tile
+    /// of the tank. Call this in the step in which the builder dies.
+    func noteOwnBuilderDeath(gameState: GSRobotGameState) {
+        guard TakeParameters.active.landingWork > 0 else { return }
+        ownLanding = tilePosFromVec2f(gameState.tankposition)
+    }
+
+    /// Notes the death of the builder of `player`, which the tank shot: the
+    /// new builder lands on the tile of that player's tank, when the tank is
+    /// in view.
+    func noteEnemyBuilderKill(player: Int) {
+        guard TakeParameters.active.landingWork > 0,
+              let tank = world.enemyTanks.first(where: { $0.player == player }) else { return }
+        let tile = tilePosFromVec2f(tank.position)
+        enemyLandings[player] = EnemyLanding(tile: tile, tick: tickCount)
+        NSLog("[Brain] The builder of player %d lands at (%d, %d)", player, tile.x, tile.y)
+    }
+
+    /// Starts work at a landing tile when the tank travels and the work is
+    /// safe: a way in to the landing tile of the own builder, when walls
+    /// close it in, or walls round the landing tile of an enemy builder that
+    /// is still in the air.
+    func considerLandingWork(gameState: GSRobotGameState, tankTile: TilePos) {
+        guard TakeParameters.active.landingWork > 0 else { return }
+        if gameState.builderstate != 0 { ownLanding = nil }
+        // Work that another goal ended does not start again.
+        if let work = landingWork, state != .landingWork {
+            switch work.kind {
+            case .clear: ownLanding = nil
+            case .trap(let player): enemyLandings[player] = nil
+            }
+            landingWork = nil
+        }
+        for (player, landing) in enemyLandings where !enemyBuilderIsInTheAir(player: player, landing: landing) {
+            enemyLandings[player] = nil
+        }
+        guard [.scanning, .navigatingToBase, .exploring].contains(state),
+              gameState.tankhasboat == 0, gameState.tankarmor >= defendMinArmour else { return }
+        if let tile = ownLanding, landingIsClosed(tile), world.pillsThreatening(tile).isEmpty,
+           tile.floatDistance(to: tankTile) <= landingWorkDistance, gameState.tankshells > Int32(kLowShellsThreshold) {
+            NSLog("[Brain] Walls close in the landing tile (%d, %d) of the builder — opening a way", tile.x, tile.y)
+            landingWork = LandingWork(tile: tile, kind: .clear, startTick: tickCount)
+            currentPath = nil
+            state = .landingWork
+            return
+        }
+        for (player, landing) in enemyLandings {
+            let tile = landing.tile
+            let walls = trapWalls(around: tile)
+            guard let walls, !walls.isEmpty, gameState.tanktrees >= Int32(walls.count) * wallTrees,
+                  world.pillsThreatening(tile).isEmpty, tile.floatDistance(to: tankTile) <= landingWorkDistance,
+                  !world.enemyTanks.contains(where: { distance($0.position, tile.vec2f) < builderEnemyDistance })
+            else { continue }
+            NSLog("[Brain] Walling in the landing tile (%d, %d) of the builder of player %d: %d walls",
+                  tile.x, tile.y, player, walls.count)
+            landingWork = LandingWork(tile: tile, kind: .trap(player: player), startTick: tickCount)
+            currentPath = nil
+            state = .landingWork
+            return
+        }
+    }
+
+    /// Returns the tiles next to `tile` that still need a wall so that a
+    /// builder that lands there cannot walk away, or nil when a tile that
+    /// needs one cannot take a wall.
+    func trapWalls(around tile: TilePos) -> [TilePos]? {
+        guard builderCanStep(onto: tile), world.base(at: tile) == nil else { return nil }
+        var walls: [TilePos] = []
+        for side in landingNeighbours(of: tile) where builderCanStep(onto: side) {
+            guard world.canBuildWall(at: side) else { return nil }
+            walls.append(side)
+        }
+        return walls
+    }
+
+    /// Does the work at a landing tile: drives to it and shoots the walls on
+    /// the way in, or drives near it and sends the builder to wall it in, one
+    /// wall at a time.
+    func handleLandingWork(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+        guard let work = landingWork, tickCount - work.startTick <= landingWorkSteps,
+              world.pillsThreatening(tankTile).isEmpty else {
+            endLandingWork()
+            return
+        }
+        switch work.kind {
+        case .clear:
+            guard gameState.builderstate == 0, landingIsClosed(work.tile) else {
+                NSLog("[Brain] The landing tile (%d, %d) is open", work.tile.x, work.tile.y)
+                ownLanding = nil
+                endLandingWork()
+                return
+            }
+            if replanCounter >= replanInterval || currentPath == nil {
+                guard planPathToTarget(from: tankTile, to: work.tile, breakWalls: true, wallShells: 1) else {
+                    endLandingWork()
+                    return
+                }
+            }
+            if let path = currentPath, !path.isEmpty {
+                followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
+            }
+        case .trap(let player):
+            guard let landing = enemyLandings[player], enemyBuilderIsInTheAir(player: player, landing: landing),
+                  let walls = trapWalls(around: work.tile) else {
+                endLandingWork()
+                return
+            }
+            guard let next = walls.min(by: { $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile) }) else {
+                NSLog("[Brain] The landing tile (%d, %d) of the builder of player %d is walled in",
+                      work.tile.x, work.tile.y, player)
+                enemyLandings[player] = nil
+                endLandingWork()
+                return
+            }
+            guard gameState.tanktrees >= wallTrees else {
+                endLandingWork()
+                return
+            }
+            if distance(next.vec2f, gameState.tankposition) <= builderReach - 1 {
+                cmd.decelerate = true
+                if gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL,
+                   builderIsSafe(at: next), world.builderCanWalk(from: gameState.tankposition, to: next) {
+                    NSLog("[Brain] Builder: wall at (%d, %d) round the landing tile", next.x, next.y)
+                    cmd.buildercommand = .BUILDERWALL
+                    cmd.builderx = Int32(next.x)
+                    cmd.buildery = Int32(next.y)
+                }
+                return
+            }
+            if replanCounter >= replanInterval || currentPath == nil {
+                guard planPathToTarget(from: tankTile, to: work.tile, breakWalls: false) else {
+                    endLandingWork()
+                    return
+                }
+            }
+            if let path = currentPath, !path.isEmpty {
+                applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance),
+                                   cmd: cmd)
+            }
+        }
+    }
+
+    /// Ends the work at a landing tile and goes back to travel.
+    private func endLandingWork() {
+        if case .trap(let player)? = landingWork?.kind { enemyLandings[player] = nil }
+        landingWork = nil
+        currentPath = nil
+        state = .scanning
+    }
+}

@@ -265,7 +265,7 @@ extension BaseCollectorBrain {
         case .defending:
             return defence.map { tilePosFromVec2f(lastTankPosition) == $0.stand } ?? false
         case .navigatingToBase, .attackingBase, .retreatingToRefuel, .exploring, .escaping, .attackingPill,
-             .fightingTank, .fetchingBuilder, .repairingPill:
+             .fightingTank, .fetchingBuilder, .repairingPill, .landingWork:
             return false
         }
     }
@@ -289,5 +289,136 @@ extension BaseCollectorBrain {
         angryPill = nil
         replanCounter = replanInterval
         state = .scanning
+    }
+}
+
+/// The moat that the brain digs round fort bases.
+///
+/// To dig a tile, the builder lays a mine on it, and the tank shoots the
+/// mine. The blast leaves a crater, and water next to the crater floods
+/// it to river. A river round a fort slows enemy tanks and drains their
+/// shells.
+struct MoatWork {
+    /// The tiles of the row: mined, or ordered to the builder and not mined
+    /// yet.
+    var mined: Set<TilePos> = []
+    /// The step at which the builder got the order for each tile that it
+    /// has not mined yet.
+    var ordered: [TilePos: Int] = [:]
+    /// The number of tiles that turned to crater or river.
+    var dug = 0
+    /// The tile that the tank shoots now, and the step at which it started.
+    var shot: (tile: TilePos, startTick: Int)?
+}
+
+extension BaseCollectorBrain {
+
+    /// The steps after which a moat tile that the builder did not mine is
+    /// given up.
+    var moatMineTimeout: Int { 500 }
+
+    /// The number of moat mines in a row that one shot sets off.
+    static let moatRowLength = 3
+
+    /// The steps after which the tank gives up a shot at a moat mine.
+    var moatShotTimeout: Int { 750 }
+
+    /// Returns a tile next to water near the friendly `base` to dig, or nil
+    /// when there is none or the moat is done. The base must be a fort
+    /// base: two friendly pillboxes or more cover it. The tile is out of the
+    /// tank's way, and the tank can shoot it from the base.
+    func moatSpot(around base: BaseInfo, gameState: GSRobotGameState) -> TilePos? {
+        let limit = Int(TakeParameters.active.fortMoat)
+        guard limit > 0, moat.dug + moat.mined.count < limit, world.hasOpponents,
+              gameState.tankmines >= Int32(kMaxMines / 2), gameState.tankshells >= Int32(kMaxShells / 2),
+              gameState.builderstate == 1,
+              world.pills.filter({ $0.ownership == .friendly && $0.armorLevel > 0
+                  && $0.pos.floatDistance(to: base.pos) <= WorldModel.pillRange }).count >= 2 else { return nil }
+        let position = gameState.tankposition
+        var best: (tile: TilePos, distance: Float)?
+        for dy in -5...5 {
+            for dx in -5...5 {
+                let tile = TilePos(x: base.pos.x + dx, y: base.pos.y + dy)
+                let d = tile.floatDistance(to: base.pos)
+                guard d >= 3, d <= 5, [.grassTile, .swampTile, .rubbleTile].contains(world.tile(at: tile)),
+                      world.base(at: tile) == nil, !world.pills.contains(where: { $0.pos == tile }),
+                      traffic.count(at: tile) == 0, !failedRoads.contains(tile), !moat.mined.contains(tile),
+                      // Next to water, or next to a moat mine: one shot sets
+                      // off a row of mines that touch, and the water floods
+                      // all of the craters.
+                      [(0, 1), (1, 0), (0, -1), (-1, 0)].contains(where: { offset in
+                          let side = TilePos(x: tile.x + offset.0, y: tile.y + offset.1)
+                          return [.riverTile, .seaTile].contains(world.tile(at: side)) || moat.mined.contains(side)
+                      }),
+                      // A mine of the fort that touches the row would go off
+                      // with it.
+                      !(-1...1).contains(where: { oy in (-1...1).contains { ox in
+                          let near = TilePos(x: tile.x + ox, y: tile.y + oy)
+                          return BuilderHazards.isMined(world.tile(at: near)) && !moat.mined.contains(near)
+                      } }),
+                      world.shellPathIsClear(from: base.pos.vec2f, to: tile),
+                      builderIsSafe(at: tile), world.builderCanWalk(from: position, to: tile) else { continue }
+                if best == nil || d < best!.distance { best = (tile, d) }
+            }
+        }
+        return best?.tile
+    }
+
+    /// Shoots a moat mine near `base` while the tank waits on it, with the
+    /// builder in the tank, away from the blast. A mine that is gone counts
+    /// as dug when a crater or river is left.
+    func shootMoatMine(near base: BaseInfo, cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+        for tile in moat.mined where !BuilderHazards.isMined(world.tile(at: tile)) {
+            if let order = moat.ordered[tile] {
+                // The builder may still be on its way: it fails only after a
+                // while.
+                guard tickCount - order > moatMineTimeout, gameState.builderstate == 1 else { continue }
+                NSLog("[Brain] The builder did not mine (%d, %d) for the moat", tile.x, tile.y)
+                moat.ordered[tile] = nil
+                moat.mined.remove(tile)
+                failedRoads.insert(tile)
+                continue
+            }
+            moat.mined.remove(tile)
+            if [.craterTile, .riverTile].contains(world.tile(at: tile)) {
+                moat.dug += 1
+                NSLog("[Brain] Dug (%d, %d) for the moat of the base at (%d, %d): %d tiles", tile.x, tile.y,
+                      base.pos.x, base.pos.y, moat.dug)
+            }
+            if moat.shot?.tile == tile { moat.shot = nil }
+        }
+        for tile in moat.mined where BuilderHazards.isMined(world.tile(at: tile)) { moat.ordered[tile] = nil }
+        // The tank shoots only when no mine of the row waits for the builder.
+        guard moat.ordered.isEmpty else { return }
+        guard tankTile == base.pos, gameState.builderstate == 1, gameState.tankshells > Int32(kLowShellsThreshold),
+              cmd.fire == false, pillWallWork == nil else { return }
+        if let shot = moat.shot, tickCount - shot.startTick > moatShotTimeout {
+            NSLog("[Brain] The moat mine at (%d, %d) did not go off — giving up the tile", shot.tile.x, shot.tile.y)
+            moat.mined.remove(shot.tile)
+            failedRoads.insert(shot.tile)
+            moat.shot = nil
+            return
+        }
+        // The tank shoots when the row is long enough, or when no tile is
+        // left to add to it.
+        if moat.shot == nil, moat.mined.count < Self.moatRowLength,
+           moatSpot(around: base, gameState: gameState) != nil { return }
+        guard let tile = moat.shot?.tile ?? moat.mined.min(by: {
+            $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile)
+        }) else { return }
+        if moat.shot == nil {
+            NSLog("[Brain] Shooting the moat mine at (%d, %d)", tile.x, tile.y)
+            moat.shot = (tile, tickCount)
+        }
+        cmd.decelerate = true
+        let aim = aiming.aimAtStationary(target: tile.vec2f, gameState: gameState)
+        let desired = angleTo(from: gameState.tankposition, to: tile.vec2f)
+        let turn = normalizeAngle(desired - gameState.tankangle)
+        if abs(turn) > aiming.hitTolerance(distance: distance(gameState.tankposition, tile.vec2f)) {
+            if turn > 0 { cmd.left = true } else { cmd.right = true }
+        }
+        cmd.gunup = aim.gunup
+        cmd.gundown = aim.gundown
+        cmd.fire = aim.fire
     }
 }

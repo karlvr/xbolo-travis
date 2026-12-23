@@ -187,6 +187,13 @@ extension WorldModel {
         }
     }
 
+    /// Returns true when `pos` is forest without a mine, and
+    /// `forestWallSpots` is on. A wall order on forest takes the trees, and a
+    /// second order builds the wall on the grass.
+    func canClearForWall(at pos: TilePos) -> Bool {
+        return TakeParameters.active.forestWallSpots > 0 && tile(at: pos) == .forestTile && base(at: pos) == nil
+    }
+
     /// Returns the land tile on the line from `pill` through `spot`, about
     /// `distance` tiles from the pillbox, out of the range of every hostile
     /// pillbox and a tile from water, or nil when there is none within 3
@@ -308,8 +315,25 @@ extension WorldModel {
         return distance(p, Vec2f(x: a.x + abx * t, y: a.y + aby * t))
     }
 
-    /// The most river tiles of a causeway to a wall.
-    private static let maxCausewayTiles = 10
+    /// The most river tiles of a causeway to a wall: 20 with
+    /// `bigWallPlans`, else 10.
+    private static var maxCausewayTiles: Int { TakeParameters.active.bigWallPlans > 0 ? 20 : 10 }
+
+    /// The most other pillboxes that a wall plan walls off: 4 with
+    /// `bigWallPlans`, else 2.
+    static var maxCoverPills: Int { TakeParameters.active.bigWallPlans > 0 ? 4 : 2 }
+
+    /// The most trees that a wall plan may need: 80 with `bigWallPlans`,
+    /// which the tank gets in more than one trip, else what the tank holds.
+    static var maxPlanTrees: Int { TakeParameters.active.bigWallPlans > 0 ? 2 * kMaxTrees : kMaxTrees }
+
+    /// Returns the trees that the builder needs for the parts of `take`
+    /// that are not built yet: a road and a wall each cost 2.
+    func treesLeft(for take: WallTake) -> Int {
+        let roads = take.roads.filter { isSlowRoadSite($0) }.count
+            + take.causeway.filter { tile(at: $0) == .riverTile }.count
+        return 2 * (roads + take.allWalls.filter { !isShellBlock(at: $0) }.count)
+    }
 
     /// Returns the river tiles on which the builder lays road so that it
     /// can walk from `staging` straight to `wall` and build a wall there,
@@ -403,7 +427,7 @@ extension WorldModel {
     /// walls each of them off, on its line of fire to the tile; a tile that
     /// no other pillbox reaches is better.
     func wallTake(at pill: PillInfo, near: TilePos, minDistance: Float, maxDistance: Float,
-                  wallCount: Int, maxCovers: Int = 2, allRound: Bool = false) -> WallTake? {
+                  wallCount: Int, maxCovers: Int = WorldModel.maxCoverPills, allRound: Bool = false) -> WallTake? {
         var best: (take: WallTake, score: Float)?
         let reach = Int(maxDistance.rounded(.up))
         for dy in -reach...reach {
@@ -415,13 +439,24 @@ extension WorldModel {
                 guard d >= minDistance && d <= maxDistance,
                       allRound || TakeParameters.active.wallSpotsAllRound > 0
                         || spot.floatDistance(to: near) <= pill.pos.floatDistance(to: near) + 2 else { continue }
-                guard !isWaterTile(at: spot), !isForestTile(at: spot), movementCost(at: spot) != nil,
-                      hasRoomBehind(spot, awayFrom: pill.pos) else { continue }
+                // With `forestWallSpots`, the builder clears a forest spot.
+                let forestSpot = isForestTile(at: spot)
+                // With `riverSpots`, the builder lays a road bridge from the
+                // staging tile to a river spot.
+                let riverSpot = tile(at: spot) == .riverTile && TakeParameters.active.riverSpots > 0
+                // With `roadBehind`, the builder lays road on river tiles
+                // behind the spot.
+                let roadBehind = TakeParameters.active.roadBehind > 0
+                guard !isWaterTile(at: spot) || riverSpot, !forestSpot || TakeParameters.active.forestWallSpots > 0,
+                      movementCost(at: spot) != nil,
+                      roadBehind ? hasRoomBehindWithRoads(spot, awayFrom: pill.pos) : hasRoomBehind(spot, awayFrom: pill.pos)
+                else { continue }
+                let riverBehind = roadBehind ? riverTilesBehind(spot, awayFrom: pill.pos) : []
                 let covering = pillsThreatening(spot).filter { $0.number != pill.number }
                 guard covering.count <= maxCovers else { continue }
                 let centre = spot.vec2f
                 let candidates = pillShotTiles(from: pill.pos, to: centre, maxDistance: 3.6)
-                    .filter { isWall(at: $0) || canBuildWall(at: $0) || tile(at: $0) == .riverTile }
+                    .filter { isShellBlock(at: $0) || canBuildWall(at: $0) || canClearForWall(at: $0) || tile(at: $0) == .riverTile }
                 guard let staging = stagingTile(for: pill.pos, through: spot, distance: Self.wallStagingDistance) else { continue }
                 // Wall off each covering pillbox on its line of fire, on a
                 // tile that the tank's own shells do not cross.
@@ -429,7 +464,8 @@ extension WorldModel {
                 for other in covering {
                     let line = Set(pillLineTiles(from: other.pos, to: spot))
                     let choice = pillShotTiles(from: other.pos, to: centre, maxDistance: 3.6).first { tile in
-                        line.contains(tile) && (isWall(at: tile) || (canBuildWall(at: tile) && builderCanWalk(from: staging.vec2f, to: tile)))
+                        line.contains(tile) && (isWall(at: tile) || ((canBuildWall(at: tile) || canClearForWall(at: tile))
+                                                                       && builderCanWalk(from: staging.vec2f, to: tile)))
                             && (aimWindow(at: pill.pos, from: centre, walls: Set(coverWalls + [tile]))?.halfWidth ?? 0) >= 0.015
                     }
                     guard let wall = choice else { break }
@@ -440,9 +476,19 @@ extension WorldModel {
                 // tank's own shells still find a way past them.
                 var walls: [TilePos] = []
                 var causeway: [TilePos] = []
+                if riverSpot || !riverBehind.isEmpty {
+                    guard var bridge = causewayTiles(from: spot, to: spot, staging: staging) else { continue }
+                    var reached = true
+                    for tile in riverBehind where !bridge.contains(tile) {
+                        guard let more = causewayTiles(from: spot, to: tile, staging: staging) else { reached = false; break }
+                        bridge += more.filter { !bridge.contains($0) }
+                    }
+                    guard reached else { continue }
+                    causeway = bridge
+                }
                 for wall in candidates where walls.count < wallCount {
                     let bridge: [TilePos]
-                    if isWall(at: wall) || (tile(at: wall) != .riverTile && builderCanWalk(from: staging.vec2f, to: wall)) {
+                    if isShellBlock(at: wall) || (tile(at: wall) != .riverTile && builderCanWalk(from: staging.vec2f, to: wall)) {
                         bridge = []
                     } else if let tiles = causewayTiles(from: spot, to: wall, staging: staging) {
                         bridge = tiles
@@ -459,9 +505,13 @@ extension WorldModel {
                 let take = WallTake(spot: spot, coverWalls: coverWalls, walls: walls, staging: staging,
                                     roads: TakeParameters.active.laneRoads > 0 ? laneRoadTiles(from: staging, to: spot) : [],
                                     causeway: causeway.sorted { $0.floatDistance(to: staging) < $1.floatDistance(to: staging) })
-                guard take.trees <= kMaxTrees else { continue }
+                let treesLeft = treesLeft(for: take)
+                guard (TakeParameters.active.bigWallPlans > 0 ? treesLeft : take.trees) <= Self.maxPlanTrees else { continue }
+                // With `bigWallPlans`, the trees still to build count: a plan
+                // that uses walls already built is cheaper.
                 let score = Float(coverWalls.count) * 200 + Float(wallCount - walls.count) * 100
-                    + Float(causeway.count) * 2 + spot.floatDistance(to: near)
+                    + Float(causeway.count) * 2 + spot.floatDistance(to: near) + (forestSpot ? 3 : 0)
+                    + (TakeParameters.active.bigWallPlans > 0 ? 0.25 * Float(treesLeft) : 0)
                 if best == nil || score < best!.score {
                     best = (take, score)
                 }
