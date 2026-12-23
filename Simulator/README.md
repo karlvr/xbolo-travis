@@ -231,6 +231,17 @@ of each side over the game, its reserve (`gamestats.py`).
   `brain` on both sides, neither home base ever fell, while the open bases
   changed hands about 38 times a game.
 
+- `Drills/jail.json` and `Drills/jail-ring.json`: the simulator kills the
+  robot's builder at 3 seconds, and once the tank is 3 tiles away it builds
+  a wall on the tile where the new builder lands (`jail`), or on every tile
+  next to it (`jail-ring`). A builder there cannot get back to its tank.
+  Run them with `xbolo-sim --scenario`: `builderHomes` in the summary is 1
+  when the robot opened a way in time, and 0 when the builder stays there.
+- `Drills/moat.json`: the robot starts on its base, which two of its
+  pillboxes cover, 4 tiles west of a river, with a still target tank far
+  away. Use it for the moat: the brain logs each moat mine, each shot and
+  each tile dug.
+
 - `Drills/busy-enemy.json`: a 30-minute game on a larger map. The robot's
   home base is on the west, and the opponent's home base is near the middle.
   Two pillboxes of its owner cover each home. Five open bases lie on the
@@ -377,10 +388,21 @@ builder deaths, the deaths per minute, the shells for each death, the deaths
 by the terrain under the builder, the seconds per minute that the robot
 stands to shoot builders, and the deaths of the robot's own builder.
 
+With `--trap`, the range is the worker arena, but the target tank drives
+away at 3 tiles a second while its new builder is in the air after a death
+(the pattern `fleer:reach`), and the game goes on after a death. A new
+builder lands on the tile where its tank was at the death. The tool prints
+the builder deaths and landings, the new builders that never got back to
+their tank, the new builders still on their landing tile 30 seconds after
+the landing, and the robot's wall orders round a landing tile. A fleeing
+target's builder often does not get home in any case, so compare the
+builders still on the landing tile with those of a robot without the trap.
+
 ```bash
 Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --games 24
 Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --builders --ticks 3000
 Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --workers --ticks 3000
+Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --trap --ticks 9000
 ```
 
 ## Take range

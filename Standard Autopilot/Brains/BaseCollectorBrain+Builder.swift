@@ -238,9 +238,8 @@ extension BaseCollectorBrain {
     /// `TakeParameters.fortMines`. The tiles that an attacker of those
     /// pillboxes uses come first: the firing ring of each pillbox, where a
     /// tank stops to shoot, and the tiles near it, where a builder builds
-    /// walls. An enemy builder that walks onto a mine dies. Then come forest
-    /// tiles, where enemy builders get trees, with
-    /// `TakeParameters.forestMines`, and road tiles near the base: enemy
+    /// walls. An enemy builder that builds a wall or a road on a mine dies. Then come forest
+    /// tiles, with `TakeParameters.forestMines`, and road tiles near the base: enemy
     /// tanks drive on roads. A tile that the
     /// tank drove onto stays free, so that the tank keeps its own ways in and
     /// out.

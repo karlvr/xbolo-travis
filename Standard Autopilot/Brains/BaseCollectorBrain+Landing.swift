@@ -4,7 +4,8 @@ import Foundation
 /// by parachute, slowly, to the tile where its tank was at the moment of the
 /// death. A builder that lands inside walls cannot get out. So the tank shoots
 /// a way in before its own builder lands, and the builder walls in the
-/// landing tile of an enemy builder that the tank killed.
+/// landing tile of an enemy builder that the tank killed: a wall on the tile
+/// itself is enough.
 struct LandingWork {
     /// The kinds of work at a landing tile.
     enum Kind: Equatable {
@@ -19,6 +20,8 @@ struct LandingWork {
     let kind: Kind
     /// The step at which the work started.
     let startTick: Int
+    /// True while the tank waits for its builder near the landing tile.
+    var waiting = false
 }
 
 /// The tile where the new builder of an enemy player lands, and the step of
@@ -99,10 +102,9 @@ extension BaseCollectorBrain {
         if gameState.builderstate != 0 { ownLanding = nil }
         // Work that another goal ended does not start again.
         if let work = landingWork, state != .landingWork {
-            switch work.kind {
-            case .clear: ownLanding = nil
-            case .trap(let player): enemyLandings[player] = nil
-            }
+            // A way in for the own builder may start again while the builder
+            // is in the air.
+            if case .trap(let player) = work.kind { enemyLandings[player] = nil }
             landingWork = nil
         }
         for (player, landing) in enemyLandings where !enemyBuilderIsInTheAir(player: player, landing: landing) {
@@ -134,10 +136,15 @@ extension BaseCollectorBrain {
         }
     }
 
-    /// Returns the tiles next to `tile` that still need a wall so that a
-    /// builder that lands there cannot walk away, or nil when a tile that
-    /// needs one cannot take a wall.
+    /// Returns the tiles that still need a wall so that a builder that lands
+    /// on `tile` cannot walk away, or nil when a tile that needs one cannot
+    /// take a wall. A builder that lands on a wall cannot leave it, so one
+    /// wall on the tile is enough; else every tile next to it that a builder
+    /// can step onto needs one. An empty list means that the tile is walled
+    /// in.
     func trapWalls(around tile: TilePos) -> [TilePos]? {
+        if world.isWall(at: tile) { return [] }
+        if world.canBuildWall(at: tile) { return [tile] }
         guard builderCanStep(onto: tile), world.base(at: tile) == nil else { return nil }
         var walls: [TilePos] = []
         for side in landingNeighbours(of: tile) where builderCanStep(onto: side) {
@@ -164,6 +171,17 @@ extension BaseCollectorBrain {
                 endLandingWork()
                 return
             }
+            // A wall on the landing tile itself: the tank shoots it from where
+            // it is, when it can.
+            if world.isWall(at: work.tile), gameState.tankhasboat == 0,
+               distance(gameState.tankposition, work.tile.vec2f) <= wallShootDistance,
+               distance(gameState.tankposition, work.tile.vec2f) >= 1.5,
+               world.shellPathIsClear(from: gameState.tankposition, to: work.tile) {
+                shoot(wall: work.tile, cmd: cmd, gameState: gameState)
+                landingWork?.waiting = true
+                return
+            }
+            landingWork?.waiting = false
             if replanCounter >= replanInterval || currentPath == nil {
                 guard planPathToTarget(from: tankTile, to: work.tile, breakWalls: true, wallShells: 1) else {
                     endLandingWork()
@@ -190,7 +208,9 @@ extension BaseCollectorBrain {
                 endLandingWork()
                 return
             }
-            if distance(next.vec2f, gameState.tankposition) <= builderReach - 1 {
+            let near = distance(next.vec2f, gameState.tankposition) <= builderReach - 1
+            landingWork?.waiting = near
+            if near {
                 cmd.decelerate = true
                 if gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL,
                    builderIsSafe(at: next), world.builderCanWalk(from: gameState.tankposition, to: next) {

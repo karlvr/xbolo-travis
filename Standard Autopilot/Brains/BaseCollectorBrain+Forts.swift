@@ -317,6 +317,10 @@ extension BaseCollectorBrain {
     /// given up.
     var moatMineTimeout: Int { 500 }
 
+    /// The most distance in tiles between the point where a moat shell lands
+    /// and the centre of the mine.
+    static let moatAimError: Float = 0.4
+
     /// The number of moat mines in a row that one shot sets off.
     static let moatRowLength = 3
 
@@ -388,10 +392,14 @@ extension BaseCollectorBrain {
             if moat.shot?.tile == tile { moat.shot = nil }
         }
         for tile in moat.mined where BuilderHazards.isMined(world.tile(at: tile)) { moat.ordered[tile] = nil }
-        // The tank shoots only when no mine of the row waits for the builder.
-        guard moat.ordered.isEmpty else { return }
-        guard tankTile == base.pos, gameState.builderstate == 1, gameState.tankshells > Int32(kLowShellsThreshold),
-              cmd.fire == false, pillWallWork == nil else { return }
+        // The tank shoots only when no mine of the row waits for the builder,
+        // and the builder is in the tank. The time for a shot counts only
+        // the steps in which the tank can fire.
+        guard moat.ordered.isEmpty, tankTile == base.pos, gameState.builderstate == 1,
+              gameState.tankshells > Int32(kLowShellsThreshold), cmd.fire == false, pillWallWork == nil else {
+            if let shot = moat.shot { moat.shot = (shot.tile, shot.startTick + 1) }
+            return
+        }
         if let shot = moat.shot, tickCount - shot.startTick > moatShotTimeout {
             NSLog("[Brain] The moat mine at (%d, %d) did not go off — giving up the tile", shot.tile.x, shot.tile.y)
             moat.mined.remove(shot.tile)
@@ -411,14 +419,21 @@ extension BaseCollectorBrain {
             moat.shot = (tile, tickCount)
         }
         cmd.decelerate = true
-        let aim = aiming.aimAtStationary(target: tile.vec2f, gameState: gameState)
+        // A shell sets off a mine only when it lands on the tile: the gun
+        // range is the distance to its centre, and the line passes within
+        // `moatAimError` tiles of it.
+        let dist = distance(gameState.tankposition, tile.vec2f)
         let desired = angleTo(from: gameState.tankposition, to: tile.vec2f)
         let turn = normalizeAngle(desired - gameState.tankangle)
-        if abs(turn) > aiming.hitTolerance(distance: distance(gameState.tankposition, tile.vec2f)) {
+        let pointsAtMine = abs(turn) <= atanf(Self.moatAimError / max(dist, 1))
+        if !pointsAtMine {
             if turn > 0 { cmd.left = true } else { cmd.right = true }
         }
-        cmd.gunup = aim.gunup
-        cmd.gundown = aim.gundown
-        cmd.fire = aim.fire
+        if gameState.gunrange < dist - Self.moatAimError / 2 {
+            cmd.gunup = true
+        } else if gameState.gunrange > dist + Self.moatAimError / 2 {
+            cmd.gundown = true
+        }
+        cmd.fire = pointsAtMine && abs(gameState.gunrange - dist) <= Self.moatAimError / 2
     }
 }

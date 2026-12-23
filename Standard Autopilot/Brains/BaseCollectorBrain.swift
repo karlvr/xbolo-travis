@@ -693,8 +693,12 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         case .retreatingToRefuel:
             // A tank that hides in forest waits on purpose.
             return hidingSpot?.arrivedTick == nil
-        case .navigatingToBase, .exploring, .escaping, .fetchingBuilder, .repairingPill, .landingWork:
+        case .navigatingToBase, .exploring, .escaping, .fetchingBuilder, .repairingPill:
             return true
+        case .landingWork:
+            // The tank waits on purpose while the builder walls in a
+            // landing tile.
+            return !(landingWork?.waiting ?? false)
         case .gettingTrees:
             // The tank waits next to the forest while the builder works.
             return treeTrip.map { distance($0.forest.vec2f, lastTankPosition) > treeTripStopDistance } ?? false
@@ -763,6 +767,11 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
 
         if onFriendlyBase {
             cmd.decelerate = true  // Park on base to refuel
+            // A tank that waits on its base sets off the moat mines there.
+            if let base = world.base(at: tankTile), !inDanger {
+                shootMoatMine(near: base, cmd: cmd, gameState: gameState, tankTile: tankTile)
+                if moat.shot != nil { return }
+            }
         } else if inDanger {
             cmd.accelerate = true  // Keep moving — don't be a sitting duck
         }

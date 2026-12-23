@@ -1500,6 +1500,35 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   - A drive to repair a friendly pillbox ends under the fire of a hostile
     pillbox and waits 2 minutes. Before, one game drove 13 times through
     the range of pillbox 13.
+- **Builder landing drills and the moat.** The drills below create the
+  landing and moat situations that duels seldom create.
+  - **Clearing** (`Drills/jail.json`, `Drills/jail-ring.json`): the
+    simulator kills the robot’s builder and walls the landing tile
+    (`jail`), or every tile next to it (`jail-ring`). With the clearing
+    rule, 4 of 4 new builders got home in each drill. Without it, 0 of 4
+    got home. A builder that lands on a wall cannot leave it. The tank at
+    first drove into that wall, and the stuck rule ended the work. The tank
+    now shoots a wall on the landing tile from where it stands.
+  - **Trap** (`range.py --trap`): the target tank drives away while its new
+    builder is in the air. A trap of up to 8 walls was never finished,
+    because the builder landed first. The trap is now one wall on the
+    landing tile. In 32 games, 10 landing tiles were walled in, and 13 new
+    builders were still on their landing tile after 30 seconds, against 9
+    without the trap. The robot killed fewer builders (39 against 47),
+    because its builder was busy.
+  - **Moat** (`Drills/moat.json`): the shots never set off the mines. The
+    time for a shot ran while the builder was out on other fort mines, and
+    the general aim puts the range past the target. The moat shot now has
+    its own aim, the shot time counts only the steps in which the tank can
+    fire, and a tank that waits on its base also shoots. In the drill, 3
+    shots dug 6 tiles in each of 4 games, and no shot failed. `fortMoat`
+    stays 0 until duels measure it.
+  - **Forest mines** are off (`forestMines` 0). A builder that takes trees
+    from mined forest gets the trees, and the mine stays on the grass
+    without a blast. A mine kills a builder only when the builder builds on
+    it.
+  - These changes are not yet measured in replays, thief games, one-hour
+    games or duels.
 - **Structure.** The brain is in seven files: the state machine, and one
   file each for exploration, pillboxes, fights, the builder, walls and
   boats.

@@ -52,11 +52,15 @@ WORKER_REACH = 7
 ROBOT_ERRAND_SECONDS = 6
 
 
-def play_workers(sim, robot, errands, seed, run_dir, ticks, keep):
+def play_workers(sim, robot, errands, seed, run_dir, ticks, keep, trap=False):
     """Plays one game in the worker arena and returns a dictionary: the
     robot's shells, the target's builder deaths and the terrain classes under
     them, the ticks, the robot's ticks in the state shootingBuilder, and the
-    deaths of the robot's own builder."""
+    deaths of the robot's own builder. With `trap`, the target drives away
+    while its new builder is in the air, the game does not end on a death,
+    and the dictionary also has the target's builder landings, the new
+    builders that got back to its tank, and the robot's wall orders round a
+    landing tile."""
     os.makedirs(run_dir, exist_ok=True)
     fight = arena.make_fight(seed, "mixed", min_distance=BUILDER_DISTANCE[0], max_distance=BUILDER_DISTANCE[1],
                              varied=False)
@@ -64,7 +68,7 @@ def play_workers(sim, robot, errands, seed, run_dir, ticks, keep):
         "description": "The worker arena: the target's builder works around it.",
         "map": fight["map"], "origin": list(arena.ORIGIN), "startDirs": fight["startDirs"],
         "spawns": [list(s) for s in fight["spawns"]], "ticks": ticks, "opponents": 1, "gameType": "open",
-        "fixedStarts": True, "endOnDeath": True, "opponentScript": f"worker:{WORKER_REACH}",
+        "fixedStarts": True, "endOnDeath": not trap, "opponentScript": f"{'fleer' if trap else 'worker'}:{WORKER_REACH}",
         "stocks": [[40, 40, 0], [TARGET_ARMOUR, 0, 0]],
         "robotErrands": ROBOT_ERRAND_SECONDS if errands else 0,
     }
@@ -83,6 +87,11 @@ def play_workers(sim, robot, errands, seed, run_dir, ticks, keep):
             for line in f:
                 if '"s":"shootingBuilder"' in line:
                     shoot_ticks += 1
+        trap_walls = 0
+        with open(os.path.join(run_dir, "robot.log"), errors="replace") as f:
+            for line in f:
+                if "round the landing tile" in line:
+                    trap_walls += 1
     except FileNotFoundError:
         return None
     finally:
@@ -94,7 +103,22 @@ def play_workers(sim, robot, errands, seed, run_dir, ticks, keep):
                     pass
     return {"shells": summary["shellsFired"], "deaths": target.get("builderDeaths", 0),
             "terrain": target.get("builderDeathTerrain", {}), "ticks": summary["ticks"], "shootTicks": shoot_ticks,
-            "ownBuilderDeaths": summary.get("builderDeaths", 0)}
+            "ownBuilderDeaths": summary.get("builderDeaths", 0), "landings": target.get("builderLandings", 0),
+            "homes": target.get("builderHomes", 0), "stuck": target.get("builderStuck", 0), "trapWalls": trap_walls}
+
+
+def report_trap(games):
+    """Prints the results of the trap arena: the target's builder deaths and
+    landings, the new builders that never got back to its tank, and the
+    robot's wall orders round a landing tile. A builder that is still on its
+    landing tile 30 seconds after the landing counts as stuck."""
+    kills = sum(g["deaths"] for g in games)
+    landings = sum(g["landings"] for g in games)
+    trapped = sum(g["landings"] - g["homes"] for g in games)
+    walls = sum(g["trapWalls"] for g in games)
+    stuck = sum(g["stuck"] for g in games)
+    print(f"{'games':>5s} {'kills':>6s} {'landings':>8s} {'not home':>8s} {'stuck 30 s':>10s} {'wall orders':>11s}")
+    print(f"{len(games):5d} {kills:6d} {landings:8d} {trapped:8d} {stuck:10d} {walls:11d}")
 
 
 def report_workers(results):
@@ -182,6 +206,9 @@ def main():
     p.add_argument("--builders", action="store_true",
                    help="shoot at builders: the target tank stands out of reach and sends its builder out between "
                         "the tanks")
+    p.add_argument("--trap", action="store_true",
+                   help="the trap arena: the worker arena, but the target drives away while its new builder is in "
+                        "the air, and the game goes on after a death (use a longer --ticks)")
     p.add_argument("--workers", action="store_true",
                    help="the worker arena: on mixed terrain, the target's builder goes on random jobs around its "
                         "tank, and in half the games the robot's own builder goes on errands")
@@ -189,6 +216,19 @@ def main():
 
     temporary = args.out is None
     out = args.out or tempfile.mkdtemp(prefix="xbolo-range-")
+    if args.trap:
+        def trap_game(seed):
+            run_dir = os.path.join(out, f"trap-{seed}")
+            return play_workers(args.sim, args.robot, False, seed, run_dir, args.ticks, args.keep_traces, trap=True)
+
+        try:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+                trap_results = [r for r in pool.map(trap_game, range(args.first_seed, args.first_seed + args.games)) if r]
+        finally:
+            if temporary:
+                shutil.rmtree(out, ignore_errors=True)
+        report_trap(trap_results)
+        return
     if args.workers:
         jobs = [(errands, args.first_seed + i) for errands in (False, True) for i in range(args.games)]
 
