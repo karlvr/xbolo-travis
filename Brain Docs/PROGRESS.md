@@ -1619,6 +1619,24 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
+- **Back in behind walls instead of refuelling.** In 16 replays, 76 of
+  77 sorties that ended in a refuel trip left the tank with 20 armour or
+  more; most of the trips came from the ratio refuel. With `wallReturn`, a
+  tank with 20 armour, the shells to finish the pillbox and trees for
+  walls goes straight back to that pillbox with a wall plan, at most N
+  times between fill-ups:
+
+  | | Captures | Deaths | Returns | Refuel trips | Time refuelling |
+  |---|---|---|---|---|---|
+  | Off | 9.69 ± 0.39 | 0.56 | 0 | 177 | 24% |
+  | 2 returns | 9.69 ± 0.38 | 0.81 | 34 | 201 | 26% |
+  | 4 returns | 9.75 ± 0.37 | 0.75 | 55 | 197 | 25% |
+
+  One-hour games (31.5 against 31.7 minutes to all 16) and 32 duels of
+  30 minutes (−0.06 ± 0.44 and +0.09 ± 0.44 bases held) were level. The
+  returns did not save refuel trips: the tank refuelled after the return
+  instead. The rule stays off.
+
 - **Alliances, filling up, and pillbox readiness in duels.** Robot
   interface version 4 adds `alliancerequests` to the game state: a bit for
   each player who has asked to ally with this player and is not an ally

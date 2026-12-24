@@ -94,6 +94,9 @@ struct PillAttack {
     var returns = 0
     /// True when the tank spends its armour to kill a weak pillbox.
     var finishing = false
+    /// True when the attack plans walls even when one sortie without them
+    /// could kill the pillbox.
+    var wantsWalls = false
     /// True while the tank stands in the pillbox's fire.
     var underFire: Bool {
         switch phase {
@@ -602,7 +605,13 @@ extension BaseCollectorBrain {
             // in is open.
             let wayBackIsOpen = lineIsOpen || attack.take != nil
             let canStepBack = !otherPillFires && wayBackIsOpen && !reaches && dist <= pillFiringDistance + pillStepBackDistance
-            let stepBackArmour = pillReapproachArmour(atDistance: dist, interval: pillHeat.fireInterval(of: pill.number))
+            var stepBackArmour = pillReapproachArmour(atDistance: dist, interval: pillHeat.fireInterval(of: pill.number))
+            // With `wallReturn`, walls that still stand stop most hits on
+            // the way back in.
+            if TakeParameters.active.wallReturn > 0, let take = attack.take, !take.allWalls.isEmpty,
+               take.allWalls.allSatisfy({ world.isShellBlock(at: $0) }) {
+                stepBackArmour = min(stepBackArmour, 10 + pillHomeReserve)
+            }
             if canStepBack && (refuelsByDeath || attack.finishing || gameState.tankarmor > stepBackArmour) {
                 applySteeringToCmd(steering.steerToward(target: pill.pos.vec2f, gameState: gameState), cmd: cmd)
                 return
@@ -622,7 +631,7 @@ extension BaseCollectorBrain {
         // free to fire from: walls can shut those pillboxes out.
         // When the tank has too few trees for the walls, it gets them first.
         let needsWalls = !attack.wallsPlanned && attack.spot == nil && gameState.builderstate != 0
-            && (wantsWallTake(pill: pill, gameState: gameState, ignoringTrees: true)
+            && (attack.wantsWalls || wantsWallTake(pill: pill, gameState: gameState, ignoringTrees: true)
                 || attackSpot(for: pill, near: tankTile).map { hasSlowWayOut(from: $0.tile, pill: pill) } ?? true)
         if needsWalls, startTreeTripForTake(toward: pill.pos, gameState: gameState, tankTile: tankTile) {
             return

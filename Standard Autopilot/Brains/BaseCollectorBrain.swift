@@ -902,6 +902,14 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         } else if let pill = nearDeadPill(tankTile: tankTile) {
             NSLog("[Brain] Dead pillbox %d near — picking it up", pill.number)
             startPillAttack(pill)
+        } else if let pill = wallReturnTarget(tankTile: tankTile, gameState: gameState) {
+            // Behind walls the tank takes few hits, so it goes back in with
+            // the armour it has, and does not drive far to refuel first.
+            NSLog("[Brain] Back to pillbox %d behind walls instead of refuelling: the tank has %d armour and %d shells, the pillbox %d armour",
+                  pill.number, gameState.tankarmor, gameState.tankshells, pill.armorLevel)
+            wallReturns[pill.number, default: 0] += 1
+            startPillAttack(pill)
+            pillAttack?.wantsWalls = true
         } else if let pill = damagedPillTarget(tankTile: tankTile, gameState: gameState) {
             // Another tank can take a damaged pillbox with a few shells once
             // it is cool, so the tank finishes it before anything else.
@@ -1130,6 +1138,33 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                 && tickCount >= (pillRetryAfter[$0.pos] ?? 0)
                 && canFinish($0, interval: PillHeatTracker.calmInterval, gameState: gameState) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
+    }
+
+    /// The attacks on each pillbox, by number, that went back in behind walls
+    /// since the tank last filled up.
+    var wallReturns: [Int: Int] = [:]
+
+    /// Returns the pillbox that the tank last attacked, when the tank can go
+    /// straight back in behind walls: the pillbox is near and alive, the tank
+    /// has at least 20 armour, the shells to finish it and the trees for the
+    /// walls (or forest round the pillbox), and it went back in fewer than
+    /// `TakeParameters.wallReturn` times since it last filled up. Returns nil
+    /// otherwise.
+    func wallReturnTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+        let limit = Int(TakeParameters.active.wallReturn)
+        if gameState.tankarmor >= Int32(kMaxArmor) - 2 { wallReturns.removeAll() }
+        guard limit > 0, let number = lastAttackedPill, gameState.builderstate != 0,
+              gameState.tankarmor >= 20, (wallReturns[number] ?? 0) < limit,
+              let pill = world.pills.first(where: { $0.number == number }),
+              pill.ownership == .hostile, pill.armorLevel > 0,
+              pill.pos.floatDistance(to: tankTile) <= 15,
+              gameState.tankshells >= Int32(pill.armorLevel) + Int32(kLowShellsThreshold) + 2,
+              world.pillsThreatening(tankTile).isEmpty else { return nil }
+        let forest = (-2...2).flatMap { dy in (-2...2).map { dx in TilePos(x: pill.pos.x + dx, y: pill.pos.y + dy) } }
+            .filter { world.isForestTile(at: $0) }.count
+        guard gameState.tanktrees >= Int32(2 * wallTakeWalls) || (TakeParameters.active.forestLanes > 0 && forest >= 6)
+        else { return nil }
+        return pill
     }
 
     /// The armour at or below which a hostile pillbox counts as damaged.
