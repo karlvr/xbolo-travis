@@ -1619,6 +1619,27 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
+- **Shells between refuels, and pillboxes first in duels.** In 4 traced
+  duels the tank left each base with a median of 39 shells and reached the
+  next one about 70 seconds later with 6. Of the shells: 20% were lost at
+  deaths, 18% went to fights, 16% to pillbox attacks, 13% to walls on the
+  way to bases, 10% to enemy bases and 9% to enemy walls near friendly
+  pillboxes. While it had 20 shells and 30 armour, the tank attacked
+  pillboxes 19% of the time; it chose an enemy base 119 times and a
+  pillbox 55 times. From now on duels are judged first by pillboxes held
+  over the game. With the base-to-pillbox ratio on in duels, against the
+  build without it (32 duels of 30 minutes):
+
+  | Version | Deaths, A against B | Pillboxes held over the game | Bases held over the game | First pillbox |
+  |---|---|---|---|---|
+  | 3 bases, then 2 pillboxes a base | 471 against 290 | −0.41 ± 0.21 | −3.34 ± 0.23 | 4.1 min |
+  | 2 bases, then 2 pillboxes a base | 490 against 294 | −0.21 ± 0.21 | −4.23 ± 0.24 | 4.3 min |
+  | 3 bases, then 3 pillboxes a base | 472 against 290 | −0.42 ± 0.22 | −3.39 ± 0.23 | 4.1 min |
+
+  The tank takes its first pillbox at 4 minutes and takes more of them,
+  but it dies far more often and holds fewer: the enemy, with more bases,
+  takes them back. The ratio stays off in duels.
+
 - **Refuel stops at drained bases.** Traces of 8 duels of 30 minutes
   showed refuel trips and stops as 40% of minutes 5 to 10: a trip every 70
   seconds, with a median gain of 5 shells and 0 armour. Of 85 stops, 20
