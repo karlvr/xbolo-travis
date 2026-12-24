@@ -1619,6 +1619,23 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
+- **Deaths of the pillbox-first version, and safe bases.** In 4 traced
+  duels of the pillbox-first version, 27 of 36 deaths came from the enemy
+  tank: 12 on the way to refuel, 6 in fights and 5 on a base. Pillboxes 5,
+  no hit seen 4. The version lost only 4 pillboxes, but it held 1 or 2 from
+  minute 10 on: the ratio allows few pillboxes to a player with about 4
+  bases. With `safeBaseBonus`, a tank that needs a safe refuel while an
+  enemy tank is within 25 tiles counts a defended base as nearer. In 32
+  duels of 30 minutes each:
+
+  | Version | Against | Deaths, A against B | Pillboxes held over the game | Bases held over the game |
+  |---|---|---|---|---|
+  | 15 tiles | current | 437 against 399 | +0.01 ± 0.21 | −0.09 ± 0.42 |
+  | 30 tiles | current | 446 against 391 | −0.03 ± 0.21 | −0.08 ± 0.42 |
+  | Pillbox-first, 30 tiles | pillbox-first | 343 against 351 | +0.05 ± 0.25 | +0.05 ± 0.16 |
+
+  The rule stays off.
+
 - **Shells between refuels, and pillboxes first in duels.** In 4 traced
   duels the tank left each base with a median of 39 shells and reached the
   next one about 70 seconds later with 6. Of the shells: 20% were lost at

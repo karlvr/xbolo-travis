@@ -85,11 +85,17 @@ extension BaseCollectorBrain {
         // Without an opponent, an open base does not fall, so the stocks of
         // a defended base need no saving.
         let savesReserve = !needsSafeRefuel && world.hasOpponents
+        // With `safeBaseBonus`, a tank that needs a safe refuel while an
+        // enemy tank is near counts a defended base as that much nearer: its
+        // pillboxes fire on the enemy tank that follows.
+        let enemyNear = needsSafeRefuel && TakeParameters.active.safeBaseBonus > 0
+            && world.enemyTanks.contains { tilePosFromVec2f($0.position).floatDistance(to: tankTile) <= enemyBaseChoiceDistance }
         return world.refuelCandidates(excluding: excluding).map { candidate in
             let tiles = candidate.base.pos.floatDistance(to: tankTile)
                 + (candidate.onFireLine ? WorldModel.fireLineBaseDetour : 0)
             let arrival = gameTick &+ Int32(tiles * RefuelPlanner.ticksPerTile)
-            let reserve = savesReserve && isDefended(candidate.base) ? reserveBaseTiles : 0
+            let reserve = savesReserve && isDefended(candidate.base) ? reserveBaseTiles
+                : (enemyNear && isDefended(candidate.base) ? -TakeParameters.active.safeBaseBonus : 0)
             let cost = planner.cost(tilesAway: tiles, stocks: stocksOf(candidate.base, at: arrival))
                 + (enemyDetourTiles(to: candidate.base.pos, from: tankTile) + reserve) * RefuelPlanner.ticksPerTile
             return RankedBase(base: candidate.base, cost: cost)
