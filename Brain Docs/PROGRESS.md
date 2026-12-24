@@ -1619,6 +1619,24 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
+- **Hold a core of bases, then raid.** With `holdCore`, a player who holds
+  that many bases with `corePills` of its pillboxes each keeps to their
+  area once an enemy is in the game: it takes neutral bases within 20 tiles
+  of them and shoots down enemy bases within 30 tiles that no enemy
+  pillbox covers. In 32 duels of 30 minutes against the build without it:
+
+  | Core | Raids | Bases held over the game | Pillboxes held over the game |
+  |---|---|---|---|
+  | 2 bases, 2 pillboxes each | 31 | −0.01 ± 0.44 | +0.02 ± 0.20 |
+  | 3 bases, 2 pillboxes each | 1 | −0.00 ± 0.44 | −0.00 ± 0.19 |
+  | 2 bases, 1 pillbox each | 181 | −0.04 ± 0.44 | +0.02 ± 0.20 |
+  | 1 base, 1 pillbox | 284 | −0.94 ± 0.47 | −0.17 ± 0.21 |
+
+  The robots end these duels with about 2.7 pillboxes, so a core of
+  defended bases seldom forms. With a core of 1 base, the raids cost
+  bases. The style stays off until the brain takes pillboxes faster in
+  duels.
+
 - **Back in behind walls instead of refuelling.** In 16 replays, 76 of
   77 sorties that ended in a refuel trip left the tank with 20 armour or
   more; most of the trips came from the ratio refuel. With `wallReturn`, a

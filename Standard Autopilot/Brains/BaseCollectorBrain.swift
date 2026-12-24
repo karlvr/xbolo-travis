@@ -2004,6 +2004,24 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var baseSwitchMargin: Float { 2 }
 
     /// Pick the best target base to go after, skipping recently-unreachable targets.
+    /// The friendly bases that at least `TakeParameters.corePills` live
+    /// friendly pillboxes cover, within 4 tiles.
+    var coreBases: [BaseInfo] {
+        world.friendlyBases.filter { base in
+            world.pills.filter { $0.ownership == .friendly && $0.armorLevel > 0 && $0.pos.floatDistance(to: base.pos) <= 4 }
+                .count >= max(1, Int(TakeParameters.active.corePills))
+        }
+    }
+    /// The tiles from a held base within which the player takes neutral
+    /// bases, once it holds enough defended bases.
+    var coreReach: Float { 20 }
+    /// The tiles from a held base within which the player shoots down enemy
+    /// bases, once it holds enough defended bases.
+    var raidReach: Float { 30 }
+    /// The number of the last enemy base that a raid went for, so that the
+    /// log shows each raid once.
+    var lastRaidLog: Int?
+
     func pickTargetBase(tankTile: TilePos) -> BaseInfo? {
         // Expire old blacklist entries
         unreachableTargets = unreachableTargets.filter { tickCount - $0.value < unreachableCooldown }
@@ -2018,6 +2036,35 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         func cost(_ base: BaseInfo) -> Float {
             return base.pos.floatDistance(to: tankTile)
                 + 40.0 * world.armourFactor * Float(world.pillsThreatening(base.pos).count)
+        }
+        // With `holdCore`, a player who holds enough defended bases keeps to
+        // the area of those bases: it takes neutral bases near them, and
+        // shoots down the enemy bases near them, the nearest first.
+        let core = coreBases
+        let holdsCore = TakeParameters.active.holdCore > 0 && world.hasOpponents
+            && Float(core.count) >= TakeParameters.active.holdCore
+        func nearCore(_ base: BaseInfo, within reach: Float) -> Bool {
+            core.contains { $0.pos.floatDistance(to: base.pos) <= reach }
+        }
+        if holdsCore, posture.attacksBases {
+            let canShootCore = stocks.shells > Int32(kLowShellsThreshold)
+            func raidArmour(_ base: BaseInfo) -> Float {
+                hostileArmour.armour(of: base.number, at: gameTick) ?? BaseArmourEstimates.maxArmour
+            }
+            let neutral = world.neutralBases.filter { isReachable($0) && nearCore($0, within: coreReach) }
+                .map { ($0, cost($0)) }
+            let raids = world.hostileBases.filter { base in
+                isReachable(base) && nearCore(base, within: raidReach) && world.pillsInRange(base.pos).isEmpty
+                    && (canShootCore || raidArmour(base) < BaseArmourEstimates.blockingArmour)
+            }.map { ($0, cost($0) + 0.5 * raidArmour($0)) }
+            if let best = (neutral + raids).min(by: { $0.1 < $1.1 }) {
+                if best.0.ownership == .hostile, lastRaidLog != best.0.number {
+                    lastRaidLog = best.0.number
+                    NSLog("[Brain] Raiding the enemy base at (%d, %d) near the held bases", best.0.pos.x, best.0.pos.y)
+                }
+                return best.0
+            }
+            return nil
         }
         if let best = world.neutralBases.filter(isReachable).min(by: { cost($0) < cost($1) }) {
             return best
