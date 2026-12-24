@@ -282,6 +282,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                 NSLog("[Brain] Tank died carrying %d pillboxes and %d trees, builder state %d", stocks.pills, stocks.trees, lastBuilderState)
                 NSLog("[Brain] Chase so far: %@ (hits on the tank: %d by tanks, %d by pillboxes, %d unknown)", chaseWatch.summary,
                       chaseWatch.hitCounts.tanks, chaseWatch.hitCounts.pillboxes, chaseWatch.hitCounts.unknown)
+                DangerLog.shared?.recordDeath(tick: gameState.tick, armourBefore: lastArmour)
+                FlightLog.shared?.recordDeath(tick: gameState.tick, player: Int(gameState.playernumber))
+                flightOverride = nil
                 world.deathSpots = Array((world.deathSpots + [lastTankTile]).suffix(maxDeathSpots))
                 resetBrainState()
             }
@@ -308,6 +311,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         let stateBefore = state
 
         replanCounter += 1
+        let armourBefore = lastArmour
         if gameState.tankarmor < lastArmour {
             lastHitTick = gameState.tick
         }
@@ -345,6 +349,11 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         if TakeParameters.active.hitCostPaths > 0 {
             world.pillIntervals = pillHeat.roundedIntervals()
             world.attackedPill = state == .attackingPill ? pillAttack?.pill : nil
+        }
+        MotionLog.shared?.record(tick: gameState.tick, gameState: gameState, world: world, fighting: fightPlayer)
+        if let log = DangerLog.shared, tickCount - lastSpawnTick > 1 {
+            log.record(tick: gameState.tick, gameState: gameState, armourBefore: armourBefore, world: world,
+                       heat: pillHeat, attacked: state == .attackingPill ? pillAttack?.pill : nil)
         }
 
         // Boat status changed — water costs flip, so force a replan
@@ -434,6 +443,10 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // more armour.
         let underPillFire = state == .attackingPill && (pillAttack?.underFire ?? false)
         fightOrFlight = makeFightOrFlight(gameState: gameState, tankTile: tankTile)
+        if let log = FlightLog.shared {
+            log.explore(&fightOrFlight, override: &flightOverride, tick: gameState.tick, player: Int(gameState.playernumber))
+            log.record(fightOrFlight, tick: gameState.tick, player: Int(gameState.playernumber), state: "\(state)")
+        }
         if let pill = pickupBeforeRefuel(gameState: gameState, tankTile: tankTile) {
             if state != .attackingPill || pillAttack?.pill != pill.number {
                 NSLog("[Brain] Picking up the dead pillbox %d before the refuel, with %d armour", pill.number, gameState.tankarmor)
@@ -732,6 +745,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var lastArmour: Int32 = 0
     /// The weighing of a retreat against a fight, made on each step.
     var fightOrFlight = FightOrFlight(armour: Float(kMaxArmor), shells: 0, threat: nil, baseTiles: nil, profileRetreatArmour: 0)
+    /// The advice that replaces the advice of the rules in a tuning build that
+    /// tests the other choice (`FlightLog`), and the tick until which it holds.
+    var flightOverride: FlightLog.Override?
     /// The stance that the brain chose at the last step.
     var posture = Posture.alone
     /// The tiles of pillboxes that the brain could not attack, and the step
@@ -1954,7 +1970,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// Returns true when the tank needs to refuel and a friendly base exists
     /// to refuel on. Without such a base, the brain goes on and avoids danger.
     func shouldRetreat(gameState: GSRobotGameState) -> Bool {
-        return Float(gameState.tankarmor) <= fightOrFlight.retreatArmour && !refuelsByDeath
+        return (Float(gameState.tankarmor) <= fightOrFlight.retreatArmour || fightOrFlight.advice == .retreat)
+            && !refuelsByDeath
             && world.nearestSafeFriendlyBase(to: tilePosFromVec2f(gameState.tankposition)) != nil
     }
 
@@ -2033,7 +2050,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         guard let now = world.base(at: current.pos), now.ownership == base.ownership else { return true }
         func cost(_ target: BaseInfo) -> Float? {
             pathfinder.findPath(from: tankTile, to: target.pos, breakWalls: stocks.shells >= wallBreakMinShells).map {
-                $0.totalCost / grassPathCost + 40.0 * world.armourFactor * Float(world.pillsThreatening(target.pos).count)
+                $0.totalCost / grassPathCost
+                    + TakeParameters.active.baseCoverTiles * world.armourFactor * Float(world.pillsThreatening(target.pos).count)
             }
         }
         guard let currentCost = cost(now) else { return true }
@@ -2076,7 +2094,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // prefer near bases that no pillbox covers: each covering pillbox
         // counts as 40 more tiles, and more when the tank is damaged.
         func cost(_ base: BaseInfo) -> Float {
-            return baseTargetCost(base, from: tankTile)
+            return base.pos.floatDistance(to: tankTile)
+                + TakeParameters.active.baseCoverTiles * world.armourFactor * Float(world.pillsThreatening(base.pos).count)
         }
         // With `holdCore`, a player who holds enough defended bases keeps to
         // the area of those bases: it takes neutral bases near them, and
@@ -2097,7 +2116,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             let raids = world.hostileBases.filter { base in
                 isReachable(base) && nearCore(base, within: raidReach) && world.pillsInRange(base.pos).isEmpty
                     && (canShootCore || raidArmour(base) < BaseArmourEstimates.blockingArmour)
-            }.map { ($0, cost($0) + 0.5 * raidArmour($0)) }
+            }.map { ($0, cost($0) + TakeParameters.active.baseArmourTiles * raidArmour($0)) }
             if let best = (neutral + raids).min(by: { $0.1 < $1.1 }) {
                 if best.0.ownership == .hostile, lastRaidLog != best.0.number {
                     lastRaidLog = best.0.number
@@ -2116,7 +2135,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             return hostileArmour.armour(of: base.number, at: gameTick) ?? BaseArmourEstimates.maxArmour
         }
         func hostileCost(_ base: BaseInfo) -> Float {
-            return hostileTargetCost(base, from: tankTile)
+            return cost(base) + TakeParameters.active.baseArmourTiles * armour(base) - (isNearOwnArea(base) ? nearAreaBonus : 0)
         }
         let canShoot = stocks.shells > Int32(kLowShellsThreshold)
         // With `TakeParameters.hostileShellReserve`, a base whose armour

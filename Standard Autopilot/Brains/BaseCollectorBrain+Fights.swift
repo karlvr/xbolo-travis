@@ -265,7 +265,9 @@ extension BaseCollectorBrain {
             .min { distance($0.position, gameState.tankposition) < distance($1.position, gameState.tankposition) }
         guard let enemy = target else { return }
         var action = FightAction()
-        classicalFighter.aim(at: enemy, tank: OwnTank(gameState: gameState), into: &action)
+        let world = self.world
+        classicalFighter.aim(at: enemy, tank: OwnTank(gameState: gameState), into: &action,
+                             terrainSpeed: { world.tankSpeed(on: $0) })
         action.apply(to: cmd)
     }
 
@@ -277,7 +279,7 @@ extension BaseCollectorBrain {
         let world = self.world
         classicalFighter.fire(from: OwnTank(gameState: gameState), at: world.enemyTanks,
                               shellPathIsClear: { from, to in world.shellPathIsClear(from: from, to: tilePosFromVec2f(to)) },
-                              into: &action)
+                              into: &action, terrainSpeed: { world.tankSpeed(on: $0) })
         action.gunDown = false
         action.apply(to: cmd)
     }

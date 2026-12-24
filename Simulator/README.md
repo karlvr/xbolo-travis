@@ -409,6 +409,45 @@ Simulator/train-fighter.py --sim /tmp/xbolo-tuning/Build/Products/Release/xbolo-
     --opponent "$R::tuned.json::brake.json" --out /tmp/train
 ```
 
+## Training logs and learned models
+
+A tuning robot writes logs for the training of small models when these
+variables name a file. In a name, `%PID%` stands for the number of the
+process, so that the robots of one game, each in its own process, write their
+own files.
+
+| Variable | Log | Tool |
+|---|---|---|
+| `XBDANGERLOG` | Each tick with a live hostile pillbox near the tank, with each such pillbox, and each hit and death. | `train-danger.py` |
+| `XBMOTIONLOG` | Each tick with an enemy tank in sight: its position, velocity, turn rate and the terrain ahead of it. | `train-motion.py` |
+| `XBFLIGHTLOG` | Each tick on which an enemy tank hunts the tank: the advice of the rules for a fight or a retreat, the advice that the tank follows, and each death. | `train-flight.py` |
+
+`train-danger.py` fits the chance that a pillbox shell hits the tank, for
+what a path planner knows of a tile, and compares it with the hand-made curve
+on held-out games. `PillHitModel.swift` holds its weights. The take parameter
+`learnedHits` uses them in the danger of paths: 1 in the expected cost of hits
+(with `hitCostPaths` 1), 2 for the fall of the danger with the distance.
+
+`train-motion.py` fits where an enemy tank goes in the next 0.2 to 1.2
+seconds, as offsets from a straight line or from the arc of the aim, by ridge
+regression, and prints how often each prediction is within a tank radius of
+the true position. `MotionModel.swift` holds its weights. The fight parameter
+`learnedLead` aims with them.
+
+With `XBFLIGHTEXPLORE` (a share such as 0.3), a tuning robot swaps a random
+share of its choices between a fight and a retreat, for 3 seconds each. The
+swaps make a controlled experiment: `train-flight.py` compares the swapped
+choices with the others, fits a model of the deaths of both tanks within
+`--horizon` seconds, and gives the value of each policy on held-out games by
+inverse propensity.
+
+`tune-targets.py` searches for the weights of the choice of bases, pillboxes
+and refuel bases with the separable CMA-ES of `tune-fight.py`. Each candidate
+plays duels in both seats against the robot with the values of the normal
+build, and its fitness is its lead in pillboxes held over the game (counted
+twice) and bases held over the game. The simulator gives the opponent the take
+parameters that `XBOPPONENTTAKEPARAMS` names, in place of `XBTAKEPARAMS`.
+
 ## Shooting range
 
 `range.py` measures how well a robot shoots. Each game puts the robot and a

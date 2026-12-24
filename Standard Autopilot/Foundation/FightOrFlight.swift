@@ -58,6 +58,10 @@ struct FightOrFlight {
     let baseTiles: Float?
     /// The armour at which the profile of the tank retreats.
     let profileRetreatArmour: Float
+    /// The advice that replaces the advice of the rules while an enemy tank
+    /// hunts the tank, or nil for the advice of the rules. Use it to test what
+    /// the other choice does in the same situation.
+    var forcedAdvice: TankAdvice? = nil
 
     /// The distance from the tank, in tiles, within which an enemy tank
     /// endangers it: the reach of the gun and a margin of 4 tiles.
@@ -136,8 +140,15 @@ struct FightOrFlight {
         return max(profileRetreatArmour, min(Self.highestRetreatArmour, profileRetreatArmour + Self.hitArmour * extraFlightHits))
     }
 
-    /// What the tank does about the enemy tank now.
+    /// What the tank does about the enemy tank now: `forcedAdvice` while an
+    /// enemy tank hunts the tank, when it is set, and else `ruleAdvice`.
     var advice: TankAdvice {
+        if let forced = forcedAdvice, isHunted { return forced }
+        return ruleAdvice
+    }
+
+    /// What the rules advise the tank to do about the enemy tank now.
+    var ruleAdvice: TankAdvice {
         guard let threat = threat, isHunted else { return .carryOn }
         if threat.canShoot && isAsStrong {
             return .fight

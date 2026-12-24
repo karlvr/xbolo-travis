@@ -29,23 +29,27 @@ struct ClassicalFightController: FightController {
     func act(on situation: FightSituation) -> FightAction {
         var action = FightAction()
         let dist = distance(situation.tank.position, situation.target.position)
-        let diff = aim(at: situation.target, tank: situation.tank, into: &action)
+        let diff = aim(at: situation.target, tank: situation.tank, into: &action, terrainSpeed: situation.terrainSpeed)
         if dist > parameters.maxRange && abs(diff) < parameters.approachAngle {
             action.accelerate = true
         } else if dist < parameters.minRange || situation.tank.speed > parameters.maxSpeed {
             action.decelerate = true
         }
-        fire(from: situation.tank, at: situation.enemies, shellPathIsClear: situation.shellPathIsClear, into: &action)
+        fire(from: situation.tank, at: situation.enemies, shellPathIsClear: situation.shellPathIsClear, into: &action,
+             terrainSpeed: situation.terrainSpeed)
         dodge(situation, into: &action)
         return action
     }
 
     /// Turns the tank and sets the gun range to where a shell meets `enemy`,
     /// in `action`. Returns the angle in radians that is left to turn.
+    /// `terrainSpeed` gives the top speed of a tank on a tile, for the
+    /// learned lead (`FightParameters.learnedLead`).
     @discardableResult
-    func aim(at enemy: EnemyTank, tank: OwnTank, into action: inout FightAction) -> Float {
+    func aim(at enemy: EnemyTank, tank: OwnTank, into action: inout FightAction,
+             terrainSpeed: ((TilePos) -> Float)? = nil) -> Float {
         let dist = distance(tank.position, enemy.position)
-        let solution = lead(from: tank.position, enemy: enemy)
+        let solution = lead(from: tank.position, enemy: enemy, terrainSpeed: terrainSpeed)
         // Keep the gun range a little past the point where the shell meets
         // the enemy.
         let wantedRange = min(kMaxRange, (solution?.distance ?? dist) + parameters.gunRangeMargin)
@@ -68,12 +72,13 @@ struct ClassicalFightController: FightController {
     /// Fires, in `action`, when a shell from the gun of `tank` as it points
     /// now meets one of `enemies`, and raises the gun range for the first
     /// enemy in reach. `shellPathIsClear` returns true when the terrain does
-    /// not stop a shell between two points.
+    /// not stop a shell between two points. `terrainSpeed` is as for `aim`.
     func fire(from tank: OwnTank, at enemies: [EnemyTank], shellPathIsClear: (Vec2f, Vec2f) -> Bool,
-              into action: inout FightAction) {
+              into action: inout FightAction, terrainSpeed: ((TilePos) -> Float)? = nil) {
         guard !action.fire, tank.gunReady, !tank.hasBoat else { return }
         for enemy in enemies {
-            guard let solution = lead(from: tank.position, enemy: enemy), solution.distance <= kMaxRange else { continue }
+            guard let solution = lead(from: tank.position, enemy: enemy, terrainSpeed: terrainSpeed),
+                  solution.distance <= kMaxRange else { continue }
             let error = abs(normalizeAngle(solution.angle - tank.angle))
             guard error < aiming.tankHitTolerance(solution, radius: parameters.hitRadius) else { continue }
             let meet = Vec2f(x: tank.position.x + cosf(solution.angle) * solution.distance,
@@ -107,8 +112,16 @@ struct ClassicalFightController: FightController {
     }
 
     /// Returns the shot at `enemy` from `from`, with the velocity of the
-    /// enemy scaled by `leadScale`.
-    private func lead(from: Vec2f, enemy: EnemyTank) -> AimingController.LeadSolution? {
+    /// enemy scaled by `leadScale`. With `learnedLead` and `terrainSpeed`, it
+    /// is the shot at the position that `MotionModel` predicts.
+    private func lead(from: Vec2f, enemy: EnemyTank, terrainSpeed: ((TilePos) -> Float)?) -> AimingController.LeadSolution? {
+        if parameters.learnedLead > 0, let terrainSpeed = terrainSpeed {
+            let features = MotionModel.features(position: enemy.position, velocity: enemy.velocity,
+                                                turnRate: enemy.turnRate, shooter: from, terrainSpeed: terrainSpeed)
+            return aiming.lead(from: from) { seconds in
+                MotionModel.position(after: seconds, from: enemy.position, velocity: enemy.velocity, features: features)
+            }
+        }
         let scale = parameters.leadScale
         let velocity = scale == 1 ? enemy.velocity : Vec2f(x: enemy.velocity.x * scale, y: enemy.velocity.y * scale)
         return aiming.lead(from: from, target: enemy.position, velocity: velocity,

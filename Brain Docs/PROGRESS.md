@@ -1619,22 +1619,64 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
-- **Hardliner takes on each pillbox alone.** With walls switched off, the
-  tank took 7.3 hits a take (median 106 s), against 2.9 hits (122 s) with
-  walls. In each pass it stops at 7 tiles, takes about 1.3 hits while it
-  fires and 1.9 after its last shot, and its exit starts from zero speed.
-  None of these changed the hits: a turn out at 30° or 90° instead of 60°,
-  an exit at the first hit (6.8 hits, 111 s), an exit when a shell in flight
-  will hit (7.0, 121 s), fire from 6.5 tiles (7.6), and a second pass at 15
-  armour (7.3).
+- **Three learned models, all off by default.** Tuning builds write
+  training logs (`XBDANGERLOG`, `XBMOTIONLOG`, `XBFLIGHTLOG`; see the
+  simulator README), and three tools fit small models from them.
+  - **The chance of a pillbox hit** (`PillHitModel`, `train-danger.py`).
+    Fitted on 120 games of 30 minutes alone on Everard Island, without the
+    ticks of attacks: on 24 held-out games its log-likelihood of the hits is
+    −0.01359 per tick, against −0.01458 for `hitChance(atDistance:)`. From 5
+    to 8 tiles, 1 shell in 5 hits, not 1 in 10, and forest that does not
+    hide the tank halves the chance. Most hits at 7 to 8 tiles come during
+    attacks on hot pillboxes, which paths leave out. With the speed and the
+    direction of the tank, the fit is −0.01323: a tank that moves across the
+    line of fire is hit much less. In the expected cost of hits on paths
+    (`hitCostPaths` 1, `learnedHits` 1), against the brain before, alone for
+    30 minutes in 96 paired games on each of two seed sets:
 
-  Two new parameters, both off: `hardlinerFirst` makes the first sortie on
-  an undamaged neutral pillbox go without walls while no enemy tank is
-  within 25 tiles, and `coolWalls` has the builder build the walls for the
-  next sortie while the pillbox cools (floor `coolWallArmour`). Together they
-  took 129 s and 5.8 hits a take against 122 s and 2.9 hits, because most
-  first passes end when the hits push the tank out of reach, so the walls
-  while cooling started in only 9 of about 50 takes.
+    | Version | Seeds | Pillbox captures | Deaths | Hits |
+    |---|---|---|---|---|
+    | Learned chance | 101–148 | +0.69 ± 0.24 | +0.18 ± 0.16 | +2.97 ± 2.20 |
+    | Learned chance | 201–248 | +0.35 ± 0.25 | +0.04 ± 0.13 | +4.34 ± 1.68 |
+    | Hand curve (`hitCostPaths` 1) | 101–148 | +0.28 ± 0.26 | +0.19 ± 0.14 | +2.47 ± 2.10 |
+    | Hand curve (`hitCostPaths` 1) | 201–248 | −0.09 ± 0.32 | +0.17 ± 0.14 | +1.45 ± 1.95 |
+    | Learned fall of the danger (`learnedHits` 2) | 101–148 | +0.11 ± 0.27 | −0.06 ± 0.13 | +1.44 ± 2.20 |
+
+    In duels with varied starts it did no harm: 256 tournament duels of 10
+    minutes gave +0.02 ± 0.03 pillboxes and −0.13 ± 0.19 bases held over the
+    game (568 deaths against 607), and 128 duels of 30 minutes +0.19 ± 0.14
+    pillboxes and −0.19 ± 0.33 bases (728 deaths against 797). It is off
+    until the user decides.
+  - **Where an enemy tank goes** (`MotionModel`, `train-motion.py`). In the
+    motion logs of 96 duels, the arc of the aim (speed and turn rate kept)
+    predicts the place of an enemy worse than a straight line at every
+    horizon. Within a tank radius after 0.4, 0.6 and 0.8 seconds in fights:
+    arc 73.5%, 48.9% and 36.4%; line 74.9%, 50.2% and 37.5%; line with 0.9 of
+    the velocity 77.3%, 53.1% and 39.2%; learned offsets on the line 79.7%,
+    54.4% and 36.9%. In 256 arena fights none of it changed the hits per
+    shell (about 0.62): the learned lead (`learnedLead` 1) scored 0.504 ±
+    0.010, the line 0.474 ± 0.010, and the line with 0.9 of the velocity
+    0.490 ± 0.011. Better predictions of the place do not give more hits in
+    the arena, so the aim stays.
+  - **A fight or a retreat** (`train-flight.py`). With
+    `XBFLIGHTEXPLORE` 0.3, 512 tournament duels of 10 minutes swapped 30% of
+    11,687 choices at random for 3 seconds. Value: the chance that the enemy
+    tank dies within 10 seconds minus the chance that the tank dies.
+
+    | Advice of the rules | Followed | Choices | Own death | Enemy death | Value |
+    |---|---|---|---|---|---|
+    | Retreat | retreat | 3551 | 0.402 ± 0.008 | 0.101 ± 0.005 | −0.301 ± 0.010 |
+    | Retreat | fight | 1454 | 0.402 ± 0.013 | 0.122 ± 0.009 | −0.281 ± 0.015 |
+    | Fight | fight | 4643 | 0.211 ± 0.006 | 0.478 ± 0.007 | +0.267 ± 0.010 |
+    | Fight | retreat | 2039 | 0.176 ± 0.008 | 0.326 ± 0.010 | +0.150 ± 0.014 |
+
+    A retreat from a hunter does not save the tank within 10 or 20 seconds,
+    and the fights of the rules are right. On held-out games, by inverse
+    propensity, a fight for every choice gives +0.027 ± 0.019 against the
+    rules, and the policy of a logistic model of both deaths +0.013 ± 0.016,
+    so the model does not beat the rules. The errors treat the choices of one
+    game as independent. The duels do not measure what a retreat gives later,
+    such as a refuel.
 
 - **Deaths of the pillbox-first version, and safe bases.** In 4 traced
   duels of the pillbox-first version, 27 of 36 deaths came from the enemy
@@ -1913,10 +1955,15 @@ near pillboxes, because the danger cost of a path is low at full armour.
 
 ## Decisions
 
-- **No neural network yet.** The classical brain improves fast with the
-  simulator, and each fault so far was a clear bug or a wrong model of the
-  game. A learned part is worth it only for a skill where hand-written rules
-  stop improving, such as fights between tanks.
+- **Learned parts only where the data has a known answer.** The classical
+  brain improves fast with the simulator, and each fault so far was a clear
+  bug or a wrong model of the game. A learned part is worth it only for a
+  skill where hand-written rules stop improving. A model whose label the
+  simulator gives exactly (a hit, a position) trains on cheap data, but it
+  must still pay off in games: the hit model did on paths, and the motion
+  model did not in the arena. A choice whose outcome only games show needs
+  random swaps in the data, because the rules make the same choice in the
+  same situation.
 - **Sorties for pillboxes.** A lone tank cannot kill a full pillbox in one
   fight, and a turn away under fire costs more than the fight. So the tank
   fires from the edge of its reach and lets the hits push it out.

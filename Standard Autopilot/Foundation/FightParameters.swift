@@ -52,6 +52,9 @@ struct FightParameters: Equatable {
     /// The seconds that the dodge looks ahead beyond the flight of a pillbox
     /// shell over its range.
     var dodgeHorizonMargin: Float
+    /// 1 to aim at the position that `MotionModel` predicts, in place of the
+    /// arc of `leadScale` and `turnLeadScale`; 0 for the arc.
+    var learnedLead: Float
 
     /// The names of the values, with the key path of each. Use this table to
     /// set the values by name.
@@ -62,6 +65,7 @@ struct FightParameters: Equatable {
         ("turnDeadband", \.turnDeadband), ("fireRangeSlack", \.fireRangeSlack), ("leadScale", \.leadScale),
         ("turnLeadScale", \.turnLeadScale),
         ("dodgeHitDistance", \.dodgeHitDistance), ("dodgeHorizonMargin", \.dodgeHorizonMargin),
+        ("learnedLead", \.learnedLead),
     ]
 
     /// The values that the robot plays with: `initial`, with the changes from
@@ -76,7 +80,7 @@ struct FightParameters: Equatable {
         minRange: 3.5, maxRange: 5.5, maxSpeed: 1.5, approachAngle: .pi / 4,
         gunRangeMargin: 2.0, gunRaiseSlack: 0.25, gunLowerSlack: 0.75, hitRadius: 0.3,
         turnDeadband: 0.5, fireRangeSlack: 0, leadScale: 1, turnLeadScale: 1,
-        dodgeHitDistance: 0.6, dodgeHorizonMargin: ShellDodger.standardHorizonMargin)
+        dodgeHitDistance: 0.6, dodgeHorizonMargin: ShellDodger.standardHorizonMargin, learnedLead: 0)
 
     /// Returns these values, or in a tuning build the values with the changes
     /// from the JSON file that the environment variable `XBFIGHTPARAMS` names.

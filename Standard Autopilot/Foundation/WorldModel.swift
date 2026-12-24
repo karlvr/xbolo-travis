@@ -753,10 +753,16 @@ class WorldModel {
         } else {
             // Walls are no cover for a tank that one more hit kills.
             let lastHitOnly = lastHit > 0 && tankArmour < 5
+            // With `learnedHits` 2, the danger falls with the distance as the
+            // chance of a hit of `PillHitModel` falls, as a part of its chance
+            // next to the pillbox.
+            let learned = TakeParameters.active.learnedHits == 2
             for pill in (lastHitOnly ? pillsInRange(pos) : pillsThreatening(pos)) {
                 let dist = pill.pos.floatDistance(to: pos)
                 let heat = hotPills.contains(pill.number) ? Self.hotPillDangerFactor : 1.0
-                total += weight * heat * (1.0 - dist / (Self.pillRange + 1.0))
+                let falloff = learned ? learnedHitChance(at: pos, distance: dist) / Self.learnedNearChance
+                    : 1.0 - dist / (Self.pillRange + 1.0)
+                total += weight * heat * falloff
             }
         }
         if boatOnWater {
@@ -780,9 +786,24 @@ class WorldModel {
         for pill in pillsThreatening(pos) where pill.number != attackedPill {
             let interval = pillIntervals[pill.number] ?? PillHeatTracker.calmInterval
             let shots = Self.costUnitSeconds * Float(kTicksPerSec) / interval
-            total += shots * Self.hitChance(atDistance: pill.pos.floatDistance(to: pos)) * hitCost
+            let dist = pill.pos.floatDistance(to: pos)
+            let chance = TakeParameters.active.learnedHits == 1 ? learnedHitChance(at: pos, distance: dist)
+                : Self.hitChance(atDistance: dist)
+            total += shots * chance * hitCost
         }
         return total
+    }
+
+    /// The chance of `PillHitModel` for a shell from next to the tank, on
+    /// a road.
+    static let learnedNearChance = PillHitModel.chance(distance: 0, cost: 1, forest: false, boatOnWater: false)
+
+    /// Returns the chance of `PillHitModel` that a shell from a pillbox at
+    /// `distance` tiles hits a tank on `pos`.
+    func learnedHitChance(at pos: TilePos, distance: Float) -> Float {
+        let boatOnWater = hasBoat && isWaterTile(at: pos)
+        return PillHitModel.chance(distance: distance, cost: movementCost(at: pos) ?? 1,
+                                   forest: isForestTile(at: pos) && !isDeepForest(at: pos), boatOnWater: boatOnWater)
     }
 
     /// Returns the chance that a pillbox shot hits a moving tank at

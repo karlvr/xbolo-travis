@@ -179,6 +179,26 @@ class AimingController {
         return nil
     }
 
+    /// Returns the shot from `from` that meets a tank whose position after
+    /// `t` seconds is `position(t)`, or nil when no shell catches it within
+    /// 1.5 seconds. A shell starts half a tile ahead of the tank.
+    func lead(from: Vec2f, position: (Float) -> Vec2f) -> LeadSolution? {
+        let step = 1 / Float(kTicksPerSec)
+        var previousGap = 0.5 - distance(from, position(0))
+        for i in 1...(3 * kTicksPerSec / 2) {
+            let t = Float(i) * step
+            let point = position(t)
+            let gap = 0.5 + kShellVelocity * t - distance(from, point)
+            if gap >= 0 {
+                let fraction = previousGap < gap ? -previousGap / (gap - previousGap) : 1
+                let meet = position(t - step * (1 - fraction))
+                return LeadSolution(angle: angleTo(from: from, to: meet), distance: distance(from, meet))
+            }
+            previousGap = gap
+        }
+        return nil
+    }
+
     /// Returns the largest angle in radians between the gun and `solution`
     /// for which a shell still hits the tank. A shell hits a tank within 0.375
     /// tiles of its centre, and the default `radius` keeps a margin.

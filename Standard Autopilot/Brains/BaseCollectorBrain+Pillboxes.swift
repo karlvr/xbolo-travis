@@ -1708,8 +1708,11 @@ extension BaseCollectorBrain {
                 other.number != pill.number && other.ownership == .hostile && other.armorLevel > 0
                     && other.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange
             }.count
-            let unfinished: Float = pill.number == lastAttackedPill && Int(pill.armorLevel) <= unfinishedPillArmour ? 30 : 0
-            return pill.pos.floatDistance(to: tankTile) + 2.0 * Float(pill.armorLevel) + 40.0 * Float(covering) - unfinished
+            let weights = TakeParameters.active
+            let unfinished: Float = pill.number == lastAttackedPill && Int(pill.armorLevel) <= unfinishedPillArmour
+                ? weights.unfinishedPillTiles : 0
+            return pill.pos.floatDistance(to: tankTile) + weights.pillArmourTiles * Float(pill.armorLevel)
+                + weights.pillCoverTiles * Float(covering) - unfinished
         }
         // The cheapest pillbox that the tank has a way to shoot. A way costs
         // more than a plain spot, and the search for it is slow, so the brain
