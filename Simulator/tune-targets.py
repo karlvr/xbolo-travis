@@ -73,7 +73,7 @@ def to_point(values):
 def play_duel(args, params, seed, first, run_dir):
     """Plays one duel with the candidate as the first player when `first`,
     and returns its lead (pillboxes held over the game, bases held over the
-    game)."""
+    game), or None when the simulator gives no result."""
     os.makedirs(run_dir, exist_ok=True)
     env = dict(os.environ)
     env.pop("XBTAKEPARAMS", None)
@@ -87,7 +87,14 @@ def play_duel(args, params, seed, first, run_dir):
     if args.ticks:
         command += ["--ticks", str(args.ticks)]
     subprocess.run(command, capture_output=True, text=True, env=env)
-    with open(os.path.join(run_dir, "summary.json")) as f:
+    summary_path = os.path.join(run_dir, "summary.json")
+    if not os.path.exists(summary_path):
+        # The simulator stopped, for example on an assertion of the engine.
+        # The duel does not count.
+        print(f"no result for seed {seed} ({'first' if first else 'second'} seat) of {params}", flush=True)
+        shutil.rmtree(run_dir, ignore_errors=True)
+        return None
+    with open(summary_path) as f:
         summary = json.load(f)
     stats = gamestats.holdings(run_dir, summary["ticks"])
     shutil.rmtree(run_dir, ignore_errors=True)
@@ -115,7 +122,8 @@ def evaluate_all(args, candidates, first_seed, work):
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for k, result in pool.map(run, plan):
-            results[k].append(result)
+            if result is not None:
+                results[k].append(result)
     out = []
     for r in results:
         pills = sum(x[0] for x in r) / len(r)
