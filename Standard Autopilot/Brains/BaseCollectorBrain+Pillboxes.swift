@@ -468,7 +468,13 @@ extension BaseCollectorBrain {
         let onLand = gameState.tankhasboat == 0 && !world.isWaterTile(at: tankTile)
         // Behind walls, the tank aims past them at a part of the pillbox
         // tile, not at its centre.
-        let window = attack.take == nil ? nil : world.aimWindow(at: pill.pos, from: gameState.tankposition)
+        // With `forestLanes`, the tank cuts a lane through the forest and
+        // keeps the forest of the plan, which stops the pillbox's shells.
+        let window = attack.take.flatMap {
+            world.aimWindow(at: pill.pos, from: gameState.tankposition,
+                            walls: TakeParameters.active.forestLanes > 0 ? Set($0.allWalls) : [],
+                            cutForest: TakeParameters.active.forestLanes > 0)
+        }
         let reaches = window != nil || aiming.canReach(tile: pill.pos, from: gameState.tankposition)
         let lineIsOpen = window != nil
             || (world.coverShells(from: gameState.tankposition, to: pill.pos).map { $0 <= attack.coverLimit } ?? false)

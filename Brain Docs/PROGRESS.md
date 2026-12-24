@@ -1603,6 +1603,22 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     minutes, so the order is right but the attacks are too weak.
     `ratioHostile` and `ratioRefuel` keep the ratio’s other rules for when
     it is on.
+- **Forest lanes in wall plans.** Forest stops the shells of a pillbox as
+  it stops the tank's. With `forestLanes` 4, a wall plan may fire through
+  at most 4 forest tiles that the tank cuts, a little off the centre of the
+  pillbox, and the forest beside that lane counts as walls. Firing spots in
+  forest are allowed: the builder clears them. In 16 replays alone:
+
+  | | Captures | Deaths | Plans at pillboxes 2, 3 and 10 | No plan there |
+  |---|---|---|---|---|
+  | Without | 9.56 ± 0.54 | 1.50 | 42 | 73 |
+  | At most 4 forest tiles | 9.69 ± 0.39 | 0.56 | 109 | 30 |
+  | At most 8 forest tiles | 9.50 ± 0.38 | 0.38 | 104 | 32 |
+
+  In 32 duels of 30 minutes each version was level (+0.11 ± 0.48 bases
+  held over the game): the duels seldom reach the forest pillboxes. The
+  time spent refuelling stayed at 23 to 24%.
+
 - **Alliances, filling up, and pillbox readiness in duels.** Robot
   interface version 4 adds `alliancerequests` to the game state: a bit for
   each player who has asked to ally with this player and is not an ally

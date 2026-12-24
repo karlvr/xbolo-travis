@@ -78,7 +78,8 @@ extension WorldModel {
     /// Returns the first tile that stops a land shell from `start` in the
     /// direction `angle`, within `range` tiles, with the tiles in `walls`
     /// counted as walls. Returns nil when nothing stops the shell.
-    func firstShellStop(from start: Vec2f, angle: Float, range: Float, walls: Set<TilePos> = []) -> TilePos? {
+    func firstShellStop(from start: Vec2f, angle: Float, range: Float, walls: Set<TilePos> = [],
+                        cutForest: Bool = false) -> TilePos? {
         let dx = cosf(angle), dy = -sinf(angle)
         var t: Float = 0
         var last = TilePos(x: Int.min, y: Int.min)
@@ -86,7 +87,7 @@ extension WorldModel {
             let pos = tilePosFromVec2f(Vec2f(x: start.x + dx * t, y: start.y + dy * t))
             if pos != last {
                 last = pos
-                if walls.contains(pos) || stopsLandShell(tile(at: pos)) {
+                if walls.contains(pos) || (stopsLandShell(tile(at: pos)) && !(cutForest && isForestTile(at: pos))) {
                     return pos
                 }
             }
@@ -126,7 +127,8 @@ extension WorldModel {
     }
 
     func isShellBlock(at pos: TilePos) -> Bool {
-        return isWall(at: pos) || pills.contains { $0.pos == pos && $0.ownership == .friendly && $0.armorLevel > 0 }
+        return isWall(at: pos) || (TakeParameters.active.forestLanes > 0 && isForestTile(at: pos))
+            || pills.contains { $0.pos == pos && $0.ownership == .friendly && $0.armorLevel > 0 }
     }
 
     /// Returns true when a wall or a friendly pillbox stops the shells of
@@ -147,7 +149,8 @@ extension WorldModel {
     /// `tank` hits `pill` before anything else, with the tiles in `walls`
     /// counted as walls, or nil when there is none. A tank shell starts 0.5
     /// tiles in front of the tank.
-    func aimWindow(at pill: TilePos, from tank: Vec2f, walls: Set<TilePos> = []) -> AimWindow? {
+    func aimWindow(at pill: TilePos, from tank: Vec2f, walls: Set<TilePos> = [],
+                   cutForest: Bool = false) -> AimWindow? {
         let toCentre = angleTo(from: tank, to: pill.vec2f)
         let step: Float = 0.004
         var best: (start: Float, end: Float)?
@@ -155,7 +158,8 @@ extension WorldModel {
         var angle = toCentre - 0.3
         while angle <= toCentre + 0.3 + step / 2 {
             let start = Vec2f(x: tank.x + cosf(angle) * 0.5, y: tank.y - sinf(angle) * 0.5)
-            let hits = firstShellStop(from: start, angle: angle, range: kMaxRange - 0.5 - 0.15, walls: walls) == pill
+            let hits = firstShellStop(from: start, angle: angle, range: kMaxRange - 0.5 - 0.15, walls: walls,
+                                      cutForest: cutForest) == pill
             if hits {
                 if runStart == nil { runStart = angle }
             } else if let s = runStart {
@@ -181,6 +185,21 @@ extension WorldModel {
             t += Self.shotStep
         }
         return AimWindow(centre: centre, halfWidth: (window.end - window.start) / 2, entryDistance: entry)
+    }
+
+    /// Returns the forest tiles that a shell fired from `from` at `angle`
+    /// crosses before it reaches `pill`, in order.
+    func forestTiles(from: Vec2f, angle: Float, to pill: TilePos) -> [TilePos] {
+        let start = Vec2f(x: from.x + cosf(angle) * 0.5, y: from.y - sinf(angle) * 0.5)
+        var tiles: [TilePos] = []
+        var t: Float = 0
+        while t <= kMaxRange {
+            let pos = tilePosFromVec2f(Vec2f(x: start.x + cosf(angle) * t, y: start.y - sinf(angle) * t))
+            if pos == pill { break }
+            if tiles.last != pos && isForestTile(at: pos) { tiles.append(pos) }
+            t += Self.shotStep
+        }
+        return tiles
     }
 
     /// Returns true when the builder can build a wall on `pos`.
@@ -462,6 +481,9 @@ extension WorldModel {
                   wallCount: Int, maxCovers: Int = WorldModel.maxCoverPills, allRound: Bool = false,
                   through: TilePos? = nil) -> WallTake? {
         var best: (take: WallTake, score: Float)?
+        // With `forestLanes`, the tank's shells cut the forest on their way,
+        // and the forest that they leave stops the shells of the pillbox.
+        let cutForest = TakeParameters.active.forestLanes > 0
         let reach = Int(maxDistance.rounded(.up))
         for dy in -reach...reach {
             for dx in -reach...reach {
@@ -480,7 +502,8 @@ extension WorldModel {
                 // With `roadBehind`, the builder lays road on river tiles
                 // behind the spot.
                 let roadBehind = TakeParameters.active.roadBehind > 0
-                guard !isWaterTile(at: spot) || riverSpot, !forestSpot || TakeParameters.active.forestWallSpots > 0 || through != nil,
+                guard !isWaterTile(at: spot) || riverSpot,
+                      !forestSpot || TakeParameters.active.forestWallSpots > 0 || cutForest || through != nil,
                       movementCost(at: spot) != nil,
                       roadBehind ? hasRoomBehindWithRoads(spot, awayFrom: pill.pos) : hasRoomBehind(spot, awayFrom: pill.pos)
                 else { continue }
@@ -488,7 +511,7 @@ extension WorldModel {
                 let covering = pillsThreatening(spot).filter { $0.number != pill.number }
                 guard covering.count <= maxCovers else { continue }
                 let centre = spot.vec2f
-                let candidates = pillShotTiles(from: pill.pos, to: centre, maxDistance: 3.6)
+                let candidates = pillShotTiles(from: pill.pos, to: centre, maxDistance: cutForest ? 5 : 3.6)
                     .filter { isShellBlock(at: $0) || canBuildWall(at: $0) || canClearForWall(at: $0) || tile(at: $0) == .riverTile
                         || isFriendlyPill(at: $0) }
                 if let through, !candidates.contains(through) { continue }
@@ -501,7 +524,7 @@ extension WorldModel {
                     let choice = pillShotTiles(from: other.pos, to: centre, maxDistance: 3.6).first { tile in
                         line.contains(tile) && (isWall(at: tile) || ((canBuildWall(at: tile) || canClearForWall(at: tile))
                                                                        && builderCanWalk(from: staging.vec2f, to: tile)))
-                            && (aimWindow(at: pill.pos, from: centre, walls: Set(coverWalls + [tile]))?.halfWidth ?? 0) >= 0.015
+                            && (aimWindow(at: pill.pos, from: centre, walls: Set(coverWalls + [tile]), cutForest: cutForest)?.halfWidth ?? 0) >= 0.015
                     }
                     guard let wall = choice else { break }
                     coverWalls.append(wall)
@@ -532,13 +555,19 @@ extension WorldModel {
                         continue
                     }
                     let trial = Set(coverWalls + walls + [wall])
-                    if (aimWindow(at: pill.pos, from: centre, walls: trial)?.halfWidth ?? 0) >= 0.015 {
+                    if (aimWindow(at: pill.pos, from: centre, walls: trial, cutForest: cutForest)?.halfWidth ?? 0) >= 0.015 {
                         walls.append(wall)
                         causeway += bridge.filter { !causeway.contains($0) }
                     }
                 }
                 guard !walls.isEmpty || !coverWalls.isEmpty else { continue }
                 if let through, !walls.contains(through) { continue }
+                // The forest on the tank's lane costs a shell a tile.
+                var laneForest = 0
+                if cutForest, let window = aimWindow(at: pill.pos, from: centre, walls: Set(coverWalls + walls), cutForest: true) {
+                    laneForest = forestTiles(from: centre, angle: window.centre, to: pill.pos).count
+                    guard Float(laneForest) <= TakeParameters.active.forestLanes else { continue }
+                }
                 let take = WallTake(spot: spot, coverWalls: coverWalls, walls: walls, staging: staging,
                                     roads: (TakeParameters.active.laneRoads > 0 ? laneRoadTiles(from: staging, to: spot) : [])
                                         + retreatTiles(from: spot, awayFrom: pill.pos),
@@ -548,7 +577,7 @@ extension WorldModel {
                 // With `bigWallPlans`, the trees still to build count: a plan
                 // that uses walls already built is cheaper.
                 let score = Float(coverWalls.count) * 200 + Float(wallCount - walls.count) * 100
-                    + Float(causeway.count) * 2 + spot.floatDistance(to: near) + (forestSpot ? 3 : 0)
+                    + Float(causeway.count) * 2 + spot.floatDistance(to: near) + (forestSpot ? 3 : 0) + Float(laneForest) * 2
                     + (TakeParameters.active.bigWallPlans > 0 ? 0.25 * Float(treesLeft) : 0)
                 if best == nil || score < best!.score {
                     best = (take, score)
