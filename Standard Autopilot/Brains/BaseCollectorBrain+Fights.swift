@@ -134,7 +134,10 @@ extension BaseCollectorBrain {
         default:
             break
         }
-        guard mustFight || gameState.tankarmor >= fightMinArmour, gameState.tankshells > Int32(kLowShellsThreshold),
+        // With `fightMinShells`, a fight that the tank need not take waits
+        // until it has the shells for a pillbox too.
+        let fightShells = mustFight ? Int32(kLowShellsThreshold) : max(Int32(kLowShellsThreshold), Int32(TakeParameters.active.fightMinShells))
+        guard mustFight || gameState.tankarmor >= fightMinArmour, gameState.tankshells > fightShells,
               gameState.tankhasboat == 0, mustFight || gameState.tick >= fightCooldownUntil else { return }
         // An enemy tank that carries pillboxes drops them when it dies, so the
         // tank fights it from farther away. A tank drops the pillboxes that it

@@ -56,7 +56,12 @@ extension BaseCollectorBrain {
     // MARK: - Walls
 
     /// The shells that the tank needs to plan a path through walls.
-    var wallBreakMinShells: Int32 { 10 }
+    var wallBreakMinShells: Int32 {
+        // With `duelWallShells`, a tank with an enemy in the game keeps its
+        // shells for pillboxes and drives round walls.
+        let duel = TakeParameters.active.duelWallShells
+        return duel > 0 && world.hasOpponents ? max(10, Int32(duel)) : 10
+    }
     /// The distance from a wall on the path within which the tank stops and
     /// shoots it.
     var wallShootDistance: Float { 3.0 }

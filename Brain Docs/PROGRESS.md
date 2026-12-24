@@ -1619,6 +1619,21 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
+- **Shells for pillboxes in duels.** Two rules keep shells for pillbox
+  attacks when an enemy is in the game: `duelWallShells` shoots walls on
+  the path only with 25 shells, and `fightMinShells` starts a fight that
+  the tank need not take only with more than 25 shells. In 32 duels of 30
+  minutes against the build without them:
+
+  | Rule | Deaths, A against B | Bases held over the game | Pillboxes held over the game | First pillbox |
+  |---|---|---|---|---|
+  | Walls at 25 shells | 472 against 424 | −0.07 ± 0.43 | −0.12 ± 0.20 | 14.4 min |
+  | Fights at 25 shells | 468 against 375 | −0.11 ± 0.46 | −0.12 ± 0.18 | 11.8 min |
+  | Both | 508 against 384 | −0.05 ± 0.46 | +0.03 ± 0.19 | 12.5 min |
+
+  Each rule costs deaths: a tank that does not fight is shot, and a tank
+  that drives round walls is longer in the open. Both stay off.
+
 - **Hold a core of bases, then raid.** With `holdCore`, a player who holds
   that many bases with `corePills` of its pillboxes each keeps to their
   area once an enemy is in the game: it takes neutral bases within 20 tiles
