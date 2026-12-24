@@ -264,6 +264,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     public func stepXBoloRobot(with gameState: GSRobotGameState) -> GSRobotCommandState {
         let cmd = GSRobotCommandState()
         tickCount += 1
+        acceptAllianceRequests(gameState: gameState, cmd: cmd)
 
         // Skip brain execution while the tank is dead. Running the state
         // machine during death corrupts state (shouldRetreat fires because
@@ -632,6 +633,36 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The rubble of walls that were cover against friendly pillboxes, for the
     /// builder to mine.
     var coverMines: Set<TilePos> = []
+    /// The players whose alliance requests the brain accepted, so that it
+    /// asks the game once for each request.
+    var acceptedAllianceRequests: Set<Int> = []
+
+    /// Accepts every alliance request: asks to ally with each player who has
+    /// asked to ally with this player. Call this on every step, also while
+    /// the tank is dead.
+    func acceptAllianceRequests(gameState: GSRobotGameState, cmd: GSRobotCommandState) {
+        let requests = Int(gameState.alliancerequests)
+        // A player whose request is gone (an ally now, or one who took it
+        // back) may ask again later.
+        acceptedAllianceRequests = acceptedAllianceRequests.filter { requests & (1 << $0) != 0 }
+        let names = gameState.playernames
+        var accept: [String] = []
+        for player in 0..<min(16, names.count) where requests & (1 << player) != 0 && !acceptedAllianceRequests.contains(player) {
+            guard !names[player].isEmpty else { continue }
+            NSLog("[Brain] Accepting the alliance request of player %d (%@)", player, names[player])
+            acceptedAllianceRequests.insert(player)
+            accept.append(names[player])
+        }
+        // With `TakeParameters.askAlliances`, a test robot asks every other
+        // player once, at the start.
+        if TakeParameters.active.askAlliances > 0, tickCount == 100 {
+            accept += names.enumerated().filter { $0.offset != Int(gameState.playernumber) && !$0.element.isEmpty }.map { $0.element }
+        }
+        if !accept.isEmpty { cmd.playersToAllyWith = accept }
+    }
+
+    /// The most friendly bases at one time in this game.
+    var peakBases = 0
     /// The step of the last refuel for a pillbox before another base.
     var lastRatioRefuel = -Int.max / 2
     /// The steps after a refuel for a pillbox before another base during
@@ -865,7 +896,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // Look for the best target base. Neutral bases come first; before a
         // hostile base, the tank takes its carried pillboxes to the fort.
         let target = pickTargetBase(tankTile: tankTile)
-        if startTreeTripForPills(gameState: gameState, tankTile: tankTile) {
+        if startTreeTripForPills(gameState: gameState, tankTile: tankTile)
+            || startTreeRefill(gameState: gameState, tankTile: tankTile) {
             // The builder needs trees to put the carried pillboxes down.
         } else if let pill = nearDeadPill(tankTile: tankTile) {
             NSLog("[Brain] Dead pillbox %d near — picking it up", pill.number)
@@ -1086,13 +1118,15 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// less within `damagedPillDistance` tiles that the tank can finish
     /// with its armour and shells, or nil.
     func damagedPillTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
-        // The attack itself refuses a tank with too little armour. A pillbox
-        // whose attack the tank abandoned waits as for any target.
+        // The attack itself refuses a tank with too little armour. The tank
+        // needs the shells to finish the pillbox. A pillbox whose attack the
+        // tank abandoned waits as for any target.
         guard TakeParameters.active.damagedPillsFirst > 0,
               gameState.tankarmor > Int32(pillAttackMinArmour) - 10 else { return nil }
         return world.pills
             .filter { $0.ownership == .hostile && $0.armorLevel > 0 && $0.armorLevel <= damagedPillArmour
                 && $0.pos.floatDistance(to: tankTile) <= damagedPillDistance
+                && gameState.tankshells >= Int32($0.armorLevel) + Int32(kLowShellsThreshold) + 2
                 && tickCount >= (pillRetryAfter[$0.pos] ?? 0)
                 && canFinish($0, interval: PillHeatTracker.calmInterval, gameState: gameState) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
@@ -1690,8 +1724,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
 
         // Wait until fully restocked — especially armor, since we
         // retreated because we were damaged. Don't leave early.
-        let fullyStocked = gameState.tankshells >= Int32(kMaxShells - 2)
-            && gameState.tankarmor >= Int32(kMaxArmor - 2)
+        let margin: Int32 = TakeParameters.active.fillToMax > 0 && !isInRefuelHurry ? 0 : 2
+        let fullyStocked = gameState.tankshells >= Int32(kMaxShells) - margin
+            && gameState.tankarmor >= Int32(kMaxArmor) - margin
             && gameState.tankmines >= Int32(kMaxMines / 2)
 
         // Stay while the builder can put a carried pillbox down here.
@@ -1972,9 +2007,19 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // A tank that carries pillboxes to put down does not attack a base:
         // the pillboxes that it drops when it dies go to the enemy.
         guard posture.attacksBases else { return nil }
+        // With `TakeParameters.hostileShellReserve`, a base whose armour
+        // would take the shells below that reserve waits while a hostile
+        // pillbox is left to attack: the shells go to the pillbox.
+        let reserve = TakeParameters.active.hostileShellReserve
+        let keepsShells = reserve > 0 && world.pills.contains { $0.ownership == .hostile && $0.armorLevel > 0 }
+        func affordable(_ base: BaseInfo) -> Bool {
+            !keepsShells || armour(base) < BaseArmourEstimates.blockingArmour
+                || Float(stocks.shells)
+                    - (armour(base) - BaseArmourEstimates.blockingArmour) / BaseArmourEstimates.hitDamage >= reserve
+        }
         if let best = world.hostileBases.filter({ base in
             isReachable(base) && world.pillsInRange(base.pos).isEmpty
-                && (canShoot || armour(base) < BaseArmourEstimates.blockingArmour)
+                && (canShoot || armour(base) < BaseArmourEstimates.blockingArmour) && affordable(base)
         }).min(by: { hostileCost($0) < hostileCost($1) }) {
             return best
         }

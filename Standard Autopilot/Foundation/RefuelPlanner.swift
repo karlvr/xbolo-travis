@@ -23,8 +23,10 @@ struct RefuelPlanner {
     let tank: StockAmounts
     /// The armour at which the tank retreats to refuel.
     let retreatArmour: Float
+    /// The armour and the shells at which the tank counts as full.
+    var full: Float = RefuelPlanner.fullArmour
 
-    /// The armour at which a tank counts as full.
+    /// The armour at which a tank counts as full when it is in a hurry.
     static let fullArmour: Float = 38
     /// The number of shells at which a tank counts as full.
     static let fullShells: Float = 38
@@ -33,7 +35,7 @@ struct RefuelPlanner {
     /// The ticks that a tank needs for one tile on average.
     static let ticksPerTile: Float = 21
     /// The number of shells with which a tank can act on its next goal.
-    static let goOnShells: Float = 10
+    static var goOnShells: Float { TakeParameters.active.goOnShells }
     /// The armour above the retreat armour with which a tank can act on its
     /// next goal.
     static let goOnArmourMargin: Float = 15
@@ -52,8 +54,8 @@ struct RefuelPlanner {
 
     /// What the tank lacks to count as full.
     var needs: StockAmounts {
-        return StockAmounts(armour: max(0, Self.fullArmour - tank.armour),
-                            shells: max(0, Self.fullShells - tank.shells),
+        return StockAmounts(armour: max(0, full - tank.armour),
+                            shells: max(0, full - tank.shells),
                             mines: max(0, Self.fullMines - tank.mines))
     }
 

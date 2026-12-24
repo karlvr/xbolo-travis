@@ -152,12 +152,16 @@ extension BaseCollectorBrain {
     /// `TakeParameters.basesPerPill` more for each pillbox. In a game with
     /// opponents this holds only with `TakeParameters.ratioWithOpponents`.
     /// A player that holds every base wins a domination game, so the ratio
-    /// also keeps a test game alone going.
+    /// also keeps a test game alone going. With `TakeParameters.ratioPeak`
+    /// the ratio counts the most bases that the player has held, so bases
+    /// that an enemy takes back do not hold back the pillboxes.
     func hasBasesAhead() -> Bool {
         let params = TakeParameters.active
         guard params.basesPerPill >= 0, !world.hasOpponents || params.ratioWithOpponents > 0 else { return false }
         let bases = world.bases.filter { $0.ownership == .friendly }.count
-        return Float(bases) >= params.basesFirst + params.basesPerPill * Float(ownPillCount)
+        peakBases = max(peakBases, bases)
+        let counted = params.ratioPeak > 0 ? peakBases : bases
+        return Float(counted) >= params.basesFirst + params.basesPerPill * Float(ownPillCount)
     }
 
     // MARK: - Pillbox Attack

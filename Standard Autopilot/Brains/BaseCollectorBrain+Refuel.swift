@@ -39,11 +39,29 @@ extension BaseCollectorBrain {
         let cost: Float
     }
 
-    /// Returns the planner for the stocks of the tank now.
+    /// Returns the planner for the stocks of the tank now. With
+    /// `TakeParameters.fillToMax` the tank counts as full only at the
+    /// maximum armour and shells, unless it is in a hurry
+    /// (`isInRefuelHurry`).
     func refuelPlanner() -> RefuelPlanner {
-        return RefuelPlanner(
+        var planner = RefuelPlanner(
             tank: StockAmounts(armour: Float(stocks.armour), shells: Float(stocks.shells), mines: Float(stocks.mines)),
             retreatArmour: Float(world.risk.retreatArmour))
+        if TakeParameters.active.fillToMax > 0, !isInRefuelHurry {
+            planner.full = Float(kMaxShells)
+        }
+        return planner
+    }
+
+    /// True when a pillbox waits for the tank: a damaged hostile pillbox
+    /// that it can finish, or a dead pillbox that it can pick up. A tank in a
+    /// hurry leaves a base at the lower full stocks of `RefuelPlanner`.
+    var isInRefuelHurry: Bool {
+        let tankTile = lastTankTile
+        return world.pills.contains { pill in
+            pill.pos.floatDistance(to: tankTile) <= damagedPillDistance
+                && (pill.armorLevel == 0 || (pill.ownership == .hostile && pill.armorLevel <= damagedPillArmour))
+        }
     }
 
     /// Returns the estimated stocks of `base` at `tick`.

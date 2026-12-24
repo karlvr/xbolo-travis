@@ -173,6 +173,19 @@ extension BaseCollectorBrain {
         return startTreeTrip(needed: treeBudget, resumesPillAttack: false, isIdle: true, gameState: gameState, tankTile: tankTile)
     }
 
+    /// Starts a trip for trees when the tank has fewer than
+    /// `TakeParameters.treeRefill` trees, as it would refuel when it is low,
+    /// in games with opponents too. The trip goes only to near forest
+    /// (`treeTripMaxCost`) and fills the tank to `treeBudget`. Returns true
+    /// when the trip started. Trees build the walls, roads and pillboxes
+    /// that every other goal uses.
+    func startTreeRefill(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+        let below = TakeParameters.active.treeRefill
+        guard below > 0, Float(gameState.tanktrees) < below, gameState.tankshells > Int32(kLowShellsThreshold)
+        else { return false }
+        return startTreeTrip(needed: treeBudget, resumesPillAttack: false, gameState: gameState, tankTile: tankTile)
+    }
+
     /// Starts a trip to the nearest safe forest that the tank reaches, to
     /// get at least `needed` trees, and at least `treeBudget`: the
     /// tank is there already. Returns true when the trip started. It does

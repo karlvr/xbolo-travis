@@ -1603,6 +1603,33 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     minutes, so the order is right but the attacks are too weak.
     `ratioHostile` and `ratioRefuel` keep the ratio’s other rules for when
     it is on.
+- **Alliances, filling up, and pillbox readiness in duels.** Robot
+  interface version 4 adds `alliancerequests` to the game state: a bit for
+  each player who has asked to ally with this player and is not an ally
+  yet. The brain accepts every request: it puts that player's name in
+  `playersToAllyWith` once for each request. In a test duel where one
+  robot asked (`askAlliances`, for tests only), the alliance formed at
+  once, and neither tank fired on the other.
+
+  In the 30-minute duels, both robots leave most pillboxes alone: in a
+  traced duel, 11 of the 16 Everard pillboxes were still neutral at 30
+  minutes. Fights, hostile bases and wall shots on the way to bases use
+  most of the shells, so the tank seldom has the 20 shells and 30 armour
+  for a pillbox attack.
+
+  | Change, against the build before it | Captures alone | Deaths alone | Bases held over the game, in duels |
+  |---|---|---|---|
+  | Keep 20 shells after a hostile base (`hostileShellReserve`) | | | −0.94 ± 0.47 |
+  | Shells for a damaged pillbox: its armour plus 7 | | | +0.04 ± 0.48 |
+  | Leave a drained base only with 20 shells (`goOnShells`) | | 5.1 against 7.4 in duels | −0.04 ± 0.62 |
+  | Fill to 40 on a base, unless a weak or dead pillbox waits (`fillToMax`) | 9.56 against 9.88 | 1.50 against 0.44 | +0.16 ± 0.53 |
+  | Tree refill below 8 trees (`treeRefill`) | 10.44 | 0.44 | −1.13 ± 0.47 |
+
+  Filling to 40 and the shell check for damaged pillboxes are on. The
+  others are off. At the forest pillboxes 2, 3 and 10, the wall planner
+  finds no plan: forest stops the tank's own shells, and the planner needs
+  a clear line from the firing spot.
+
 - **Builder landing drills and the moat.** The drills below create the
   landing and moat situations that duels seldom create.
   - **Clearing** (`Drills/jail.json`, `Drills/jail-ring.json`): the
