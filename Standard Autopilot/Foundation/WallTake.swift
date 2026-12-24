@@ -33,7 +33,7 @@ struct WallTake {
     var allWalls: [TilePos] { coverWalls + walls }
     /// The tile out of the pillbox's range where the tank waits while the
     /// builder builds the walls. The builder can walk from it to each wall.
-    let staging: TilePos
+    var staging: TilePos
     /// The slow tiles of the lane from `spot` to `staging` on which the
     /// builder lays road before it builds the walls, nearest to `staging`
     /// first. The tank drives in and out of the pillbox's range along the
@@ -119,6 +119,12 @@ extension WorldModel {
 
     /// Returns true when a wall or a live friendly pillbox stands on `pos`,
     /// so that the shells of a hostile pillbox stop there.
+    /// Returns true when a friendly pillbox stands on `pos`, alive or dead.
+    /// The builder repairs a dead one, and it stops shells again.
+    func isFriendlyPill(at pos: TilePos) -> Bool {
+        pills.contains { $0.pos == pos && $0.ownership == .friendly }
+    }
+
     func isShellBlock(at pos: TilePos) -> Bool {
         return isWall(at: pos) || pills.contains { $0.pos == pos && $0.ownership == .friendly && $0.armorLevel > 0 }
     }
@@ -198,6 +204,30 @@ extension WorldModel {
     /// `distance` tiles from the pillbox, out of the range of every hostile
     /// pillbox and a tile from water, or nil when there is none within 3
     /// tiles of that point.
+    /// Returns the tile where the tank waits out of the range of `pill` and
+    /// of every other hostile pillbox while the builder works on `work`:
+    /// the tile nearest to `work` within 6 tiles of it that the tank can
+    /// drive onto, a tile from water. Returns nil when no tile is at least
+    /// 2 tiles nearer to `work` than `current`.
+    func workStagingTile(for pill: TilePos, work: TilePos, current: TilePos) -> TilePos? {
+        var best: TilePos?
+        var bestDistance = current.floatDistance(to: work) - 2
+        for oy in -6...6 {
+            for ox in -6...6 {
+                let tile = TilePos(x: work.x + ox, y: work.y + oy)
+                let d = tile.floatDistance(to: work)
+                guard d < bestDistance, tile.floatDistance(to: pill) > Self.pillRange + 0.6, !isWaterTile(at: tile),
+                      movementCost(at: tile) != nil, pillsThreatening(tile).isEmpty,
+                      !(-1...1).contains(where: { ny in
+                          (-1...1).contains { nx in isWaterTile(at: TilePos(x: tile.x + nx, y: tile.y + ny)) } })
+                else { continue }
+                best = tile
+                bestDistance = d
+            }
+        }
+        return best
+    }
+
     func stagingTile(for pill: TilePos, through spot: TilePos, distance wanted: Float) -> TilePos? {
         let dx = Float(spot.x - pill.x), dy = Float(spot.y - pill.y)
         let length = max(sqrtf(dx * dx + dy * dy), 0.001)
@@ -330,7 +360,7 @@ extension WorldModel {
     /// Returns the trees that the builder needs for the parts of `take`
     /// that are not built yet: a road and a wall each cost 2.
     func treesLeft(for take: WallTake) -> Int {
-        let roads = take.roads.filter { isSlowRoadSite($0) }.count
+        let roads = take.roads.filter { isSlowRoadSite($0) || tile(at: $0) == .riverTile }.count
             + take.causeway.filter { tile(at: $0) == .riverTile }.count
         return 2 * (roads + take.allWalls.filter { !isShellBlock(at: $0) }.count)
     }
@@ -425,9 +455,12 @@ extension WorldModel {
     /// tank does not drive past the pillbox to reach it. When other hostile
     /// pillboxes, at most `maxCovers`, can fire at the tile, the plan also
     /// walls each of them off, on its line of fire to the tile; a tile that
-    /// no other pillbox reaches is better.
+    /// no other pillbox reaches is better. With `through`, the plan must
+    /// use that tile, such as a friendly pillbox next to `pill`, as one of
+    /// its walls, and a forest spot counts too: the builder clears it.
     func wallTake(at pill: PillInfo, near: TilePos, minDistance: Float, maxDistance: Float,
-                  wallCount: Int, maxCovers: Int = WorldModel.maxCoverPills, allRound: Bool = false) -> WallTake? {
+                  wallCount: Int, maxCovers: Int = WorldModel.maxCoverPills, allRound: Bool = false,
+                  through: TilePos? = nil) -> WallTake? {
         var best: (take: WallTake, score: Float)?
         let reach = Int(maxDistance.rounded(.up))
         for dy in -reach...reach {
@@ -447,7 +480,7 @@ extension WorldModel {
                 // With `roadBehind`, the builder lays road on river tiles
                 // behind the spot.
                 let roadBehind = TakeParameters.active.roadBehind > 0
-                guard !isWaterTile(at: spot) || riverSpot, !forestSpot || TakeParameters.active.forestWallSpots > 0,
+                guard !isWaterTile(at: spot) || riverSpot, !forestSpot || TakeParameters.active.forestWallSpots > 0 || through != nil,
                       movementCost(at: spot) != nil,
                       roadBehind ? hasRoomBehindWithRoads(spot, awayFrom: pill.pos) : hasRoomBehind(spot, awayFrom: pill.pos)
                 else { continue }
@@ -456,7 +489,9 @@ extension WorldModel {
                 guard covering.count <= maxCovers else { continue }
                 let centre = spot.vec2f
                 let candidates = pillShotTiles(from: pill.pos, to: centre, maxDistance: 3.6)
-                    .filter { isShellBlock(at: $0) || canBuildWall(at: $0) || canClearForWall(at: $0) || tile(at: $0) == .riverTile }
+                    .filter { isShellBlock(at: $0) || canBuildWall(at: $0) || canClearForWall(at: $0) || tile(at: $0) == .riverTile
+                        || isFriendlyPill(at: $0) }
+                if let through, !candidates.contains(through) { continue }
                 guard let staging = stagingTile(for: pill.pos, through: spot, distance: Self.wallStagingDistance) else { continue }
                 // Wall off each covering pillbox on its line of fire, on a
                 // tile that the tank's own shells do not cross.
@@ -488,7 +523,8 @@ extension WorldModel {
                 }
                 for wall in candidates where walls.count < wallCount {
                     let bridge: [TilePos]
-                    if isShellBlock(at: wall) || (tile(at: wall) != .riverTile && builderCanWalk(from: staging.vec2f, to: wall)) {
+                    if isShellBlock(at: wall) || isFriendlyPill(at: wall)
+                        || (tile(at: wall) != .riverTile && builderCanWalk(from: staging.vec2f, to: wall)) {
                         bridge = []
                     } else if let tiles = causewayTiles(from: spot, to: wall, staging: staging) {
                         bridge = tiles
@@ -502,8 +538,10 @@ extension WorldModel {
                     }
                 }
                 guard !walls.isEmpty || !coverWalls.isEmpty else { continue }
+                if let through, !walls.contains(through) { continue }
                 let take = WallTake(spot: spot, coverWalls: coverWalls, walls: walls, staging: staging,
-                                    roads: TakeParameters.active.laneRoads > 0 ? laneRoadTiles(from: staging, to: spot) : [],
+                                    roads: (TakeParameters.active.laneRoads > 0 ? laneRoadTiles(from: staging, to: spot) : [])
+                                        + retreatTiles(from: spot, awayFrom: pill.pos),
                                     causeway: causeway.sorted { $0.floatDistance(to: staging) < $1.floatDistance(to: staging) })
                 let treesLeft = treesLeft(for: take)
                 guard (TakeParameters.active.bigWallPlans > 0 ? treesLeft : take.trees) <= Self.maxPlanTrees else { continue }

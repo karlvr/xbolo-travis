@@ -107,7 +107,7 @@ extension BaseCollectorBrain {
         } else if let base = world.base(at: tankTile), base.ownership == .friendly {
             useBuilderOnBase(base, cmd: cmd, gameState: gameState, tankTile: tankTile)
         } else if buildsForts, gameState.tanktrees > 0, state != .angeringPill, let damaged = world.pills.first(where: { pill in
-            pill.ownership == .friendly && pill.armorLevel < pillRepairBelow
+            pill.ownership == .friendly && pill.armorLevel < pillRepairBelow && !isRetrieving(pill.number)
                 && distance(pill.pos.vec2f, gameState.tankposition) <= builderReach
                 && builderIsSafe(at: pill.pos) && world.builderCanWalk(from: gameState.tankposition, to: pill.pos)
         }) {
@@ -118,7 +118,7 @@ extension BaseCollectorBrain {
         } else if let forest = forestUnderWay(tankTile: tankTile), gameState.tanktrees < Int32(kMaxTrees) - 1,
                   collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
                   !failedRoads.contains(forest), builderIsSafe(at: forest),
-                  !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead) {
+                  treesNearRange || !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead) {
             // Forest on the way slows the tank: a tree from it costs nothing
             // and clears the way.
             NSLog("[Brain] Builder: trees at (%d, %d) under the way", forest.x, forest.y)
@@ -128,11 +128,45 @@ extension BaseCollectorBrain {
                   let forest = world.nearestForest(to: tankTile, within: Int(passingTreeReach.rounded(.up))),
                   distance(forest.vec2f, gameState.tankposition) <= passingTreeReach,
                   !failedRoads.contains(forest), builderIsSafe(at: forest),
-                  !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead) {
+                  treesNearRange || !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead) {
             NSLog("[Brain] Builder: trees at (%d, %d) on the way", forest.x, forest.y)
             builderJob = .road(tile: forest, before: world.tile(at: forest))
             send(.BUILDERTREE, to: forest, cmd: cmd)
+        } else if let tile = routeMineSpot(gameState: gameState) {
+            NSLog("[Brain] Builder: mine at (%d, %d) on a route of enemy tanks", tile.x, tile.y)
+            routeMinesLaid.insert(tile)
+            send(.BUILDERMINE, to: tile, cmd: cmd)
         }
+    }
+
+    /// The times that enemy tanks must drive onto a tile before the builder
+    /// mines it.
+    var routeMineCrossings: Int { 3 }
+
+    /// Returns a tile in reach of the builder for a mine on a route of enemy
+    /// tanks, or nil when there is none: the tile that enemy tanks drove
+    /// onto most often, at least `routeMineCrossings` times, that the tank
+    /// itself never drove onto. The tile is grass, road, swamp, rubble or
+    /// forest, away from friendly bases, and safe for the builder. The
+    /// builder lays at most `routeMines` such mines in a game with other
+    /// players.
+    func routeMineSpot(gameState: GSRobotGameState) -> TilePos? {
+        let limit = Int(TakeParameters.active.routeMines)
+        guard limit > 0, routeMinesLaid.count < limit, world.hasOpponents, gameState.tankmines > 0,
+              !enemyTraffic.isEmpty else { return nil }
+        let position = gameState.tankposition
+        let minable: [GSTileType] = [.grassTile, .roadTile, .swampTile, .rubbleTile, .forestTile]
+        var best: (tile: TilePos, count: Int)?
+        for (tile, _) in enemyTraffic.values.flatMap({ $0.counts }) {
+            guard best?.tile != tile, !routeMinesLaid.contains(tile), traffic.count(at: tile) == 0,
+                  distance(position, tile.vec2f) <= builderReach, minable.contains(world.tile(at: tile)) else { continue }
+            let count = enemyTraffic.values.reduce(0) { $0 + $1.count(at: tile) }
+            guard count >= routeMineCrossings, count > best?.count ?? 0,
+                  !world.friendlyBases.contains(where: { $0.pos.floatDistance(to: tile) < 3 }),
+                  builderIsSafe(at: tile), world.builderCanWalk(from: position, to: tile) else { continue }
+            best = (tile, count)
+        }
+        return best?.tile
     }
 
     /// True when the tank drives to a goal that does not need the builder,
@@ -140,6 +174,11 @@ extension BaseCollectorBrain {
     /// True when the tank drives on foot and the builder can get trees on
     /// the way: in a driving state, or on the way to a pillbox before any
     /// walls.
+    /// True when the builder gets trees on the way while the path ahead
+    /// enters the range of a pillbox (`treesNearRange`). The tank stops at the
+    /// edge of the range until the builder is back.
+    var treesNearRange: Bool { TakeParameters.active.treesNearRange > 0 }
+
     var collectsTrees: Bool {
         if isDrivingState { return true }
         guard TakeParameters.active.treesInAttacks > 0, state == .attackingPill, let attack = pillAttack,
@@ -201,7 +240,7 @@ extension BaseCollectorBrain {
            startPillWork(on: spot, cmd: cmd, gameState: gameState) {
             // The builder is out for the pillbox or for the work before it.
         } else if gameState.tanktrees > 0, let damaged = world.pills.first(where: { pill in
-            pill.ownership == .friendly && pill.armorLevel < pillRepairBelow
+            pill.ownership == .friendly && pill.armorLevel < pillRepairBelow && !isRetrieving(pill.number)
                 && pill.pos.floatDistance(to: base.pos) <= pillRepairDistance
                 && builderIsSafe(at: pill.pos) && world.builderCanWalk(from: position, to: pill.pos)
         }) {

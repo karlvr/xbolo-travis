@@ -322,11 +322,85 @@ struct TakeParameters: Equatable {
     /// turns this off.
     var clearCover: Float
 
+    /// The armour at or below which a sortie without walls ends, whatever the
+    /// count of hits (`burstHits`). A hot pillbox has shells in the air. 0 turns
+    /// this off.
+    var burstMinArmour: Float
+
+    /// Above 0, the way out of a pillbox's range after a sortie avoids slow
+    /// ground, such as swamp, when the tank can.
+    var fastWayOut: Float
+
+    /// Above 0, the weight of pillbox fire on a path while one more hit kills
+    /// the tank (less than 5 armour), in place of the weight from the armour.
+    /// 0 turns this off.
+    var lastHitDanger: Float
+
+    /// Above 0, a tank that one more hit kills waits out of range before it
+    /// drives through the range of a hot pillbox on its way to a base, until the
+    /// pillbox is calm.
+    var calmCrossing: Float
+
+    /// The most mines that the builder lays on tiles that enemy tanks cross
+    /// often and the tank does not cross, in games with other players. 0 turns
+    /// this off.
+    var routeMines: Float
+
+    /// Above 0, the tank drives to a tile from which it can shoot a wall that
+    /// is cover against a friendly pillbox, when it cannot shoot the wall from
+    /// where it is.
+    var coverDrives: Float
+
+    /// Above 0, the tank drives home to a friendly pillbox when enemies build
+    /// walls and roads near it: a wall counts 2 and a road 1, and the tank goes
+    /// when they come to this value times the friendly pillboxes near it, times
+    /// 1 plus the part of slow ground round it. 0 turns this off.
+    var homeDefence: Float
+
+    /// Above 0, the builder gets trees on the way while the path ahead enters
+    /// the range of a pillbox, as long as the tank and the forest tile are out of
+    /// pillbox fire. The tank stops at the edge of the range until the builder
+    /// is back.
+    var treesNearRange: Float
+
+    /// Above 0, the builder lays road before an attack on the slow and river
+    /// tiles of the way out, up to this many tiles behind the firing spot: on the
+    /// line away from the pillbox, where its shells push the tank, and on the two
+    /// dodge headings. 0 turns this off.
+    var retreatRoads: Float
+
+    /// Above 0, an attack on a pillbox with a friendly pillbox next to it plans
+    /// its walls through that pillbox first, from any side, and may clear a forest
+    /// firing spot.
+    var useBlockers: Float
+
+    /// Above 0, the tank waits for the builder on the out-of-range tile nearest
+    /// to its next job, when that tile is 2 tiles nearer than the planned one.
+    var nearStaging: Float
+
+    /// Above 0, the tank shoots down a blocker pillbox after the attack that
+    /// used it, and picks it up again, unless the blocker stands near a friendly
+    /// base.
+    var retrieveBlockers: Float
+
+    /// Above 0, a plain firing spot whose retreat to the nearest friendly base
+    /// stays out of every hostile pillbox's range comes first.
+    var safeRetreats: Float
+
+    /// Above 0, the base-to-pillbox ratio puts a pillbox before a hostile base
+    /// too, not only before a neutral one.
+    var ratioHostile: Float
+
+    /// Above 0, a tank that the base-to-pillbox ratio holds back from a base,
+    /// and that lacks the armour or the shells for a pillbox, refuels first. At 0
+    /// it goes on to the base.
+    var ratioRefuel: Float
+
     /// The values that the robot ships with.
     static let initial = TakeParameters(
         wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
         alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
-        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 3, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 30, minFireDistance: 5.5, driveOnPastPills: 1, pickupReach: 15, finishWeakPills: 1, finishReserve: 5, gateDistance: 7, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 1, guardLead: 0, targetPathWeight: 1, heavyCoverShells: 16, pickupDrive: 30, riskyPickup: 0, urgentPlaceArmour: 10, hideArmour: -1, slowExitWalls: 1, basesFirst: 3, basesPerPill: 0.5, ratioWithOpponents: 0, slowEdgePrecision: 0, wallSpotsAllRound: 0, coolPartners: 1, finishCoolInterval: 50, roadUnderTank: 1, roadInPillRange: 1, treesInAttacks: 1, coolingWork: 1, fetchLandedBuilder: 1, paveSpots: 1, shooterFirst: 0, diagonalCorners: 1, wallSpotsFallback: 1, damagedPillsFirst: 1, topUpOnBase: 1, wallTreeStock: 1, forestSpots: 1, placeCarriedPills: 2, waitForWallBuilder: 1, slowCornerBrake: 1, repairTrips: 60, defendFromBuilders: 1, treeStops: 1, forestWallSpots: 0, riverSpots: 1, bridgeToWalls: 1, roadBehind: 1, bigWallPlans: 1, paveLane: 1, frequentRoads: 2, bridgePaths: 1, avoidMines: 1, fortMines: 12, fortMoat: 6, huntBuilders: 12, forestMines: 0, landingWork: 1, treeTripCandidates: 3, treeTripMaxCost: 100, hidingReach: 7, hidingLimit: 500, basePills: 2, pairPills: 3, mazeWalls: 2, forestShots: 3, huntCarriers: 14, huntReach: 10, clearCover: 12)
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 3, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 30, minFireDistance: 5.5, driveOnPastPills: 1, pickupReach: 15, finishWeakPills: 1, finishReserve: 5, gateDistance: 7, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 1, guardLead: 0, targetPathWeight: 1, heavyCoverShells: 16, pickupDrive: 30, riskyPickup: 0, urgentPlaceArmour: 10, hideArmour: -1, slowExitWalls: 1, basesFirst: 3, basesPerPill: 0.5, ratioWithOpponents: 0, slowEdgePrecision: 0, wallSpotsAllRound: 0, coolPartners: 1, finishCoolInterval: 50, roadUnderTank: 1, roadInPillRange: 1, treesInAttacks: 1, coolingWork: 1, fetchLandedBuilder: 1, paveSpots: 1, shooterFirst: 0, diagonalCorners: 1, wallSpotsFallback: 1, damagedPillsFirst: 1, topUpOnBase: 1, wallTreeStock: 1, forestSpots: 1, placeCarriedPills: 2, waitForWallBuilder: 1, slowCornerBrake: 1, repairTrips: 60, defendFromBuilders: 1, treeStops: 1, forestWallSpots: 0, riverSpots: 1, bridgeToWalls: 1, roadBehind: 1, bigWallPlans: 1, paveLane: 1, frequentRoads: 2, bridgePaths: 1, avoidMines: 1, fortMines: 12, fortMoat: 6, huntBuilders: 12, forestMines: 0, landingWork: 1, treeTripCandidates: 3, treeTripMaxCost: 100, hidingReach: 7, hidingLimit: 500, basePills: 2, pairPills: 3, mazeWalls: 2, forestShots: 3, huntCarriers: 14, huntReach: 10, clearCover: 12, burstMinArmour: 0, fastWayOut: 0, lastHitDanger: 500, calmCrossing: 1, routeMines: 0, coverDrives: 1, homeDefence: 2, treesNearRange: 0, retreatRoads: 3, useBlockers: 1, nearStaging: 1, retrieveBlockers: 1, safeRetreats: 1, ratioHostile: 1, ratioRefuel: 1)
 
     /// The names of the values in the JSON file of a tuning build.
     static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
@@ -346,7 +420,7 @@ struct TakeParameters: Equatable {
         ("dodgeKeepsSpeed", \.dodgeKeepsSpeed), ("riverRoads", \.riverRoads), ("countWallShells", \.countWallShells),
         ("rubbleRoads", \.rubbleRoads), ("hitCostPaths", \.hitCostPaths), ("deathCost", \.deathCost), ("dodgeTurns", \.dodgeTurns), ("guardLead", \.guardLead), ("targetPathWeight", \.targetPathWeight), ("heavyCoverShells", \.heavyCoverShells),
         ("pickupDrive", \.pickupDrive), ("riskyPickup", \.riskyPickup), ("urgentPlaceArmour", \.urgentPlaceArmour),
-        ("hideArmour", \.hideArmour), ("slowExitWalls", \.slowExitWalls), ("basesFirst", \.basesFirst), ("basesPerPill", \.basesPerPill), ("ratioWithOpponents", \.ratioWithOpponents), ("slowEdgePrecision", \.slowEdgePrecision), ("wallSpotsAllRound", \.wallSpotsAllRound), ("coolPartners", \.coolPartners), ("finishCoolInterval", \.finishCoolInterval), ("roadUnderTank", \.roadUnderTank), ("roadInPillRange", \.roadInPillRange), ("treesInAttacks", \.treesInAttacks), ("coolingWork", \.coolingWork), ("fetchLandedBuilder", \.fetchLandedBuilder), ("paveSpots", \.paveSpots), ("shooterFirst", \.shooterFirst), ("diagonalCorners", \.diagonalCorners), ("wallSpotsFallback", \.wallSpotsFallback), ("damagedPillsFirst", \.damagedPillsFirst), ("topUpOnBase", \.topUpOnBase), ("wallTreeStock", \.wallTreeStock), ("forestSpots", \.forestSpots), ("placeCarriedPills", \.placeCarriedPills), ("waitForWallBuilder", \.waitForWallBuilder), ("slowCornerBrake", \.slowCornerBrake), ("repairTrips", \.repairTrips), ("defendFromBuilders", \.defendFromBuilders), ("treeStops", \.treeStops), ("forestWallSpots", \.forestWallSpots), ("riverSpots", \.riverSpots), ("bridgeToWalls", \.bridgeToWalls), ("roadBehind", \.roadBehind), ("bigWallPlans", \.bigWallPlans), ("paveLane", \.paveLane), ("frequentRoads", \.frequentRoads), ("bridgePaths", \.bridgePaths), ("avoidMines", \.avoidMines), ("fortMines", \.fortMines), ("fortMoat", \.fortMoat), ("huntBuilders", \.huntBuilders), ("forestMines", \.forestMines), ("landingWork", \.landingWork), ("treeTripCandidates", \.treeTripCandidates), ("treeTripMaxCost", \.treeTripMaxCost), ("hidingReach", \.hidingReach), ("hidingLimit", \.hidingLimit), ("basePills", \.basePills), ("pairPills", \.pairPills), ("mazeWalls", \.mazeWalls), ("forestShots", \.forestShots), ("huntCarriers", \.huntCarriers), ("huntReach", \.huntReach), ("clearCover", \.clearCover),
+        ("hideArmour", \.hideArmour), ("slowExitWalls", \.slowExitWalls), ("basesFirst", \.basesFirst), ("basesPerPill", \.basesPerPill), ("ratioWithOpponents", \.ratioWithOpponents), ("slowEdgePrecision", \.slowEdgePrecision), ("wallSpotsAllRound", \.wallSpotsAllRound), ("coolPartners", \.coolPartners), ("finishCoolInterval", \.finishCoolInterval), ("roadUnderTank", \.roadUnderTank), ("roadInPillRange", \.roadInPillRange), ("treesInAttacks", \.treesInAttacks), ("coolingWork", \.coolingWork), ("fetchLandedBuilder", \.fetchLandedBuilder), ("paveSpots", \.paveSpots), ("shooterFirst", \.shooterFirst), ("diagonalCorners", \.diagonalCorners), ("wallSpotsFallback", \.wallSpotsFallback), ("damagedPillsFirst", \.damagedPillsFirst), ("topUpOnBase", \.topUpOnBase), ("wallTreeStock", \.wallTreeStock), ("forestSpots", \.forestSpots), ("placeCarriedPills", \.placeCarriedPills), ("waitForWallBuilder", \.waitForWallBuilder), ("slowCornerBrake", \.slowCornerBrake), ("repairTrips", \.repairTrips), ("defendFromBuilders", \.defendFromBuilders), ("treeStops", \.treeStops), ("forestWallSpots", \.forestWallSpots), ("riverSpots", \.riverSpots), ("bridgeToWalls", \.bridgeToWalls), ("roadBehind", \.roadBehind), ("bigWallPlans", \.bigWallPlans), ("paveLane", \.paveLane), ("frequentRoads", \.frequentRoads), ("bridgePaths", \.bridgePaths), ("avoidMines", \.avoidMines), ("fortMines", \.fortMines), ("fortMoat", \.fortMoat), ("huntBuilders", \.huntBuilders), ("forestMines", \.forestMines), ("landingWork", \.landingWork), ("treeTripCandidates", \.treeTripCandidates), ("treeTripMaxCost", \.treeTripMaxCost), ("hidingReach", \.hidingReach), ("hidingLimit", \.hidingLimit), ("basePills", \.basePills), ("pairPills", \.pairPills), ("mazeWalls", \.mazeWalls), ("forestShots", \.forestShots), ("huntCarriers", \.huntCarriers), ("huntReach", \.huntReach), ("clearCover", \.clearCover), ("burstMinArmour", \.burstMinArmour), ("fastWayOut", \.fastWayOut), ("lastHitDanger", \.lastHitDanger), ("calmCrossing", \.calmCrossing), ("routeMines", \.routeMines), ("coverDrives", \.coverDrives), ("homeDefence", \.homeDefence), ("treesNearRange", \.treesNearRange), ("retreatRoads", \.retreatRoads), ("useBlockers", \.useBlockers), ("nearStaging", \.nearStaging), ("retrieveBlockers", \.retrieveBlockers), ("safeRetreats", \.safeRetreats), ("ratioHostile", \.ratioHostile), ("ratioRefuel", \.ratioRefuel),
     ]
 
     /// The values of this process: `initial`, with the changes from a JSON

@@ -739,7 +739,11 @@ class WorldModel {
         // On a boat, one hit sinks the boat, and the tank drowns in deep water:
         // the first hit is death. On land, a damaged tank fears each hit much
         // more: it has fewer hits left, and a hit costs it more of them.
-        let weight: Float = boatOnWater ? 40.0 : 2.0 * armourFactor * armourFactor
+        // A tank that one more hit kills avoids the fire almost at any cost
+        // (`lastHitDanger`).
+        let lastHit = TakeParameters.active.lastHitDanger
+        let weight: Float = boatOnWater ? 40.0
+            : (lastHit > 0 && tankArmour < 5 ? lastHit : 2.0 * armourFactor * armourFactor)
         var total: Float = 0
         for spot in deathSpots where spot.floatDistance(to: pos) <= Self.deathSpotRadius {
             total += Self.deathSpotDanger
@@ -747,7 +751,9 @@ class WorldModel {
         if TakeParameters.active.hitCostPaths > 0 && !boatOnWater {
             total += expectedHitCost(at: pos)
         } else {
-            for pill in pillsThreatening(pos) {
+            // Walls are no cover for a tank that one more hit kills.
+            let lastHitOnly = lastHit > 0 && tankArmour < 5
+            for pill in (lastHitOnly ? pillsInRange(pos) : pillsThreatening(pos)) {
                 let dist = pill.pos.floatDistance(to: pos)
                 let heat = hotPills.contains(pill.number) ? Self.hotPillDangerFactor : 1.0
                 total += weight * heat * (1.0 - dist / (Self.pillRange + 1.0))
@@ -930,7 +936,8 @@ class WorldModel {
     /// wall, which need work first (`PillSpot.Preparation`). Within one
     /// kind, the tile as far as possible from the other friendly pillboxes
     /// is the best, so that the pillboxes cover the base from different
-    /// sides. A pillbox stops tanks, so a tile does not count when the
+    /// sides. A tile next to another friendly pillbox comes last of all: an
+    /// enemy tank behind one pillbox could shoot the other. A pillbox stops tanks, so a tile does not count when the
     /// pillbox on it would close the way between `base` and the rest of the
     /// map (`pillKeepsWayOpen`). Give the tiles that no pillbox may use in
     /// `excluding`, the kinds of work that are possible now in `allowing`,
@@ -943,7 +950,7 @@ class WorldModel {
         let friendly = pills.filter { $0.ownership == .friendly && $0.pos.floatDistance(to: base.pos) <= 4 }
         guard friendly.count < maxPills else { return nil }
         for distances in Self.pillDistances {
-            var candidates: [(spot: PillSpot, score: Float)] = []
+            var candidates: [(spot: PillSpot, score: Float, touches: Bool)] = []
             for dy in -3...3 {
                 for dx in -3...3 {
                     let tile = TilePos(x: base.pos.x + dx, y: base.pos.y + dy)
@@ -953,11 +960,13 @@ class WorldModel {
                           builderCanWalk(from: base.pos.vec2f, to: tile),
                           preparation != .shootWall || shellPathIsClear(from: base.pos.vec2f, to: tile) else { continue }
                     let nearest = friendly.map { $0.pos.floatDistance(to: tile) }.min() ?? 10
-                    candidates.append((PillSpot(tile: tile, preparation: preparation), nearest - d * 0.1 - cost(tile)))
+                    candidates.append((PillSpot(tile: tile, preparation: preparation), nearest - d * 0.1 - cost(tile),
+                                       nearest <= 1.5))
                 }
             }
             // Equal scores keep the order of the search.
             let ordered = candidates.enumerated().sorted { a, b in
+                if a.element.touches != b.element.touches { return !a.element.touches }
                 if a.element.spot.preparation != b.element.spot.preparation {
                     return a.element.spot.preparation < b.element.spot.preparation
                 }
@@ -1308,6 +1317,29 @@ class WorldModel {
     /// away from `source`.
     func riverTilesBehind(_ spot: TilePos, awayFrom source: TilePos) -> [TilePos] {
         tilesBehindSpot(spot, awayFrom: source).filter { tile(at: $0) == .riverTile }
+    }
+
+    /// Returns the slow and river tiles of the way out from `spot`, away from
+    /// `source`, up to `retreatRoads` tiles behind it, nearest first: on the
+    /// line from `source` through `spot`, where the shells of a pillbox at
+    /// `source` push the tank, and on the dodge headings `dodgeAngle` to each
+    /// side of it. A road on them lets the tank leave fast.
+    func retreatTiles(from spot: TilePos, awayFrom source: TilePos) -> [TilePos] {
+        let reach = TakeParameters.active.retreatRoads
+        let length = spot.floatDistance(to: source)
+        guard reach > 0, length > 0 else { return [] }
+        let away = atan2f(Float(spot.y - source.y), Float(spot.x - source.x))
+        let side = TakeParameters.active.dodgeAngle * Float.pi / 180
+        var tiles: [TilePos] = []
+        for step in stride(from: Float(1), through: reach, by: 1) {
+            for angle in [away, away + side, away - side] {
+                let pos = tilePosFromVec2f(Vec2f(x: spot.vec2f.x + cosf(angle) * step, y: spot.vec2f.y + sinf(angle) * step))
+                guard pos != spot, !tiles.contains(pos),
+                      isSlowRoadSite(pos) || tile(at: pos) == .riverTile else { continue }
+                tiles.append(pos)
+            }
+        }
+        return tiles
     }
 
     /// Returns the tiles 1 and 2 tiles behind `spot`, on the line away from

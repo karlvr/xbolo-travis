@@ -25,6 +25,12 @@ struct Defence {
     let stand: TilePos
     /// The step count at which the tank last saw an enemy tank near the asset.
     var threatTick: Int
+    /// True when the tank goes because of signs of an attack, walls and
+    /// roads that enemies built near the pillbox, and no enemy is in sight.
+    /// The tank drives there and looks.
+    var isSign = false
+    /// The step at which the defence started.
+    var startTick = 0
 }
 
 extension BaseCollectorBrain {
@@ -75,7 +81,60 @@ extension BaseCollectorBrain {
                 return (Defence(asset: .pill(number: pill.number), anchor: pill.pos, stand: stand, threatTick: tickCount), enemy)
             }
         }
+        return signThreat(tankTile: tankTile)
+    }
+
+    /// The distance in tiles from the tank within which it drives home for
+    /// signs of an attack.
+    var homeDefenceReach: Float { 60 }
+    /// The steps that a drive home for signs of an attack may take: 90
+    /// seconds.
+    var homeDefenceSteps: Int { 4500 }
+
+    /// Returns the friendly pillbox nearest to the tank, within
+    /// `homeDefenceReach` tiles, near which enemies built enough walls and
+    /// roads lately to show that an attack is coming, or nil. The more
+    /// friendly pillboxes cover it, and the more slow ground lies round it,
+    /// the more signs it takes (`homeDefence`). Signs from before the last
+    /// visit of the tank do not count.
+    func signThreat(tankTile: TilePos) -> (defence: Defence, enemy: Threat)? {
+        let weight = TakeParameters.active.homeDefence
+        guard weight > 0, world.hasOpponents else { return nil }
+        let pills = world.pills
+            .filter { $0.ownership == .friendly && $0.armorLevel > 0 && $0.pos.floatDistance(to: tankTile) <= homeDefenceReach }
+            .sorted { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
+        for pill in pills {
+            guard let last = attackWatch.lastSign(on: pill.number), last > signVisits[pill.number] ?? -1 else { continue }
+            let near = world.pills.filter {
+                $0.ownership == .friendly && $0.armorLevel > 0 && $0.pos.floatDistance(to: pill.pos) <= 8
+            }.count
+            let pressure = attackWatch.pressure(on: pill.number)
+            guard pressure >= weight * Float(max(near, 1)) * (1 + slowGroundShare(around: pill.pos)),
+                  let stand = standTile(near: pill.pos, tankTile: tankTile),
+                  let sign = attackWatch.signs.last(where: { $0.pill == pill.number }) else { continue }
+            var defence = Defence(asset: .pill(number: pill.number), anchor: pill.pos, stand: stand, threatTick: tickCount)
+            defence.isSign = true
+            defence.startTick = tickCount
+            return (defence, Threat(player: -1, position: sign.tile.vec2f, isBuilder: false, isSign: true))
+        }
         return nil
+    }
+
+    /// Returns the share of the tiles 4 to 8 tiles from `pos` that slow a
+    /// tank down: water, swamp, forest, rubble and walls. An attacker
+    /// crosses slow ground slowly, in the fire of the pillbox.
+    func slowGroundShare(around pos: TilePos) -> Float {
+        var slow = 0, all = 0
+        for dy in -8...8 {
+            for dx in -8...8 {
+                let tile = TilePos(x: pos.x + dx, y: pos.y + dy)
+                let d = tile.floatDistance(to: pos)
+                guard d >= 4, d <= 8 else { continue }
+                all += 1
+                if world.isWaterTile(at: tile) || world.tankSpeed(on: tile) < kGrassMaxSpeed { slow += 1 }
+            }
+        }
+        return all > 0 ? Float(slow) / Float(all) : 0
     }
 
     /// An enemy tank or builder near a friendly base or pillbox.
@@ -85,6 +144,9 @@ extension BaseCollectorBrain {
         /// True when the threat is a builder. A builder near a friendly base
         /// or pillbox may build walls or a pillbox of its own there.
         let isBuilder: Bool
+        /// True when the threat is signs of an attack, with no enemy in
+        /// sight: `position` is the latest new wall or road.
+        var isSign = false
     }
 
     /// Returns the enemy builder within `defendThreatDistance` tiles of
@@ -120,13 +182,17 @@ extension BaseCollectorBrain {
     /// that refuels on another base needs the armour to start a fight.
     func considerDefending(gameState: GSRobotGameState, tankTile: TilePos) {
         switch state {
-        case .scanning, .exploring, .navigatingToBase, .attackingBase, .gettingTrees, .buildingBoat, .shootingBuilder:
+        case .scanning, .exploring, .navigatingToBase, .attackingBase, .gettingTrees, .buildingBoat:
             break
         case .attackingPill:
             guard !(pillAttack?.underFire ?? false) else { return }
         case .refueling:
             guard gameState.tankarmor >= fightMinArmour else { return }
         case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .repairingPill, .landingWork, .defending:
+            return
+        case .shootingBuilder:
+            // A tank that shoots an enemy builder already defends: a defence
+            // from there would hand the tank back and forth.
             return
         }
         guard gameState.tankarmor >= defendMinArmour, gameState.tankshells > Int32(kLowShellsThreshold),
@@ -138,10 +204,15 @@ extension BaseCollectorBrain {
         case .base: what = "base"
         case .pill(let number): what = "pillbox \(number)"
         }
-        NSLog("[Brain] Defending the %@ at (%d, %d): the %@ of player %d is %.1f tiles from it", what,
-              threat.defence.anchor.x, threat.defence.anchor.y, threat.enemy.isBuilder ? "builder" : "tank",
-              threat.enemy.player,
-              distance(threat.enemy.position, threat.defence.anchor.vec2f))
+        if threat.enemy.isSign, case .pill(let number) = threat.defence.asset {
+            NSLog("[Brain] Driving home to %@ at (%d, %d): enemies built walls and roads near it, weight %.0f", what,
+                  threat.defence.anchor.x, threat.defence.anchor.y, attackWatch.pressure(on: number))
+        } else {
+            NSLog("[Brain] Defending the %@ at (%d, %d): the %@ of player %d is %.1f tiles from it", what,
+                  threat.defence.anchor.x, threat.defence.anchor.y, threat.enemy.isBuilder ? "builder" : "tank",
+                  threat.enemy.player,
+                  distance(threat.enemy.position, threat.defence.anchor.vec2f))
+        }
         defence = threat.defence
         state = .defending
     }
@@ -173,9 +244,20 @@ extension BaseCollectorBrain {
         if world.enemyTanks.contains(where: { distance($0.position, current.anchor.vec2f) <= defendThreatDistance })
             || nearestEnemyBuilder(to: current.anchor) != nil {
             current.threatTick = tickCount
+            // An enemy in sight turns a drive home into a defence.
+            current.isSign = false
             defence = current
         }
-        if tickCount - current.threatTick > defendHoldTicks {
+        if current.isSign {
+            // A drive home for signs of an attack ends near the pillbox: the
+            // tank then shoots the walls that are cover against it.
+            if distance(gameState.tankposition, current.stand.vec2f) <= 2.5 || tickCount - current.startTick > homeDefenceSteps {
+                if case .pill(let number) = current.asset { signVisits[number] = tickCount }
+                NSLog("[Brain] Home at (%d, %d): no enemy in sight", current.anchor.x, current.anchor.y)
+                endDefence()
+                return
+            }
+        } else if tickCount - current.threatTick > defendHoldTicks {
             NSLog("[Brain] No enemy tank or builder near (%d, %d) — ending the defence", current.anchor.x, current.anchor.y)
             endDefence()
             return

@@ -1539,6 +1539,70 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   - **Not found:** a drive round rubble after a wall shot. In 8 replays, the
     tank drove over all 78 walls that it shot on its path within 20
     seconds.
+- **Faults from games against a person, and 30-minute duels.** A game
+  against a person lasts longer than the 10-minute duels, so
+  `Scenarios/everard-duel-long.json` plays 30 minutes. Each duel set below
+  is 64 games against the build named, with traces off.
+  - **Fixes from watching games:**
+    - A tank on its waiting tile but a little in range never started the
+      walls. It now moves 1 tile out.
+    - Before an attack, the builder paves slow ground and river 1 to 3
+      tiles behind the firing spot, straight away from the pillbox and at
+      the dodge angle to each side (`retreatRoads` 3).
+    - When none of the walls got built in time and the tank has trees, the
+      walls are planned once more.
+    - The planner counts our own pillbox on the line of fire as a wall,
+      alive or dead. A friendly pillbox next to the target gives a plan from
+      behind it, where forest spots are allowed (`useBlockers`).
+    - A new pillbox at a base goes on a tile that does not touch another of
+      our pillboxes, where there is one.
+    - On a lake platform, the tank waits on the out-of-range tile nearest
+      the builder’s next job (`nearStaging`).
+    - After a capture, the tank shoots down a blocker pillbox more than 4.5
+      tiles from our bases and picks it up (`retrieveBlockers`). One try
+      for each blocker.
+    - On the way to a base that refills it, the tank plans through walls
+      with 2 shells, not 10.
+    - A plain firing spot with a fast way out and a straight line home out
+      of all pillbox ranges comes first (`safeRetreats`). Duels against the
+      build without it: −0.00 ± 0.49 bases held over the game. Replays
+      alone: 9.94 ± 0.52 captures against 9.50 ± 0.55, 0.50 deaths against
+      0.69.
+    - Trees near pillbox range (`treesNearRange`) stay off: in 16 replays,
+      9.75 captures against 10.44, and 1.44 deaths against 0.56.
+  - **Defence and refuelling, from the game against a person:**
+    - The tank drives to a firing tile to shoot an enemy wall next to one
+      of our pillboxes (`coverDrives`). Walls and roads that enemies build
+      near our pillboxes bring the tank home (`homeDefence`, `AttackWatch`).
+    - The tank does not stop on a base to fill up while a pillbox is in
+      range. With one hit left it does not count a wall as cover, and it
+      waits out of range until a hot pillbox on its way calms down
+      (`lastHitDanger`, `calmCrossing`).
+    - Mines on enemy routes (`routeMines`) and the armour floor for bursts
+      (`burstMinArmour`) stay off: the duels lost more builders with the
+      mines.
+  - **Loops against other players:** the cover-wall drive started 27,278
+    times in 48 thief games, the way in to the builder’s landing tile 4,598
+    times in 64 duels, and the refuel for a pillbox about 50,000 times. Each
+    now gets one try, starts only out of pillbox range, or waits 60 seconds.
+  - **The ratio against other players stays off** (`ratioWithOpponents` 0).
+    Against bases first, in bases held over the game:
+
+    | Version | Bases held | Pillboxes held | Deaths |
+    |---|---|---|---|
+    | 3 bases first | −2.92 ± 0.21 | +0.01 ± 0.21 | 506 against 331 |
+    | 6 bases first | −0.97 ± 0.39 | −0.12 ± 0.16 | 524 against 341 |
+    | Before neutral bases only | −2.17 ± 0.31 | +0.02 ± 0.19 | 493 against 349 |
+    | 3 first, no refuel trips | −2.37 ± 0.28 | +0.12 ± 0.18 | 547 against 291 |
+    | 6 first, no refuel trips | −0.80 ± 0.41 | −0.12 ± 0.16 | 511 against 360 |
+
+    No version holds more pillboxes, and every version dies more. Against
+    an enemy tank the attacks on pillboxes do not succeed often enough to
+    pay for the time. A person who took pillboxes from minute 4.5 and
+    guarded the bases with them beat the brain on every base in 33
+    minutes, so the order is right but the attacks are too weak.
+    `ratioHostile` and `ratioRefuel` keep the ratio’s other rules for when
+    it is on.
 - **Builder landing drills and the moat.** The drills below create the
   landing and moat situations that duels seldom create.
   - **Clearing** (`Drills/jail.json`, `Drills/jail-ring.json`): the
