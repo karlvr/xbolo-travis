@@ -98,7 +98,7 @@ extension BaseCollectorBrain {
 
     /// The extra distance in tiles that a defended base costs in the choice
     /// of a base to refuel at, while the tank does not need a safe refuel.
-    var reserveBaseTiles: Float { 20 }
+    var reserveBaseTiles: Float { TakeParameters.active.reserveBaseTiles }
     /// The armour at or below which the tank refuels where it is safest.
     var safeRefuelArmour: Int32 { 15 }
 

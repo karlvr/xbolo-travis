@@ -1619,6 +1619,26 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
+- **Refuel stops at drained bases.** Traces of 8 duels of 30 minutes
+  showed refuel trips and stops as 40% of minutes 5 to 10: a trip every 70
+  seconds, with a median gain of 5 shells and 0 armour. Of 85 stops, 20
+  were at bases with fewer than 10 shells, while the player held full
+  bases. A missing shell counted 15 ticks, less than a tile of driving, so
+  a near drained base beat a full base about 20 tiles farther. With 40
+  ticks for each missing shell and armour point:
+
+  | | Stops before 15 min (4 traced duels) | Median shells a stop | Stops at drained bases | Ready for a pillbox, minutes 5 to 15 |
+  |---|---|---|---|---|
+  | 15 and 20 ticks | 44 | 10 | 11 | 32% |
+  | 40 ticks | 43 | 19 | 5 | 33% |
+
+  In 32 duels of 30 minutes it was level (−0.19 ± 0.42 bases held over the
+  game, first pillbox at 10.7 against 11.7 minutes), and in 16 replays alone
+  too (9.81 against 9.69 captures). Without the 20-tile reserve on defended
+  bases, the duels were level too, and the stops did not change. The
+  40-tick weights are on. The tank is still ready for a pillbox only a
+  third of the time, so the stops are not what keeps it short.
+
 - **Shells for pillboxes in duels.** Two rules keep shells for pillbox
   attacks when an enemy is in the game: `duelWallShells` shoots walls on
   the path only with 25 shells, and `fightMinShells` starts a fight that

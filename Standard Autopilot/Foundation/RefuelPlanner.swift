@@ -40,9 +40,9 @@ struct RefuelPlanner {
     /// next goal.
     static let goOnArmourMargin: Float = 15
     /// The cost in ticks of 1 armour that the base cannot give.
-    static let missedArmourTicks: Float = 20
+    static var missedArmourTicks: Float { TakeParameters.active.missedArmourTicks }
     /// The cost in ticks of 1 shell that the base cannot give.
-    static let missedShellTicks: Float = 15
+    static var missedShellTicks: Float { TakeParameters.active.missedShellTicks }
     /// The cost in ticks of 1 mine that the base cannot give.
     static let missedMineTicks: Float = 4
     /// The cost in ticks of 1 armour that the tank still lacks for its next
