@@ -202,6 +202,52 @@ The duels are tournament games, from the scenario. `--game-type` plays
 another game type. The tool deletes the trace of each duel, because 256
 traces take about 1.6 GB. `--keep-traces` keeps them.
 
+## Decisions and branch trials
+
+With the environment variable `XBDECISIONS=1`, the Standard Autopilot
+records each goal that it chooses, and the simulator writes the record to
+`events.jsonl` as a `decision` event. A record holds the chosen goal and
+the rule of the scan that chose it, the other goals (neutral and enemy
+bases, pillboxes, refuel bases and enemy tanks) with the costs that the
+brain gives them, and the situation: stocks, tank tile, builder, minute, the
+bases and pillboxes of each side, the nearest enemy tank and whether it
+hunts the tank. The records do not change play: 32 duels with and without
+them gave the same trace hashes.
+
+`decisions.py` reads the records of a set of games, such as the output
+folder of `duel.py`. It prints how often the robot chooses each kind of
+goal, by minute and by situation, and the rules that choose them. With
+`--table FILE` it also writes one row per decision as tab-separated values.
+
+```bash
+XBDECISIONS=1 Simulator/duel.py --vary-starts --seeds 16 --scenario Simulator/Scenarios/everard-duel-long.json \
+    --game-type tournament --out runs/decisions
+Simulator/decisions.py runs/decisions --table runs/decisions.tsv
+```
+
+With one robot on both sides, the “ab” and “ba” duels of a seed are the same
+game, so count only one of them.
+
+A game is deterministic, so a game that runs again with the same seed
+reaches each decision in the same situation. `branch.py` replays recorded
+games to chosen decisions between two minutes of the game, and plays the
+robot's own goal and up to two other goals from each. The environment
+variable `XBFORCEGOAL=tick:kind:target` makes the robot take another goal
+at a game tick (kinds `base`, `pill` and `refuel`); the simulator removes it
+for the opponents. Each branch scores pillbox takes minus losses, plus the
+armour shot off pillboxes divided by 15, minus half a point for each death,
+over `--window` ticks. A forced goal counts only when the robot keeps it
+for `--min-hold` ticks. `--null` also forces the robot's own goal again, to
+show what a new path plan alone changes.
+
+```bash
+Simulator/branch.py --sim path/to/xbolo-sim --robot path/to/robot --runs runs/decisions \
+    --points 20 --out runs/branches
+```
+
+One branch of 2 minutes from minutes 3 to 10 takes 10 to 24 seconds with 18 jobs, most of
+it the replay to the decision.
+
 ## Drills and play styles
 
 A robot duel against a copy of the robot seldom creates the situation that
@@ -448,41 +494,6 @@ the pillboxes furthest from the target in the tank at the start, and
 
 ```bash
 Simulator/everard-range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --seeds 6
-```
-
-## Attack lanes
-
-`lane-count.py` finds, for each pillbox of a .bmap map (Everard Island
-unless `--map` names another), the bearings of an open attack lane: a strip
-3 tiles wide from 9.5 to 5 tiles out, with room beside its inner end for a
-full-speed turn, all on grass, road or bases. For the cheapest bearing it
-prints the road, the trees and the walls that open the lane, and the other
-pillboxes in range of its waiting point. `--show N` draws the lane of
-pillbox N.
-
-```bash
-Simulator/lane-count.py
-```
-
-## Take pass arena
-
-`take-pass-arena.py` plays short takes of one pillbox on open grass or road,
-with a friendly base near, for the pass controller (`NeuralTakePass`). The
-seed varies the approach bearing, the armour and the heat of the pillbox,
-and the armour and the shells of the tank. An episode ends when the
-pillbox has 0 armour (the scenario key `endOnPillDeath`), when the tank
-dies, or after 2 minutes. The scenario key `pillStocks` gives the armour
-and the fire interval of each pillbox. With a tuning build, `--params`
-gives the take parameters (`takeNet` 1 for the pass controller,
-`openLaneWalls` 0 for no walls) and `--net` the pass network.
-`train-take-pass.py` trains the pass network there with the evolution
-strategy of `train-fighter.py`.
-
-```bash
-Simulator/take-pass-arena.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" \
-    --params pass.json --episodes 192
-Simulator/train-take-pass.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" \
-    --params pass.json --out /tmp/take-pass --generations 100
 ```
 
 ## Driving report

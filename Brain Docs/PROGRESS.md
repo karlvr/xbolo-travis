@@ -1653,6 +1653,78 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
 
   The rule stays off.
 
+- **Decision log.** With `XBDECISIONS=1` the brain records each new goal,
+  and the simulator writes it to `events.jsonl` as a `decision` event
+  (`BaseCollectorBrain+Decisions.swift`, `DecisionLog.swift`). A record
+  holds the goal, the rule of the scan that chose it, the other goals with
+  the costs of the brain's first ranking (bases as in `pickTargetBase`,
+  pillboxes before the search for a way to shoot, refuel bases as in
+  `rankedRefuelBases`, enemy tanks with their estimated armour), and the
+  situation: stocks, carried pillboxes, tank tile, builder, minute, bases
+  and pillboxes of each side, the nearest enemy tank, and whether it hunts
+  the tank. In 32 duels of 30 minutes the trace hashes with and without the
+  log were the same. A game has about 170 decisions. The costs of target
+  bases are now methods (`baseTargetCost`, `hostileTargetCost`), with the
+  same play.
+
+- **What the brain chooses.** `Simulator/decisions.py` reads the records.
+  In 48 distinct games of 30 minutes (8059 decisions):
+
+  | Minutes | Neutral base | Enemy base | Pillbox | Refuel | Fight | Explore | Other |
+  |---|---|---|---|---|---|---|---|
+  | 0–3 | 44% | 8% | 5% | 18% | 8% | 15% | 2% |
+  | 3–10 | 3% | 28% | 7% | 19% | 13% | 21% | 9% |
+  | 10–20 | 0% | 19% | 8% | 22% | 9% | 28% | 14% |
+  | 20–30 | 0% | 18% | 7% | 14% | 7% | 40% | 13% |
+
+  Visits to old places (`revisit`) are 25% of all decisions. At those
+  decisions the tank has a median of 10 shells and 40 armour, it is never
+  ready to attack a pillbox, and the player holds a median of 8 bases. So
+  a tank that lacks shells for a pillbox drives around instead of
+  refuelling. Of 1439 decisions with an open enemy base and a live
+  pillbox to choose from while ready for pillboxes, the brain chose the
+  enemy base 42% of the time and the pillbox 9%. In 555 of them the
+  pillbox cost less in the first ranking, and the brain still chose the
+  enemy base 169 times and the pillbox 69 times: a target base comes
+  before a live pillbox in the scan whatever the costs.
+
+- **Branch trials.** A game replays exactly: three runs of one seed gave
+  the same trace hash, and in 80 of 80 decision points the replay of the
+  robot's own goal repeated the play of the recorded game. So
+  `Simulator/branch.py` replays a recorded game to a decision and makes the
+  robot take another goal there (`XBFORCEGOAL=tick:kind:target`, kept from
+  the opponent). The score of a branch is pillbox takes minus losses, plus
+  the armour shot off pillboxes divided by 15, minus 0.5 for each death. A
+  branch of 2 minutes from minutes 3 to 10 takes 10 to 24 seconds on a busy machine, mostly
+  the replay. On 18 cores, 63 branches took 67 seconds. Forcing the
+  robot's own goal again (a new path plan alone) changed no score in 20
+  points. In the first trial the brain dropped 19 of 32 forced goals
+  within 5 seconds (a retreat, an escape, or a pillbox attack without the
+  stocks for it), so other goals now have to be ones that the brain could
+  take, and count only when the robot keeps them for 5 seconds. In 60
+  points between minutes 3 and 10 of 48 games:
+
+  | Window | Points with a kept other goal | Other goal scores higher | Pillbox instead of enemy base (12 points) |
+  |---|---|---|---|
+  | 2 minutes | 39 | 17 | +0.57 ± 0.17 score, −0.75 ± 0.25 bases |
+  | 4 minutes | 39 | 20 | +0.46 ± 0.35 score, −0.25 ± 0.33 bases |
+
+  A refuel instead of an enemy base was level (+0.06 and −0.10 over 23
+  points). The best branch differs from the brain's choice in about half
+  of the points. Where the brain raids an enemy base and could attack a
+  pillbox, the pillbox wins more pillbox armour and costs bases in the
+  short term, the trade-off that the pillbox-first duels showed.
+
+- **Samhain's focus rule.** With `focusTiles` above 0, a player who leads
+  in bases and trails in pillboxes counts a raid on an enemy base as that
+  many tiles nearer than a neutral base, and a player who leads in
+  pillboxes and trails in bases counts a pillbox as that many tiles nearer
+  than an enemy base (`BaseCollectorBrain+Focus.swift`). The focus holds in
+  about 17% of decisions, but with 20 tiles it changed the goal only 92
+  times in 64 games (50 raids, 42 pillboxes). In 32 duels of 30 minutes
+  against the brain without it: deaths 441 against 402, +0.05 ± 0.21
+  pillboxes and −0.14 ± 0.45 bases held over the game. The rule stays off.
+
 - **Shells between refuels, and pillboxes first in duels.** In 4 traced
   duels the tank left each base with a median of 39 shells and reached the
   next one about 70 seconds later with 6. Of the shells: 20% were lost at

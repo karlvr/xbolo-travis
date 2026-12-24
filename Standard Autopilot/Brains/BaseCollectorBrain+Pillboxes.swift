@@ -97,10 +97,6 @@ struct PillAttack {
     /// True when the attack plans walls even when one sortie without them
     /// could kill the pillbox.
     var wantsWalls = false
-    /// The pass that a pass controller drives, or nil (see `runTakePass`).
-    var pass: TakePass?
-    /// The waiting tile at the outer end of an open lane, or nil.
-    var passWait: TilePos?
     /// True while the tank stands in the pillbox's fire.
     var underFire: Bool {
         switch phase {
@@ -383,10 +379,6 @@ extension BaseCollectorBrain {
            }) {
             NSLog("[Brain] Pillbox %d covers the way to pillbox %d — taking it first", other.number, pill.number)
             startPillAttack(other)
-            return
-        }
-
-        if runTakePass(&attack, pill: pill, dist: dist, otherPillFires: otherPillFires, cmd: cmd, gameState: gameState) {
             return
         }
 

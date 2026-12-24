@@ -163,6 +163,7 @@ extension BaseCollectorBrain {
         fightPlayer = enemy.tank.player
         fightClearTick = gameState.tick
         currentPath = nil
+        noteRule(mustFight ? "mustFight" : "fight")
         state = .fightingTank
     }
 
