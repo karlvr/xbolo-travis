@@ -1619,6 +1619,17 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
+- **Refuel for a pillbox instead of a revisit.** The brain skips live
+  pillboxes while the tank has fewer than 20 shells or less than 35 armour,
+  so it fell through to a visit of old places. With `refuelForPills` 1 the
+  tank refuels instead, when a safe base can refuel it. In 8 duels with the
+  decision log, the rule replaced every revisit of the robot that had it.
+  At those decisions the tank usually sat on drained bases with about 9
+  shells: with 2 players a base gains a shell each 500 ticks. In 32 duels
+  of 30 minutes against the brain without it: +0.03 ± 0.21 pillboxes and
+  +0.03 ± 0.43 bases held over the game, 426 deaths against 420. The
+  revisits cost little, so the rule stays off.
+
 - **Hardliner takes on each pillbox alone.** With walls switched off, the
   tank took 7.3 hits a take (median 106 s), against 2.9 hits (122 s) with
   walls. In each pass it stops at 7 tiles, takes about 1.3 hits while it

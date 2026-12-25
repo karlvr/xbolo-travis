@@ -1049,6 +1049,13 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             NSLog("[Brain] Nothing else to do — shooting through the walls at pillbox %d", pill.number)
             noteRule("heavyCoverPill")
             startPillAttack(pill)
+        } else if TakeParameters.active.refuelForPills > 0, !readyToAttackPills,
+                  world.pills.contains(where: { $0.ownership == .hostile && $0.armorLevel > 0 }),
+                  refuelBaseCandidate(near: tankTile) != nil {
+            // A live pillbox is left to take, but the tank lacks the armour
+            // or the shells for it: it refuels instead of driving around.
+            noteRule("refuelForPill")
+            park(cmd: cmd, gameState: gameState, tankTile: tankTile)
         } else if mayRevisit(tankTile: tankTile) {
             // Nothing else is useful. Look at a part of the map that the tank
             // has not seen for a long time.
