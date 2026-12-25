@@ -1619,6 +1619,54 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
+- **Attack lanes on Everard Island (take controller, step 1).** A learned
+  controller for one pass at a pillbox needs fast, open ground. An attack
+  lane here is a strip 3 tiles wide on one bearing from the pillbox, from a
+  waiting point 9.5 tiles out to 5 tiles out, and a disc of 1.6 tiles
+  beside its inner end for a full-speed turn out. The lane is open when
+  every tile under it is grass, road or a base. `Simulator/lane-count.py`
+  tries 72 bearings and both turn sides, and gives the cheapest work to
+  open a lane:
+
+  | Pillbox | Open bearings | Road | Trees | Walls | Other pillboxes at the waiting point |
+  |---|---|---|---|---|---|
+  | 0 | none | 0 | 0 | 3 | 10 |
+  | 1 | none | 3 | 0 | 0 | 4 |
+  | 2 | none | 0 | 16 | 0 | 3 |
+  | 3 | 115° | 0 | 0 | 0 | none |
+  | 4 | 345°–50° | 0 | 0 | 0 | 5 |
+  | 5 | 35°–70°, 90°, 155°–180° | 0 | 0 | 0 | none |
+  | 6 | none | 1 | 0 | 0 | none |
+  | 7 | none | 0 | 4 | 0 | none |
+  | 8 | none | 0 | 7 | 0 | none |
+  | 9 | none | 12 | 0 | 4 | none |
+  | 10 | 155° | 0 | 0 | 0 | 0 |
+  | 11 | none | 0 | 10 | 0 | 10 |
+  | 12 | none | 19 | 0 | 0 | none |
+  | 13 | none | 16 | 1 | 0 | 10, 11 |
+  | 14 | 265°–300° | 0 | 0 | 0 | 1, 4 |
+  | 15 | none | 0 | 6 | 0 | none |
+
+  Bearings are clockwise from east, with y down the map. Everard has no
+  mined tiles, and no lane needs a tile of sea.
+
+  - 5 of 16 pillboxes have an open lane. 4 more need at most 4 tiles of
+    work (0, 1, 6, 7). 4 need 6 to 10 tiles (8, 11, 15, and 2 at 16 trees).
+    3 need 16 to 19 tiles of road (9, 12, 13): they sit in swamp or among
+    walls.
+  - The count is not sensitive to the width. With a strip 2 tiles wide, 5
+    pillboxes are open and the work falls from 102 to 91 tiles. With the
+    inner end at 6 tiles, 7 or 8 are open and the work is 64 to 94 tiles.
+  - The work is mostly cheap. A road costs half a forest tile, and a cut
+    forest tile is open grass at once. So 13 of 16 pillboxes need at most
+    10 builds, which is less than the 2 walls and the rebuilds of a wall
+    take. The 3 swamp pillboxes need about 8 to 10 forest tiles for their
+    road, so a lane there costs about as much time as the present take
+    (106 s median without walls).
+  - 5 lanes start inside the range of another pillbox. The controller can
+    only train for that if the arena has a second pillbox, or the brain
+    must take the other pillbox first.
+
 - **Deaths of the pillbox-first version, and safe bases.** In 4 traced
   duels of the pillbox-first version, 27 of 36 deaths came from the enemy
   tank: 12 on the way to refuel, 6 in fights and 5 on a base. Pillboxes 5,
