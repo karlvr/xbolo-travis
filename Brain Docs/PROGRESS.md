@@ -1651,14 +1651,14 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   mined tiles, and no lane needs a tile of sea.
 
   - 5 of 16 pillboxes have an open lane. 4 more need at most 4 tiles of
-    work (0, 1, 6, 7). 4 need 6 to 10 tiles (8, 11, 15, and 2 at 16 trees).
-    3 need 16 to 19 tiles of road (9, 12, 13): they sit in swamp or among
-    walls.
+    work (0, 1, 6, 7). 3 need 6 to 10 tiles (8, 11, 15). Pillbox 2 needs
+    16 forest tiles cut. 3 need 12 to 19 tiles of road (9, 12, 13): they
+    sit in swamp or among walls.
   - The count is not sensitive to the width. With a strip 2 tiles wide, 5
     pillboxes are open and the work falls from 102 to 91 tiles. With the
     inner end at 6 tiles, 7 or 8 are open and the work is 64 to 94 tiles.
   - The work is mostly cheap. A road costs half a forest tile, and a cut
-    forest tile is open grass at once. So 13 of 16 pillboxes need at most
+    forest tile is open grass at once. So 12 of 16 pillboxes need at most
     10 builds, which is less than the 2 walls and the rebuilds of a wall
     take. The 3 swamp pillboxes need about 8 to 10 forest tiles for their
     road, so a lane there costs about as much time as the present take
