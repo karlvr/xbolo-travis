@@ -458,8 +458,9 @@ struct TakeParameters: Equatable {
     /// base, for a tank that needs a safe refuel while an enemy tank is near.
     var safeBaseBonus: Float
 
-    /// When above 0, a pass controller drives each pass of a take without
-    /// walls on fast, open ground (see `NeuralTakePass`). The default is 0.
+    /// When above 0, a pass controller drives each pass of a take on fast,
+    /// open ground (see `NeuralTakePass`), and the brain plans no walls for a
+    /// pillbox with an open lane. The default is 0.
     var takeNet: Float
     /// The armour below which the brain takes the tank back from the pass
     /// controller.

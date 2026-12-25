@@ -99,6 +99,8 @@ struct PillAttack {
     var wantsWalls = false
     /// The pass that a pass controller drives, or nil (see `runTakePass`).
     var pass: TakePass?
+    /// The waiting tile at the outer end of an open lane, or nil.
+    var passWait: TilePos?
     /// True while the tank stands in the pillbox's fire.
     var underFire: Bool {
         switch phase {
