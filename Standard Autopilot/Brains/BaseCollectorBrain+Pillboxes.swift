@@ -419,6 +419,20 @@ extension BaseCollectorBrain {
                     startPillAttack(partner)
                     return
                 }
+                if attack.endedWithBurst, !otherPillFires, canWallWhileCooling(pill: pill, gameState: gameState) {
+                    // The builder builds the walls for the next sortie while
+                    // the pillbox cools, and the tank goes back in behind them.
+                    NSLog("[Brain] Walls for pillbox %d while it cools: the tank has %d armour", pill.number, gameState.tankarmor)
+                    attack.returns += 1
+                    attack.take = nil
+                    attack.spot = nil
+                    attack.wallsPlanned = false
+                    attack.wantsWalls = true
+                    attack.endedWithBurst = false
+                    currentPath = nil
+                    replanCounter = replanInterval
+                    return
+                }
                 if attack.endedWithBurst, !otherPillFires, canReturnAfterBurst(gameState: gameState) {
                     NSLog("[Brain] Waiting for pillbox %d to cool: the tank has %d armour", pill.number, gameState.tankarmor)
                     attack.phase = .cooling(startTick: tickCount)
@@ -639,7 +653,7 @@ extension BaseCollectorBrain {
         // free to fire from: walls can shut those pillboxes out.
         // When the tank has too few trees for the walls, it gets them first.
         let needsWalls = !attack.wallsPlanned && attack.spot == nil && gameState.builderstate != 0
-            && !skipsWallsOnOpenLane(to: pill, gameState: gameState)
+            && !opensWithoutWalls(attack, pill: pill)
             && (attack.wantsWalls || wantsWallTake(pill: pill, gameState: gameState, ignoringTrees: true)
                 || attackSpot(for: pill, near: tankTile).map { hasSlowWayOut(from: $0.tile, pill: pill) } ?? true)
         if needsWalls, startTreeTripForTake(toward: pill.pos, gameState: gameState, tankTile: tankTile) {
@@ -1128,6 +1142,35 @@ extension BaseCollectorBrain {
 
     /// Returns true when the tank waits near the pillbox for another burst and
     /// does not refuel: it has the armour and the shells for one.
+    /// Returns true when the first sortie on `pill` fires without walls, as
+    /// the Hardliner take does: `hardlinerFirst` is on, the pillbox is
+    /// undamaged, the attack has not gone back in yet, and no enemy tank is
+    /// within `hardlinerEnemyDistance` tiles. The walls come after the first
+    /// sortie, while the pillbox cools (see `canWallWhileCooling`).
+    func opensWithoutWalls(_ attack: PillAttack, pill: PillInfo) -> Bool {
+        guard TakeParameters.active.hardlinerFirst > 0, attack.returns == 0, attack.take == nil,
+              pill.armorLevel >= 15, pill.owner < 0 else { return false }
+        return !world.enemyTanks.contains {
+            tilePosFromVec2f($0.position).floatDistance(to: pill.pos) <= hardlinerEnemyDistance
+        }
+    }
+
+    /// The distance in tiles from a pillbox within which an enemy tank stops
+    /// a first sortie without walls.
+    var hardlinerEnemyDistance: Float { 25 }
+
+    /// Returns true when, after a sortie without walls on `pill`, the builder
+    /// can build walls for the next sortie while the pillbox cools:
+    /// `coolWalls` is on, the tank has a builder, trees for a wall, more
+    /// than twice the low shell count, and at least `coolWallArmour` armour,
+    /// and the pillbox is still alive.
+    func canWallWhileCooling(pill: PillInfo, gameState: GSRobotGameState) -> Bool {
+        let params = TakeParameters.active
+        return params.coolWalls > 0 && pill.armorLevel > 0 && gameState.builderstate != 0
+            && gameState.tanktrees >= 2 && Float(gameState.tankarmor) >= params.coolWallArmour
+            && gameState.tankshells > 2 * Int32(kLowShellsThreshold)
+    }
+
     func canReturnAfterBurst(gameState: GSRobotGameState) -> Bool {
         let armour = TakeParameters.active.burstRetryArmour
         return armour > 0 && Float(gameState.tankarmor) >= armour && gameState.tankshells > 2 * Int32(kLowShellsThreshold)

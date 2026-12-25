@@ -458,73 +458,23 @@ struct TakeParameters: Equatable {
     /// base, for a tank that needs a safe refuel while an enemy tank is near.
     var safeBaseBonus: Float
 
-    /// When above 0, a pass controller drives each pass of a take on fast,
-    /// open ground (see `NeuralTakePass`), and the brain plans no walls for a
-    /// pillbox with an open lane. The default is 1.
-    var takeNet: Float
-    /// The armour below which the brain takes the tank back from the pass
-    /// controller.
-    var takeNetFloor: Float
-    /// When 0, the brain plans no walls for a pillbox to which the tank has
-    /// a fast, open lane (see `isOpenTakeLane`). The default is 1.
-    var openLaneWalls: Float
-    /// The armour at which the scripted pass leaves the pillbox.
-    var takeNetLeave: Float
-    /// The ticks before a shell lands on the tank at which the scripted pass
-    /// turns aside and accelerates, to leave the line of the shell. When 0,
-    /// the scripted pass does not dodge. The default is 10.
-    var takeDodgeTicks: Float
-    /// The angle in degrees between the heading of a dodging tank and the
-    /// direction to the pillbox.
-    var takeDodgeAngle: Float
-    /// The score that the scripted choice adds to its options in a pass that
-    /// a network drives. A lower value gives the network more control of the
-    /// keys. The default is 1.
-    var takeNetScripted: Float
-    /// The ticks for which a steered pass holds each output of its network.
-    /// The default is 5.
-    var takeSteerHold: Float
-    /// The largest change in degrees that a steered pass network makes to the
-    /// bearing of the scripted pass. The default is 90.
-    var takeSteerTurn: Float
-    /// The output of a steered pass network, from 0 to 1, below which it does
-    /// not change the scripted pass. The default is 0.1.
-    var takeSteerDeadZone: Float
-    /// When above 0, the scripted pass changes its drive to the one that
-    /// makes the shells in flight miss by the most, when its own drive lets
-    /// a shell hit. The default is 0.
-    var takeDodgeModel: Float
-    /// The angle in degrees between the heading of the scripted pass and the
-    /// direction to the pillbox while the tank drives in from beyond
-    /// `takeApproachDistance`, or 0 when the tank drives straight in. The
-    /// default is 0.
-    var takeApproachAngle: Float
-    /// The distance in tiles from the pillbox beyond which the scripted pass
-    /// drives in at `takeApproachAngle`. The default is 7.2.
-    var takeApproachDistance: Float
-    /// The hits on the pillbox after which the scripted pass leaves, or 0
-    /// when it leaves only on the armour of the tank. The default is 0.
-    var takePassHits: Float
-    /// The distance in tiles from the pillbox at which the scripted pass
-    /// turns away when it drives through without stopping, or 0 when it
-    /// stops to fire. The default is 0.
-    var takePassTurnDistance: Float
-    /// The ticks before a shell lands at which a leaving scripted pass
-    /// swerves, or 0 when it drives straight away. The default is 0.
-    var takeLeaveDodgeTicks: Float
-    /// The angle in degrees by which a leaving scripted pass swerves from
-    /// the line away from the pillbox. The default is 60.
-    var takeLeaveDodgeAngle: Float
-    /// The ticks for which a leaving scripted pass holds a swerve once it
-    /// starts, or 0 when it swerves only while a shell flies at it. The
-    /// default is 0.
-    var takeLeaveDodgeHold: Float
+    /// When 1, the first sortie on an undamaged neutral pillbox fires without walls, as the
+    /// Hardliner take does, while no enemy tank is near.
+    var hardlinerFirst: Float
+
+    /// When 1, after a sortie without walls the builder builds the walls for the next sortie
+    /// while the pillbox cools, and the tank goes back in behind them.
+    var coolWalls: Float
+
+    /// The least armour with which the tank goes back in behind walls that the builder built
+    /// while the pillbox cooled.
+    var coolWallArmour: Float
 
     /// The values that the robot ships with.
     static let initial = TakeParameters(
         wallCount: 2, firingDistance: kMaxRange, spotDepth: 0.7, ceaseArmour: 15, ceaseMaxArmour: 30,
         alwaysWalls: 1, minArmour: 35, dodgeExit: 1, dodgeAngle: 15, exitAtWalls: 2,
-        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 3, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 25, minFireDistance: 5.5, driveOnPastPills: 1, pickupReach: 15, finishWeakPills: 1, finishReserve: 5, gateDistance: 7, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 1, guardLead: 0, targetPathWeight: 1, heavyCoverShells: 16, pickupDrive: 30, riskyPickup: 0, urgentPlaceArmour: 10, hideArmour: -1, slowExitWalls: 1, basesFirst: 3, basesPerPill: 0.5, ratioWithOpponents: 0, slowEdgePrecision: 0, wallSpotsAllRound: 0, coolPartners: 1, finishCoolInterval: 30, roadUnderTank: 1, roadInPillRange: 1, treesInAttacks: 1, coolingWork: 1, fetchLandedBuilder: 1, paveSpots: 1, shooterFirst: 0, diagonalCorners: 1, wallSpotsFallback: 1, damagedPillsFirst: 1, topUpOnBase: 1, wallTreeStock: 1, forestSpots: 1, placeCarriedPills: 2, waitForWallBuilder: 1, slowCornerBrake: 1, repairTrips: 60, defendFromBuilders: 1, treeStops: 1, forestWallSpots: 0, riverSpots: 1, bridgeToWalls: 1, roadBehind: 1, bigWallPlans: 1, paveLane: 1, frequentRoads: 2, bridgePaths: 1, avoidMines: 1, fortMines: 12, fortMoat: 6, huntBuilders: 12, forestMines: 0, landingWork: 1, treeTripCandidates: 3, treeTripMaxCost: 100, hidingReach: 7, hidingLimit: 500, basePills: 2, pairPills: 3, mazeWalls: 2, forestShots: 3, huntCarriers: 14, huntReach: 10, clearCover: 12, burstMinArmour: 0, fastWayOut: 0, lastHitDanger: 500, calmCrossing: 1, routeMines: 0, coverDrives: 1, homeDefence: 2, treesNearRange: 0, retreatRoads: 3, useBlockers: 1, nearStaging: 1, retrieveBlockers: 1, safeRetreats: 1, ratioHostile: 1, ratioRefuel: 1, hostileShellReserve: 0, ratioPeak: 0, goOnShells: 10, fillToMax: 1, treeRefill: 0, askAlliances: 0, forestLanes: 4, wallReturn: 0, holdCore: 0, corePills: 2, duelWallShells: 0, fightMinShells: 0, missedShellTicks: 40, missedArmourTicks: 40, reserveBaseTiles: 20, safeBaseBonus: 0, takeNet: 1, takeNetFloor: 10, openLaneWalls: 1, takeNetLeave: 35, takeDodgeTicks: 10, takeDodgeAngle: 90, takeNetScripted: 1, takeSteerHold: 5, takeSteerTurn: 90, takeSteerDeadZone: 0.1, takeDodgeModel: 0, takeApproachAngle: 0, takeApproachDistance: 7.2, takePassHits: 0, takePassTurnDistance: 0, takeLeaveDodgeTicks: 0, takeLeaveDodgeAngle: 60, takeLeaveDodgeHold: 0)
+        walledRetry: 1, fewerWalls: 1, fewerWallsInterval: 25, laneRoads: 1, shieldPickup: 1, laneTake: 1, burstHits: 3, burstDodgeAngle: 60, burstEarlyExit: 0, burstFinishShells: 3, burstRetryArmour: 20, burstRetryInterval: 30, minFireDistance: 5.5, driveOnPastPills: 1, pickupReach: 15, finishWeakPills: 1, finishReserve: 5, gateDistance: 7, keepWayOut: 1, fullRange: 1, driveThroughWalls: 1, dodgeKeepsSpeed: 0, riverRoads: 1, countWallShells: 1, rubbleRoads: 1, hitCostPaths: 0, deathCost: 150, dodgeTurns: 1, guardLead: 0, targetPathWeight: 1, heavyCoverShells: 16, pickupDrive: 30, riskyPickup: 0, urgentPlaceArmour: 10, hideArmour: -1, slowExitWalls: 1, basesFirst: 3, basesPerPill: 0.5, ratioWithOpponents: 0, slowEdgePrecision: 0, wallSpotsAllRound: 0, coolPartners: 1, finishCoolInterval: 50, roadUnderTank: 1, roadInPillRange: 1, treesInAttacks: 1, coolingWork: 1, fetchLandedBuilder: 1, paveSpots: 1, shooterFirst: 0, diagonalCorners: 1, wallSpotsFallback: 1, damagedPillsFirst: 1, topUpOnBase: 1, wallTreeStock: 1, forestSpots: 1, placeCarriedPills: 2, waitForWallBuilder: 1, slowCornerBrake: 1, repairTrips: 60, defendFromBuilders: 1, treeStops: 1, forestWallSpots: 0, riverSpots: 1, bridgeToWalls: 1, roadBehind: 1, bigWallPlans: 1, paveLane: 1, frequentRoads: 2, bridgePaths: 1, avoidMines: 1, fortMines: 12, fortMoat: 6, huntBuilders: 12, forestMines: 0, landingWork: 1, treeTripCandidates: 3, treeTripMaxCost: 100, hidingReach: 7, hidingLimit: 500, basePills: 2, pairPills: 3, mazeWalls: 2, forestShots: 3, huntCarriers: 14, huntReach: 10, clearCover: 12, burstMinArmour: 0, fastWayOut: 0, lastHitDanger: 500, calmCrossing: 1, routeMines: 0, coverDrives: 1, homeDefence: 2, treesNearRange: 0, retreatRoads: 3, useBlockers: 1, nearStaging: 1, retrieveBlockers: 1, safeRetreats: 1, ratioHostile: 1, ratioRefuel: 1, hostileShellReserve: 0, ratioPeak: 0, goOnShells: 10, fillToMax: 1, treeRefill: 0, askAlliances: 0, forestLanes: 4, wallReturn: 0, holdCore: 0, corePills: 2, duelWallShells: 0, fightMinShells: 0, missedShellTicks: 40, missedArmourTicks: 40, reserveBaseTiles: 20, safeBaseBonus: 0, hardlinerFirst: 0, coolWalls: 0, coolWallArmour: 15)
 
     /// The names of the values in the JSON file of a tuning build.
     static let fields: [(name: String, path: WritableKeyPath<TakeParameters, Float>)] = [
@@ -544,7 +494,7 @@ struct TakeParameters: Equatable {
         ("dodgeKeepsSpeed", \.dodgeKeepsSpeed), ("riverRoads", \.riverRoads), ("countWallShells", \.countWallShells),
         ("rubbleRoads", \.rubbleRoads), ("hitCostPaths", \.hitCostPaths), ("deathCost", \.deathCost), ("dodgeTurns", \.dodgeTurns), ("guardLead", \.guardLead), ("targetPathWeight", \.targetPathWeight), ("heavyCoverShells", \.heavyCoverShells),
         ("pickupDrive", \.pickupDrive), ("riskyPickup", \.riskyPickup), ("urgentPlaceArmour", \.urgentPlaceArmour),
-        ("hideArmour", \.hideArmour), ("slowExitWalls", \.slowExitWalls), ("basesFirst", \.basesFirst), ("basesPerPill", \.basesPerPill), ("ratioWithOpponents", \.ratioWithOpponents), ("slowEdgePrecision", \.slowEdgePrecision), ("wallSpotsAllRound", \.wallSpotsAllRound), ("coolPartners", \.coolPartners), ("finishCoolInterval", \.finishCoolInterval), ("roadUnderTank", \.roadUnderTank), ("roadInPillRange", \.roadInPillRange), ("treesInAttacks", \.treesInAttacks), ("coolingWork", \.coolingWork), ("fetchLandedBuilder", \.fetchLandedBuilder), ("paveSpots", \.paveSpots), ("shooterFirst", \.shooterFirst), ("diagonalCorners", \.diagonalCorners), ("wallSpotsFallback", \.wallSpotsFallback), ("damagedPillsFirst", \.damagedPillsFirst), ("topUpOnBase", \.topUpOnBase), ("wallTreeStock", \.wallTreeStock), ("forestSpots", \.forestSpots), ("placeCarriedPills", \.placeCarriedPills), ("waitForWallBuilder", \.waitForWallBuilder), ("slowCornerBrake", \.slowCornerBrake), ("repairTrips", \.repairTrips), ("defendFromBuilders", \.defendFromBuilders), ("treeStops", \.treeStops), ("forestWallSpots", \.forestWallSpots), ("riverSpots", \.riverSpots), ("bridgeToWalls", \.bridgeToWalls), ("roadBehind", \.roadBehind), ("bigWallPlans", \.bigWallPlans), ("paveLane", \.paveLane), ("frequentRoads", \.frequentRoads), ("bridgePaths", \.bridgePaths), ("avoidMines", \.avoidMines), ("fortMines", \.fortMines), ("fortMoat", \.fortMoat), ("huntBuilders", \.huntBuilders), ("forestMines", \.forestMines), ("landingWork", \.landingWork), ("treeTripCandidates", \.treeTripCandidates), ("treeTripMaxCost", \.treeTripMaxCost), ("hidingReach", \.hidingReach), ("hidingLimit", \.hidingLimit), ("basePills", \.basePills), ("pairPills", \.pairPills), ("mazeWalls", \.mazeWalls), ("forestShots", \.forestShots), ("huntCarriers", \.huntCarriers), ("huntReach", \.huntReach), ("clearCover", \.clearCover), ("burstMinArmour", \.burstMinArmour), ("fastWayOut", \.fastWayOut), ("lastHitDanger", \.lastHitDanger), ("calmCrossing", \.calmCrossing), ("routeMines", \.routeMines), ("coverDrives", \.coverDrives), ("homeDefence", \.homeDefence), ("treesNearRange", \.treesNearRange), ("retreatRoads", \.retreatRoads), ("useBlockers", \.useBlockers), ("nearStaging", \.nearStaging), ("retrieveBlockers", \.retrieveBlockers), ("safeRetreats", \.safeRetreats), ("ratioHostile", \.ratioHostile), ("ratioRefuel", \.ratioRefuel), ("hostileShellReserve", \.hostileShellReserve), ("ratioPeak", \.ratioPeak), ("goOnShells", \.goOnShells), ("fillToMax", \.fillToMax), ("treeRefill", \.treeRefill), ("askAlliances", \.askAlliances), ("forestLanes", \.forestLanes), ("wallReturn", \.wallReturn), ("holdCore", \.holdCore), ("corePills", \.corePills), ("duelWallShells", \.duelWallShells), ("fightMinShells", \.fightMinShells), ("missedShellTicks", \.missedShellTicks), ("missedArmourTicks", \.missedArmourTicks), ("reserveBaseTiles", \.reserveBaseTiles), ("safeBaseBonus", \.safeBaseBonus), ("takeNet", \.takeNet), ("takeNetFloor", \.takeNetFloor), ("openLaneWalls", \.openLaneWalls), ("takeNetLeave", \.takeNetLeave), ("takeDodgeTicks", \.takeDodgeTicks), ("takeDodgeAngle", \.takeDodgeAngle), ("takeNetScripted", \.takeNetScripted), ("takeSteerHold", \.takeSteerHold), ("takeSteerTurn", \.takeSteerTurn), ("takeSteerDeadZone", \.takeSteerDeadZone), ("takeDodgeModel", \.takeDodgeModel), ("takeApproachAngle", \.takeApproachAngle), ("takeApproachDistance", \.takeApproachDistance), ("takePassHits", \.takePassHits), ("takePassTurnDistance", \.takePassTurnDistance), ("takeLeaveDodgeTicks", \.takeLeaveDodgeTicks), ("takeLeaveDodgeAngle", \.takeLeaveDodgeAngle), ("takeLeaveDodgeHold", \.takeLeaveDodgeHold),
+        ("hideArmour", \.hideArmour), ("slowExitWalls", \.slowExitWalls), ("basesFirst", \.basesFirst), ("basesPerPill", \.basesPerPill), ("ratioWithOpponents", \.ratioWithOpponents), ("slowEdgePrecision", \.slowEdgePrecision), ("wallSpotsAllRound", \.wallSpotsAllRound), ("coolPartners", \.coolPartners), ("finishCoolInterval", \.finishCoolInterval), ("roadUnderTank", \.roadUnderTank), ("roadInPillRange", \.roadInPillRange), ("treesInAttacks", \.treesInAttacks), ("coolingWork", \.coolingWork), ("fetchLandedBuilder", \.fetchLandedBuilder), ("paveSpots", \.paveSpots), ("shooterFirst", \.shooterFirst), ("diagonalCorners", \.diagonalCorners), ("wallSpotsFallback", \.wallSpotsFallback), ("damagedPillsFirst", \.damagedPillsFirst), ("topUpOnBase", \.topUpOnBase), ("wallTreeStock", \.wallTreeStock), ("forestSpots", \.forestSpots), ("placeCarriedPills", \.placeCarriedPills), ("waitForWallBuilder", \.waitForWallBuilder), ("slowCornerBrake", \.slowCornerBrake), ("repairTrips", \.repairTrips), ("defendFromBuilders", \.defendFromBuilders), ("treeStops", \.treeStops), ("forestWallSpots", \.forestWallSpots), ("riverSpots", \.riverSpots), ("bridgeToWalls", \.bridgeToWalls), ("roadBehind", \.roadBehind), ("bigWallPlans", \.bigWallPlans), ("paveLane", \.paveLane), ("frequentRoads", \.frequentRoads), ("bridgePaths", \.bridgePaths), ("avoidMines", \.avoidMines), ("fortMines", \.fortMines), ("fortMoat", \.fortMoat), ("huntBuilders", \.huntBuilders), ("forestMines", \.forestMines), ("landingWork", \.landingWork), ("treeTripCandidates", \.treeTripCandidates), ("treeTripMaxCost", \.treeTripMaxCost), ("hidingReach", \.hidingReach), ("hidingLimit", \.hidingLimit), ("basePills", \.basePills), ("pairPills", \.pairPills), ("mazeWalls", \.mazeWalls), ("forestShots", \.forestShots), ("huntCarriers", \.huntCarriers), ("huntReach", \.huntReach), ("clearCover", \.clearCover), ("burstMinArmour", \.burstMinArmour), ("fastWayOut", \.fastWayOut), ("lastHitDanger", \.lastHitDanger), ("calmCrossing", \.calmCrossing), ("routeMines", \.routeMines), ("coverDrives", \.coverDrives), ("homeDefence", \.homeDefence), ("treesNearRange", \.treesNearRange), ("retreatRoads", \.retreatRoads), ("useBlockers", \.useBlockers), ("nearStaging", \.nearStaging), ("retrieveBlockers", \.retrieveBlockers), ("safeRetreats", \.safeRetreats), ("ratioHostile", \.ratioHostile), ("ratioRefuel", \.ratioRefuel), ("hostileShellReserve", \.hostileShellReserve), ("ratioPeak", \.ratioPeak), ("goOnShells", \.goOnShells), ("fillToMax", \.fillToMax), ("treeRefill", \.treeRefill), ("askAlliances", \.askAlliances), ("forestLanes", \.forestLanes), ("wallReturn", \.wallReturn), ("holdCore", \.holdCore), ("corePills", \.corePills), ("duelWallShells", \.duelWallShells), ("fightMinShells", \.fightMinShells), ("missedShellTicks", \.missedShellTicks), ("missedArmourTicks", \.missedArmourTicks), ("reserveBaseTiles", \.reserveBaseTiles), ("safeBaseBonus", \.safeBaseBonus), ("hardlinerFirst", \.hardlinerFirst), ("coolWalls", \.coolWalls), ("coolWallArmour", \.coolWallArmour),
     ]
 
     /// The values of this process: `initial`, with the changes from a JSON
