@@ -1619,6 +1619,23 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
+- **Hardliner takes on each pillbox alone.** With walls switched off, the
+  tank took 7.3 hits a take (median 106 s), against 2.9 hits (122 s) with
+  walls. In each pass it stops at 7 tiles, takes about 1.3 hits while it
+  fires and 1.9 after its last shot, and its exit starts from zero speed.
+  None of these changed the hits: a turn out at 30° or 90° instead of 60°,
+  an exit at the first hit (6.8 hits, 111 s), an exit when a shell in flight
+  will hit (7.0, 121 s), fire from 6.5 tiles (7.6), and a second pass at 15
+  armour (7.3).
+
+  Two new parameters, both off: `hardlinerFirst` makes the first sortie on
+  an undamaged neutral pillbox go without walls while no enemy tank is
+  within 25 tiles, and `coolWalls` has the builder build the walls for the
+  next sortie while the pillbox cools (floor `coolWallArmour`). Together they
+  took 129 s and 5.8 hits a take against 122 s and 2.9 hits, because most
+  first passes end when the hits push the tank out of reach, so the walls
+  while cooling started in only 9 of about 50 takes.
+
 - **Three learned models, all off by default.** Tuning builds write
   training logs (`XBDANGERLOG`, `XBMOTIONLOG`, `XBFLIGHTLOG`; see the
   simulator README), and three tools fit small models from them.
@@ -1677,6 +1694,21 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     so the model does not beat the rules. The errors treat the choices of one
     game as independent. The duels do not measure what a retreat gives later,
     such as a refuel.
+
+- **A search for the weights of the target choices.** Nine weights of the
+  choice of bases, pillboxes and refuel bases are now take parameters with
+  their old values. `tune-targets.py` searched them for 10 generations of 8
+  candidates, each in 48 duels of 30 minutes against the normal build, with
+  a fitness of 2 × pillboxes plus bases held over the game. The mean moved to
+  11 tiles (from 40) for each pillbox that covers a base, 0 (from 0.5) for
+  each armour point of a base, 0 (from 30) for an unfinished pillbox, 3.5
+  (from 2) for each armour point of a pillbox, 52 (from 40) for each pillbox
+  that covers a pillbox, 1.6 (from 1) for the path, and about 19 ticks (from
+  40) for each missing shell or armour point at a refuel base
+  (`build/bench/target-search/mean.json`). In generations 6 to 10 the mean
+  led by +0.1 to +0.4 pillboxes and +0.2 to +0.7 bases, but in 256 duels on
+  new seeds it was level: −0.11 ± 0.10 pillboxes and +0.26 ± 0.24 bases held
+  over the game. The weights stay as they were.
 
 - **Deaths of the pillbox-first version, and safe bases.** In 4 traced
   duels of the pillbox-first version, 27 of 36 deaths came from the enemy

@@ -2094,8 +2094,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // prefer near bases that no pillbox covers: each covering pillbox
         // counts as 40 more tiles, and more when the tank is damaged.
         func cost(_ base: BaseInfo) -> Float {
-            return base.pos.floatDistance(to: tankTile)
-                + TakeParameters.active.baseCoverTiles * world.armourFactor * Float(world.pillsThreatening(base.pos).count)
+            return baseTargetCost(base, from: tankTile)
         }
         // With `holdCore`, a player who holds enough defended bases keeps to
         // the area of those bases: it takes neutral bases near them, and
@@ -2135,7 +2134,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             return hostileArmour.armour(of: base.number, at: gameTick) ?? BaseArmourEstimates.maxArmour
         }
         func hostileCost(_ base: BaseInfo) -> Float {
-            return cost(base) + TakeParameters.active.baseArmourTiles * armour(base) - (isNearOwnArea(base) ? nearAreaBonus : 0)
+            return hostileTargetCost(base, from: tankTile)
         }
         let canShoot = stocks.shells > Int32(kLowShellsThreshold)
         // With `TakeParameters.hostileShellReserve`, a base whose armour
@@ -2178,7 +2177,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// covers it, more when the tank is damaged (`WorldModel.armourFactor`).
     func baseTargetCost(_ base: BaseInfo, from tankTile: TilePos) -> Float {
         return base.pos.floatDistance(to: tankTile)
-            + 40.0 * world.armourFactor * Float(world.pillsThreatening(base.pos).count)
+            + TakeParameters.active.baseCoverTiles * world.armourFactor * Float(world.pillsThreatening(base.pos).count)
     }
 
     /// Returns the cost in tiles of a raid from `tankTile` on the hostile
@@ -2189,7 +2188,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// enemy refuels to attack it.
     func hostileTargetCost(_ base: BaseInfo, from tankTile: TilePos) -> Float {
         let armour = hostileArmour.armour(of: base.number, at: gameTick) ?? BaseArmourEstimates.maxArmour
-        return baseTargetCost(base, from: tankTile) + 0.5 * armour - (isNearOwnArea(base) ? nearAreaBonus : 0)
+        return baseTargetCost(base, from: tankTile) + TakeParameters.active.baseArmourTiles * armour - (isNearOwnArea(base) ? nearAreaBonus : 0)
     }
 
     // MARK: - Path Planning
