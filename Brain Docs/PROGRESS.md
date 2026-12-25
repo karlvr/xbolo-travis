@@ -1715,6 +1715,59 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     a network of 26 inputs, 16 hidden units and 8 outputs, 568 weights)
     takes 86 seconds on 18 cores. 100 generations take about 2.4 hours.
 
+- **Training and checks of the pass network (take controller, steps 4
+  and 5).** With `takeNet` 1, the brain now drives to a waiting tile 11
+  tiles out on an open lane, then straight in. A pass starts only at the
+  edge of the pillbox’s range. A pillbox without an open lane gets the
+  brain’s take with walls. `train-take-pass.py` ran 100 generations from
+  the scripted pass (leave at 30 armour), in a build from before the lane
+  approach. The score of the check set (384 episodes) rose from 1959.1 at
+  generation 10 to 1971.8 at generation 50, and then stayed level (best
+  1971.9 at generation 60). The best network and the log are in
+  `Simulator/Results/take-pass-2026-12-25`.
+
+  Arena, 384 episodes (seeds 1 to 384):
+
+  | Version | Kills | Deaths | Mean score | Median s | Full calm s | Full angry s | Damaged s | Hits |
+  |---|---|---|---|---|---|---|---|---|
+  | The brain, with walls | 384 | 0 | 1974.3 | 29.3 | 31.4 | 31.5 | 17.3 | 0.6 |
+  | The brain, no walls | 300 | 84 | 1547.6 | 23.4 | 24.8 | 25.5 | 6.2 | 4.6 |
+  | Scripted pass, lane approach | 381 | 3 | 1949.3 | 42.1 | 50.6 | 57.2 | 16.7 | 3.9 |
+  | Network, build of the training | 384 | 0 | 1970.8 | 26.4 | 29.1 | 46.8 | 15.8 | 4.0 |
+  | Network, lane approach | 368 | 16 | 1888.9 | 26.0 | 27.1 | 47.1 | 15.7 | 3.9 |
+
+  - The network learned the whole pass from the scripted one: it halves the
+    time of a kill and has no deaths. It is faster than the walls on calm
+    and damaged pillboxes, but 15 seconds slower on angry ones. Overall it
+    does not beat the walls, which are cheap here because the tank starts
+    with 40 trees.
+  - With the lane approach, the tank enters the range at full speed on a
+    straight line. Then the network sometimes leaves at 20 armour with the
+    pillbox at 6 armour. The brain then attacks with its own take and
+    counts the death as a refuel (all 16 deaths had 7 or 8 hits). The
+    network did not see this entry in training.
+
+  Everard take range, 4 seeds of each pillbox (`everard-range.py`):
+
+  | Version | Taken | Mean s | Armour lost | Hits |
+  |---|---|---|---|---|
+  | The brain | 50/64 | 122.3 | 17.2 | 2.9 |
+  | The brain, no walls on an open lane | 50/64 | 124.1 | 25.7 | 4.5 |
+  | Scripted pass | 50/64 | 124.7 | 25.1 | 4.3 |
+  | Network | 50/64 | 124.4 | 25.0 | 4.2 |
+
+  Passes ran on pillboxes 0, 3, 4, 5, 6 and 14. The network was faster than
+  the brain on 0 (107 s against 177) and 6 (110 against 133), and slower on
+  3, 4, 5 and 14 (for example 175 s against 109 on pillbox 5). The other
+  pillboxes had walls in every version.
+
+  30-minute duels (`everard-duel-long.json`, `--vary-starts`, 256 games),
+  the network against the current brain: −0.14 ± 0.10 pillboxes held over
+  the game, −0.13 ± 0.23 bases held over the game, and 1743 deaths against
+  1570. The network loses a little, so `takeNet` stays 0. The open-lane
+  approach does not save time on Everard. A possible cause: the drive to the waiting
+  tile may cost about as much time as the walls save.
+
 - **Deaths of the pillbox-first version, and safe bases.** In 4 traced
   duels of the pillbox-first version, 27 of 36 deaths came from the enemy
   tank: 12 on the way to refuel, 6 in fights and 5 on a base. Pillboxes 5,
