@@ -450,6 +450,41 @@ the pillboxes furthest from the target in the tank at the start, and
 Simulator/everard-range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --seeds 6
 ```
 
+## Attack lanes
+
+`lane-count.py` finds, for each pillbox of a .bmap map (Everard Island
+unless `--map` names another), the bearings of an open attack lane: a strip
+3 tiles wide from 9.5 to 5 tiles out, with room beside its inner end for a
+full-speed turn, all on grass, road or bases. For the cheapest bearing it
+prints the road, the trees and the walls that open the lane, and the other
+pillboxes in range of its waiting point. `--show N` draws the lane of
+pillbox N.
+
+```bash
+Simulator/lane-count.py
+```
+
+## Take pass arena
+
+`take-pass-arena.py` plays short takes of one pillbox on open grass or road,
+with a friendly base near, for the pass controller (`NeuralTakePass`). The
+seed varies the approach bearing, the armour and the heat of the pillbox,
+and the armour and the shells of the tank. An episode ends when the
+pillbox has 0 armour (the scenario key `endOnPillDeath`), when the tank
+dies, or after 2 minutes. The scenario key `pillStocks` gives the armour
+and the fire interval of each pillbox. With a tuning build, `--params`
+gives the take parameters (`takeNet` 1 for the pass controller,
+`openLaneWalls` 0 for no walls) and `--net` the pass network.
+`train-take-pass.py` trains the pass network there with the evolution
+strategy of `train-fighter.py`.
+
+```bash
+Simulator/take-pass-arena.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" \
+    --params pass.json --episodes 192
+Simulator/train-take-pass.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" \
+    --params pass.json --out /tmp/take-pass --generations 100
+```
+
 ## Driving report
 
 `drive-report.py` reads the traces and events of runs and prints how the

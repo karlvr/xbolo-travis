@@ -97,6 +97,8 @@ struct PillAttack {
     /// True when the attack plans walls even when one sortie without them
     /// could kill the pillbox.
     var wantsWalls = false
+    /// The pass that a pass controller drives, or nil (see `runTakePass`).
+    var pass: TakePass?
     /// True while the tank stands in the pillbox's fire.
     var underFire: Bool {
         switch phase {
@@ -382,6 +384,10 @@ extension BaseCollectorBrain {
             return
         }
 
+        if runTakePass(&attack, pill: pill, dist: dist, otherPillFires: otherPillFires, cmd: cmd, gameState: gameState) {
+            return
+        }
+
         if case .ceasing(var cease) = attack.phase {
             // Stand still and let the hits push the tank out of range. The
             // shells in flight reach `pillShellReach` tiles, so wait until the tank is out
@@ -631,6 +637,7 @@ extension BaseCollectorBrain {
         // free to fire from: walls can shut those pillboxes out.
         // When the tank has too few trees for the walls, it gets them first.
         let needsWalls = !attack.wallsPlanned && attack.spot == nil && gameState.builderstate != 0
+            && !skipsWallsOnOpenLane(to: pill, gameState: gameState)
             && (attack.wantsWalls || wantsWallTake(pill: pill, gameState: gameState, ignoringTrees: true)
                 || attackSpot(for: pill, near: tankTile).map { hasSlowWayOut(from: $0.tile, pill: pill) } ?? true)
         if needsWalls, startTreeTripForTake(toward: pill.pos, gameState: gameState, tankTile: tankTile) {

@@ -1667,6 +1667,54 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     only train for that if the arena has a second pillbox, or the brain
     must take the other pillbox first.
 
+- **Take pass arena and pass controller (take controller, steps 2 and 3).**
+  `Simulator/take-pass-arena.py` plays takes of one pillbox on open grass
+  or road, with a friendly base 13 to 16 tiles from it and the start far
+  out at sea, so that a death never refuels the tank. The seed varies the
+  approach bearing, the pillbox armour (15, or 4 to 14), its heat (calm, or
+  angry at 10 to 30 ticks), and the tank's armour (35 to 40) and shells
+  (20 to 40). An episode ends when the pillbox has 0 armour (the new
+  scenario key `endOnPillDeath`), at a death, or after 2 minutes. The new
+  scenario key `pillStocks` sets the armour and the fire interval of each
+  pillbox.
+
+  With `takeNet` 1, a pass controller (`NeuralTakePass`, or the scripted
+  `ClassicalTakePass` without a network) drives each pass without walls. A
+  pass starts 9.5 tiles out when the ground from the tank to 5 tiles from
+  the pillbox is grass, road or a base. It ends out of the reach of the
+  pillbox's shells, and the brain goes on as after a burst. The brain
+  takes the tank back below `takeNetFloor` (10) armour, when another
+  pillbox fires, or after 40 seconds. The controller sees the distance and
+  bearing of the pillbox, the tank's speed, turn rate and ground speed, the
+  pillbox armour and estimated fire interval, the shells in flight towards
+  the tank and when they land, the tank's armour and shells, the time since
+  the last hit, the time in the pass, and whether the gun reaches, points
+  at the pillbox and is loaded. Each tick it chooses accelerate, keep or
+  brake, left, straight or right, and fire or hold. With `openLaneWalls` 0
+  the brain plans no walls on an open lane. Both are off by default.
+
+  192 episodes (seeds 1 to 192):
+
+  | Version | Kills | Deaths | Median s of a kill | Hits a take |
+  |---|---|---|---|---|
+  | The brain, with walls | 192 | 0 | 29.2 | 0.7 |
+  | The brain, no walls | 158 | 34 | 23.5 | 4.7 |
+  | Scripted pass, leaves after a hit at 30 armour | 188 | 4 | 45.6 | 3.9 |
+  | Scripted pass, leaves at 25 armour | 158 | 34 | 23.1 | 5.1 |
+  | Scripted pass, leaves at 20 armour | 125 | 67 | 6.6 | 5.5 |
+
+  - Each hit halves the fire interval of the pillbox, so a pass that stands
+    at 7 tiles takes its last 6 or 7 hits in about 1.4 seconds. Most deaths
+    come from that burst, after the tank's last shot.
+  - The tank starts with 40 trees, so in this arena the walls are cheap,
+    and they are the best version: no death and 0.7 hits. The controller
+    must beat them here, or be cheaper where trees and builder time cost
+    more, as on Everard Island (2.9 hits and 122 s with walls).
+  - **Cost.** An episode takes about 12 ms of one core. One generation of
+    `Simulator/train-take-pass.py` (24 mirrored pairs, 96 episodes each,
+    a network of 26 inputs, 16 hidden units and 8 outputs, 568 weights)
+    takes 86 seconds on 18 cores. 100 generations take about 2.4 hours.
+
 - **Deaths of the pillbox-first version, and safe bases.** In 4 traced
   duels of the pillbox-first version, 27 of 36 deaths came from the enemy
   tank: 12 on the way to refuel, 6 in fights and 5 on a base. Pillboxes 5,
