@@ -1619,6 +1619,20 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
+- **A gap in the wall ring at pillbox 9.** Walls ring the lake round
+  pillbox 9, so the builder can reach few wall sites. A rule that shot up to
+  2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46
+  takes of 64 against 50, and pillbox 9 fell from 4 of 4 to at most 1 of 4.
+  Alone, the brain already takes pillbox 9 without gaps: its builder lays
+  road over the lake from the north. The rule is not kept.
+
+- **Blockers given away.** In 70 recorded duel sets, the brain placed 2,339
+  blocker pillboxes. It picked 1,407 up again and kept 874 to the end. The
+  enemy took 56 (2.4%), and only 17 of those within 60 s of the placement.
+  So the enemy brain seldom steals blockers, and a rule to be careful with
+  blockers near an enemy has little to gain against it. A person may steal
+  them more often.
+
 - **Refuel for a pillbox instead of a revisit.** The brain skips live
   pillboxes while the tank has fewer than 20 shells or less than 35 armour,
   so it fell through to a visit of old places. With `refuelForPills` 1 the
