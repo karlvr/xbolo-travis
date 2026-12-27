@@ -1768,6 +1768,35 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   approach does not save time on Everard. A possible cause: the drive to the waiting
   tile may cost about as much time as the walls save.
 
+- **A scripted dodge in the pass.** Before more training aims the
+  network at shells, this test asks whether a tank can dodge a pillbox
+  shell at all. With `takeDodgeTicks` above 0, the scripted pass turns
+  until the pillbox is `takeDodgeAngle` degrees to one side and
+  accelerates, while a shell that flies at the tank lands within that many
+  ticks. Arena, 384 episodes; the pillbox shots and hits come from the
+  events of the runs:
+
+  | Dodge ticks, angle | Kills | Deaths | Median s | Hits | Hits a pillbox shot |
+  |---|---|---|---|---|---|
+  | No dodge | 381 | 3 | 42.1 | 3.9 | 0.16 |
+  | 8, 90° | 383 | 1 | 41.8 | 3.5 | 0.15 |
+  | 10, 90° | 383 | 1 | 41.9 | 3.4 | 0.14 |
+  | 12, 90° | 384 | 0 | 47.1 | 3.4 | 0.14 |
+  | 15, 60° | 384 | 0 | 50.0 | 3.2 | 0.12 |
+  | 20, 90° | 371 | 13 | 56.3 | 3.8 | |
+  | 25, 90° | 337 | 47 | 59.0 | 4.8 | 0.17 |
+  | 40, 90° | 244 | 108 | 69.1 | 7.7 | |
+
+  - A short dodge works: at 10 ticks the kill takes the same time with
+    about 12% fewer hits, and at 15 ticks about 25% fewer hits a shot, for
+    8 seconds more. In 15 ticks the tank turns only about 43°, so 60° and
+    90° give the same result.
+  - A long dodge turns the tank away from the pillbox for too long. The
+    pass then lasts longer, the pillbox fires more, and the tank dies more.
+  - Even without a dodge, only about 1 pillbox shot in 6 hits, because the
+    pillbox aims for the tank’s present velocity and the tank changes it.
+    So a better dodge can save perhaps 0.5 to 1 hit a take.
+
 - **Deaths of the pillbox-first version, and safe bases.** In 4 traced
   duels of the pillbox-first version, 27 of 36 deaths came from the enemy
   tank: 12 on the way to refuel, 6 in fights and 5 on a base. Pillboxes 5,

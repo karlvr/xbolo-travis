@@ -137,6 +137,12 @@ struct ClassicalTakePass: TakePassControlling {
     var firingDistance: Float = 6.8
     /// The armour at which the tank leaves.
     var leaveArmour = Int(TakeParameters.active.takeNetLeave)
+    /// The ticks before a shell lands at which the tank dodges it, or 0 when
+    /// the tank does not dodge.
+    var dodgeTicks = TakeParameters.active.takeDodgeTicks
+    /// The angle in radians between the heading of a dodging tank and the
+    /// direction to the pillbox.
+    var dodgeAngle = TakeParameters.active.takeDodgeAngle * .pi / 180
 
     /// Returns true when the tank leaves the pillbox in `situation`: the
     /// pillbox is dead, the tank has no shells, or a hit in this pass left
@@ -154,11 +160,29 @@ struct ClassicalTakePass: TakePassControlling {
             let turn: TakePassChoice.Turn = abs(away) < 0.3 ? .straight : (away > 0 ? .left : .right)
             return TakePassChoice(turn: turn, drive: .accelerate, fire: false)
         }
+        if let landing = situation.inbound.first, landing <= dodgeTicks {
+            return dodge(situation)
+        }
         let turn: TakePassChoice.Turn = situation.bearing > tolerance ? .left
             : situation.bearing < -tolerance ? .right : .straight
         let stopping = situation.speed * situation.speed / (2 * kTankAcceleration)
         let drive: TakePassChoice.Drive = situation.distance - stopping > firingDistance ? .accelerate : .brake
         return TakePassChoice(turn: turn, drive: drive, fire: situation.aimed && situation.gunReaches)
+    }
+}
+
+extension ClassicalTakePass {
+    /// Returns the keys that move the tank off the line of a shell: turn
+    /// until the pillbox is `dodgeAngle` to one side of the heading, and
+    /// accelerate. The tank takes the side that needs the smaller turn, and
+    /// it fires when the gun is still aimed.
+    func dodge(_ situation: TakePassSituation) -> TakePassChoice {
+        // A positive bearing has the pillbox to the left. A turn to the right
+        // makes the bearing larger.
+        let side: Float = situation.bearing > 0 || (situation.bearing == 0 && situation.turnSpeed < 0) ? 1 : -1
+        let error = side * dodgeAngle - situation.bearing
+        let turn: TakePassChoice.Turn = error > 0.1 ? .right : error < -0.1 ? .left : .straight
+        return TakePassChoice(turn: turn, drive: .accelerate, fire: situation.aimed && situation.gunReaches)
     }
 }
 
