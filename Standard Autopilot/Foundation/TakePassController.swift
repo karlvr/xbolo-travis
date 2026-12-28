@@ -150,6 +150,12 @@ struct TakePassMemory {
     var held: [Float] = []
     /// The ticks for which the controller still holds `held`.
     var holdTicks = 0
+    /// True after the controller decided to leave the pillbox.
+    var leaving = false
+    /// The ticks for which a leaving tank still swerves, and the side of
+    /// the swerve: 1 to the right of the way out, -1 to the left.
+    var swerveTicks = 0
+    var swerveSide: Float = 0
 }
 
 /// A scripted pass, as the brain drives a pass without walls: drive in to
@@ -179,6 +185,21 @@ struct ClassicalTakePass: TakePassControlling {
     /// The hits on the pillbox after which the tank leaves, or 0 when the
     /// tank leaves only on its own armour.
     var burstHits = Int(TakeParameters.active.takePassHits)
+    /// The distance in tiles from the pillbox at which a pass that drives
+    /// through without stopping turns away, or 0 when the tank stops at
+    /// `firingDistance`.
+    var turnDistance = TakeParameters.active.takePassTurnDistance
+    /// The ticks before a shell lands at which a leaving tank swerves, or 0
+    /// when it drives straight away.
+    var leaveDodgeTicks = TakeParameters.active.takeLeaveDodgeTicks
+    /// The angle in radians of the swerve of a leaving tank.
+    var leaveDodgeAngle = TakeParameters.active.takeLeaveDodgeAngle * .pi / 180
+    /// The ticks for which a leaving tank holds a swerve once it starts, or
+    /// 0 when it swerves only while a shell flies at it.
+    var leaveDodgeHold = Int(TakeParameters.active.takeLeaveDodgeHold)
+    /// The distance in tiles within which a shell that passes the tank at
+    /// its present velocity makes a leaving tank swerve.
+    static let swerveMiss: Float = 0.8
     /// The distance in tiles between a shell and the centre of the tank below
     /// which the shell hits.
     static let hitDistance: Float = 0.6
@@ -194,6 +215,13 @@ struct ClassicalTakePass: TakePassControlling {
     }
 
     func act(on situation: TakePassSituation, memory: inout TakePassMemory) -> TakePassChoice {
+        if turnDistance > 0 && situation.distance <= turnDistance {
+            memory.leaving = true
+        }
+        if memory.leaving || (leaveDodgeHold > 0 && leaves(situation)) {
+            memory.leaving = true
+            return leave(situation, memory: &memory)
+        }
         return act(on: situation)
     }
 
@@ -201,10 +229,7 @@ struct ClassicalTakePass: TakePassControlling {
     func act(on situation: TakePassSituation) -> TakePassChoice {
         let tolerance = atanf(0.4 / max(situation.distance, 0.4)) / 2
         if leaves(situation) {
-            // Put the pillbox behind the tank and drive away.
-            let away = normalizeAngle(situation.bearing + .pi)
-            let turn: TakePassChoice.Turn = abs(away) < 0.3 ? .straight : (away > 0 ? .left : .right)
-            return TakePassChoice(turn: turn, drive: .accelerate, fire: false)
+            return leave(situation)
         }
         if let landing = situation.inbound.first, landing <= dodgeTicks {
             return dodge(situation)
@@ -215,7 +240,8 @@ struct ClassicalTakePass: TakePassControlling {
         let turn: TakePassChoice.Turn = situation.bearing > tolerance ? .left
             : situation.bearing < -tolerance ? .right : .straight
         let stopping = situation.speed * situation.speed / (2 * kTankAcceleration)
-        var drive: TakePassChoice.Drive = situation.distance - stopping > firingDistance ? .accelerate : .brake
+        var drive: TakePassChoice.Drive = turnDistance > 0 || situation.distance - stopping > firingDistance
+            ? .accelerate : .brake
         if modelDodge {
             drive = safestDrive(situation, preferred: drive)
         }
@@ -224,6 +250,44 @@ struct ClassicalTakePass: TakePassControlling {
 }
 
 extension ClassicalTakePass {
+    /// Returns the keys that put the pillbox behind the tank and drive away.
+    /// When a shell of the pillbox will pass within `swerveMiss` tiles of the
+    /// tank within `leaveDodgeTicks`, the tank swerves by `leaveDodgeAngle`
+    /// for `leaveDodgeHold` ticks, away from the side on which the shell
+    /// passes.
+    func leave(_ situation: TakePassSituation, memory: inout TakePassMemory) -> TakePassChoice {
+        guard leaveDodgeHold > 0 else { return leave(situation) }
+        if memory.swerveTicks == 0, let shell = situation.shellPaths.first(where: {
+            $0.ticks <= leaveDodgeTicks && abs($0.miss) < Self.swerveMiss
+        }) {
+            memory.swerveTicks = leaveDodgeHold
+            memory.swerveSide = shell.miss >= 0 ? 1 : -1
+        }
+        var away = normalizeAngle(situation.bearing + .pi)
+        // The swerve starts only once the pillbox is mostly behind the tank:
+        // in the turn to leave, it could flip the side of the turn.
+        if memory.swerveTicks > 0 && abs(away) < .pi / 2 {
+            memory.swerveTicks -= 1
+            away -= memory.swerveSide * leaveDodgeAngle
+        }
+        let turn: TakePassChoice.Turn = abs(away) < 0.3 ? .straight : (away > 0 ? .left : .right)
+        return TakePassChoice(turn: turn, drive: .accelerate, fire: false)
+    }
+
+    /// Returns the keys that put the pillbox behind the tank and drive away.
+    /// When a shell lands within `leaveDodgeTicks`, the tank turns until the
+    /// pillbox is `leaveDodgeAngle` from straight behind it, to the side
+    /// that needs the smaller turn.
+    func leave(_ situation: TakePassSituation) -> TakePassChoice {
+        var away = normalizeAngle(situation.bearing + .pi)
+        if let landing = situation.inbound.first, landing <= leaveDodgeTicks {
+            let side: Float = away >= 0 ? 1 : -1
+            away = normalizeAngle(away - side * leaveDodgeAngle)
+        }
+        let turn: TakePassChoice.Turn = abs(away) < 0.3 ? .straight : (away > 0 ? .left : .right)
+        return TakePassChoice(turn: turn, drive: .accelerate, fire: false)
+    }
+
     /// Returns `preferred` when it lets the shells of `situation` miss, or
     /// else the drive that makes them miss by the most.
     func safestDrive(_ situation: TakePassSituation, preferred: TakePassChoice.Drive) -> TakePassChoice.Drive {

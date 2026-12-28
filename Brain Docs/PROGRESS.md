@@ -1768,6 +1768,42 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   approach does not save time on Everard. A possible cause: the drive to the waiting
   tile may cost about as much time as the walls save.
 
+- **The price of armour, a pass that drives through, and a swerve on the
+  way out.** In 16 duels of 30 minutes on Everard, robot A made 623 refuel
+  trips. Each took about 17.6 s to the base (`retreatingToRefuel`) and
+  11.2 s on it, and restored 12.3 armour and 17.7 shells. With the way back,
+  a trip costs about 45 s, so a hit (5 armour) costs about 9 s when the
+  shells take half of the trip, and about 18 s when they take none. On
+  1536 arena episodes (seeds from 60000), with the hit costs of 3, 10 and
+  18 s:
+
+  | Version | Deaths | 3 s | 10 s | 18 s | Full calm s | Calm hits |
+  |---|---|---|---|---|---|---|
+  | Default of 5fc9718 (finish wait 15, leave armour 30) | 4 | 1958.0 | 1929.1 | 1896.2 | 31.4 | 4.9 |
+  | Finish wait 30, leave armour 35 | 1 | 1958.0 | 1937.3 | 1913.6 | 40.9 | 3.5 |
+  | 4 hits, finish wait 30 | 2 | 1955.5 | 1935.0 | 1911.6 | 41.1 | 3.3 |
+
+  The second line is level at 3 s and better at 10 and 18 s, so it is now
+  the default (`finishCoolInterval` 30, `takeNetLeave` 35). On the Everard
+  take range (4 seeds of each pillbox), it takes 121.3 s and 21.2 armour for
+  each pillbox, against 116.6 s and 25.1 armour: 4.7 s more for 3.9 armour
+  less, which is worth about 8 to 14 s.
+  - `takePassTurnDistance` makes the pass drive in at full speed and turn
+    away at that distance. On 768 episodes, turn distances of 3 to 6 tiles
+    gave 99 to 198 deaths. Each pass fires for only about 1 s and takes 2 or
+    3 armour from the pillbox, and the tank still takes about one hit in it.
+  - By what the tank did when a hit landed, on 384 episodes of full
+    pillboxes: about 430 to 450 hits while it stood and fired, 100 to 330
+    while it drove in, 150 to 270 while it turned, and 0 to 8 while it faced
+    away. So the way out is already safe.
+  - `takeLeaveDodgeTicks`, `takeLeaveDodgeAngle` and `takeLeaveDodgeHold`
+    make a leaving tank swerve from a shell that will pass within 0.8 tiles,
+    and hold the swerve. A swerve of 20° is level (1898.2 against 1900.5 at
+    18 s for each hit, 768 episodes), and 45° is worse (18 deaths). A first
+    version also swerved in the turn to leave, where the swerve could flip
+    the side of the turn, and it had 30 to 34 deaths. These parameters, and
+    `takePassTurnDistance`, are 0 by default.
+
 - **Hit and run.** `takePassHits` makes the scripted pass leave after the
   pillbox lost that much armour in the pass. With 5fc9718, the pass and its
   dodge are on by default, with `finishCoolInterval` 15 and
