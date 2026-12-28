@@ -115,6 +115,10 @@ extension BaseCollectorBrain {
             send(.BUILDERPILL, to: damaged.pos, cmd: cmd)
         } else if isCoolingPill, startCoolingWork(cmd: cmd, gameState: gameState, tankTile: tankTile) {
             // The builder works while a pillbox cools.
+        } else if collectsTrees, let tile = enemyBaseMineSpot(gameState: gameState) {
+            NSLog("[Brain] Builder: mine at (%d, %d) next to an enemy base", tile.x, tile.y)
+            noteEnemyBaseMine(at: tile)
+            send(.BUILDERMINE, to: tile, cmd: cmd)
         } else if let forest = forestUnderWay(tankTile: tankTile), gameState.tanktrees < Int32(kMaxTrees) - 1,
                   collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
                   !failedRoads.contains(forest), builderIsSafe(at: forest),
@@ -124,7 +128,7 @@ extension BaseCollectorBrain {
             NSLog("[Brain] Builder: trees at (%d, %d) under the way", forest.x, forest.y)
             builderJob = .road(tile: forest, before: world.tile(at: forest))
             send(.BUILDERTREE, to: forest, cmd: cmd)
-        } else if gameState.tanktrees < treeBudget, collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
+        } else if gameState.tanktrees < passingTreeTarget, collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
                   let forest = world.nearestForest(to: tankTile, within: Int(passingTreeReach.rounded(.up))),
                   distance(forest.vec2f, gameState.tankposition) <= passingTreeReach,
                   !failedRoads.contains(forest), builderIsSafe(at: forest),

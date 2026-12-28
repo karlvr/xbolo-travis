@@ -734,6 +734,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var signVisits: [Int: Int] = [:]
     /// The tiles that the builder mined on the routes of enemy tanks.
     var routeMinesLaid: Set<TilePos> = []
+    /// The tiles next to each enemy base, by its number, where the builder
+    /// laid a mine (`TakeParameters.mineEnemyBases`).
+    var enemyBaseMines: [Int: Set<TilePos>] = [:]
     /// The shells and mines that can kill the builder.
     var hazards = BuilderHazards()
     /// The times of the last threats from other players.
@@ -1035,6 +1038,23 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                   next.pos.x, next.pos.y)
             noteRule("focusPill")
             startPillAttack(pill)
+        } else if let next = target, next.ownership == .hostile, pillsFirst,
+                  let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) {
+            // With `pillsFirst`, a live pillbox comes before a raid.
+            NSLog("[Brain] Pillboxes first: pillbox %d before the enemy base at (%d, %d)", pill.number,
+                  next.pos.x, next.pos.y)
+            noteRule("pillsFirst")
+            startLivePillAttack(pill, gameState: gameState, tankTile: tankTile)
+        } else if let next = target, next.ownership == .hostile, pillsFirst, !readyToAttackPills,
+                  world.pills.contains(where: { $0.ownership == .hostile && $0.armorLevel > 0 }),
+                  let base = usefulRefuelBase(near: tankTile) {
+            // The shells go to the next pillbox, not to the enemy base.
+            NSLog("[Brain] Pillboxes first: refuelling for a pillbox with %d armour and %d shells, not raiding",
+                  stocks.armour, stocks.shells)
+            noteRule("pillsFirstRefuel")
+            refuelBase = base
+            replanCounter = replanInterval
+            state = tankTile == base.pos ? .refueling : .retreatingToRefuel
         } else if let target = target {
             targetBase = target
             NSLog("[Brain] Target: %@ base at (%d, %d)", "\(target.ownership)", target.pos.x, target.pos.y)
@@ -1084,7 +1104,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             startPillAttack(pill)
         } else if let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) {
             noteRule("livePill")
-            startPillAttack(pill)
+            startLivePillAttack(pill, gameState: gameState, tankTile: tankTile)
         } else if let pill = heavyCoverPillTarget(tankTile: tankTile, gameState: gameState) {
             NSLog("[Brain] Nothing else to do — shooting through the walls at pillbox %d", pill.number)
             noteRule("heavyCoverPill")

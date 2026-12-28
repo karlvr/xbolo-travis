@@ -1924,6 +1924,34 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   against the brain without it: deaths 441 against 402, +0.05 ± 0.21
   pillboxes and −0.14 ± 0.45 bases held over the game. The rule stays off.
 
+- **Pillboxes first, mines at enemy bases and a stock of trees.** Four new
+  parameters, all off by default (`BaseCollectorBrain+PillsFirst.swift`):
+  `pillsFirst` takes a live pillbox before an enemy base, and a tank without
+  the stocks for a pillbox refuels for it instead of a raid. With
+  `mineEnemyBases`, the builder lays that many mines next to each enemy base
+  that the tank passes and does not raid. `greedyTrees` gets trees next to
+  the tank on the way up to a full stock, and `pillTreeStock` makes a trip
+  for trees before an attack on a live pillbox when the tank has fewer. In
+  32 duels of 30 minutes each against the brain without them (tuning build,
+  `refuelForPills` 1 with pillboxes first):
+
+  | Version | Deaths, A against B | Pillboxes held over the game | Bases held over the game | Bases lost a game, A against B |
+  |---|---|---|---|---|
+  | All four (3 mines, 24 trees) | 437 against 291 | −0.30 ± 0.26 | −2.91 ± 0.34 | 7.05 against 5.14 |
+  | Pillboxes first and the refuel | 436 against 287 | −0.46 ± 0.27 | −2.73 ± 0.36 | 6.73 against 4.95 |
+  | Trees (full stock, 24 before a pillbox) | 431 against 465 | −0.10 ± 0.19 | +0.19 ± 0.43 | 19.03 against 19.06 |
+  | Mines (3 a base) | 418 against 450 | +0.10 ± 0.20 | +0.09 ± 0.45 | 18.77 against 18.77 |
+
+  Pillboxes first did not take more pillboxes: 145 takes from 892 attacks
+  on live pillboxes, against 158 from 859. Its tank died 118 times while it
+  refuelled, against 9: without raids the enemy keeps its bases and its
+  supply, and the tank waits on drained bases (1 shell each 500 ticks with
+  2 players) where the enemy tank finds it. Both sides died about 190 times
+  on the way to refuel. So the raids are the supply war, and in these
+  duels the shells for pillboxes come from the bases that the raids win.
+  The builder laid 193 mines in 64 games and made 55 trips for trees before
+  pillboxes in 32: both were level. All four stay off.
+
 - **Shells between refuels, and pillboxes first in duels.** In 4 traced
   duels the tank left each base with a median of 39 shells and reached the
   next one about 70 seconds later with 6. Of the shells: 20% were lost at
