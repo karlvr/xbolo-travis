@@ -1768,6 +1768,42 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   approach does not save time on Everard. A possible cause: the drive to the waiting
   tile may cost about as much time as the walls save.
 
+- **When the pass leaves, and when the tank goes back in.** A full calm
+  pillbox took 50 s, but the tank fired for only about 4 s of it. After one
+  hit at 35 armour, the pass left at `takeNetLeave` (30). The pillbox's fire
+  interval falls from 100 to 6 ticks within 4 hits and comes back by 1 tick
+  in 32 ticks, and the brain waits until it is back to `burstRetryInterval`
+  (30), or to `finishCoolInterval` (50) when the next pass can finish the
+  pillbox. No hit landed on a tank that faced away from the pillbox, so the
+  way out costs little. These are existing parameters, so a sweep needs no
+  code. On 768 arena episodes (seeds from 60000, `--hit-seconds 3`, scripted
+  pass with the 10-tick dodge):
+
+  | `finishCoolInterval`, `burstRetryInterval`, `takeNetLeave` | Deaths | Mean score | Full calm s | Full angry s | Damaged s | Calm hits |
+  |---|---|---|---|---|---|---|
+  | 50, 30, 30 (now) | 1 | 1951.9 | 48.0 | 57.7 | 17.7 | 4.1 |
+  | 25, 30, 30 | 0 | 1959.8 | 40.9 | 56.3 | 17.7 | 4.1 |
+  | 15, 25, 30 | 0 | 1963.5 | 31.4 | 43.8 | 14.4 | 4.9 |
+  | 20, 25, 35 | 0 | 1962.1 | 34.6 | 49.5 | 17.4 | 3.7 |
+  | 12, 25, 30 | 5 | 1951.9 | 29.5 | 41.8 | 12.4 | 5.3 |
+  | 25, 20, 30 | 7 | 1945.3 | 34.6 | 46.4 | 17.7 | 4.3 |
+  | 50, 30, 20 | 72 | 1595.8 | 25.1 | 25.6 | 5.6 | 7.2 |
+
+  - A lower leave armour is much worse. A tank that stays takes many more
+    hits from the angry pillbox. A wait of 20 or less for a retry also
+    gives deaths.
+  - The takes with walls kill in one sortie, so these waits do not change
+    them (1972.9 with each setting).
+  - Everard take range, 4 seeds of each pillbox: the brain with walls
+    122.3 s and 17.2 armour, the pass now 125.0 s and 23.3 armour, the pass
+    with 15, 25, 30 116.6 s and 25.1 armour, and with 20, 25, 35 119.2 s and
+    21.4 armour.
+  - Duels, 256 games of 30 minutes (`everard-duel-long.json`,
+    `--vary-starts`): a robot with the pass (`takeNet` 1, the 10-tick dodge,
+    15, 25) against the current brain. Pillboxes held over the game
+    −0.06 ± 0.07, bases held over the game −0.11 ± 0.16, deaths 3458
+    against 3304. This is level, within the noise, so the defaults stay.
+
 - **The second steered network, and an angled approach.** The second
   steered run (100 generations, `--sigma 0.05`, `--hit-seconds 3`) gave the
   network the miss distance of each drive as three more inputs. Its check
