@@ -1768,6 +1768,58 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   approach does not save time on Everard. A possible cause: the drive to the waiting
   tile may cost about as much time as the walls save.
 
+- **A steered pass network, and tests of dodges.** `SteeredTakePass`
+  (`Foundation/SteeredTakePass.swift`) gives the network two outputs: a
+  change of the bearing of the scripted pass (up to `takeSteerTurn`, 90°)
+  and a change of its speed. A fixed driver presses the keys, and the tank
+  fires and leaves as in the scripted pass. The controller holds each output
+  for `takeSteerHold` (5) ticks. Below `takeSteerDeadZone` (0.1), an output
+  does not change the scripted pass: without the dead zone, a small constant
+  output turned the tank a few degrees off the pillbox, the gun never aimed,
+  and most candidates did not kill. The inputs are the shell paths at the
+  present velocity (the time and the signed miss distance of the two nearest
+  shells), the ticks since the last shot of the pillbox and until its next,
+  the speed towards the pillbox and across the line to it, and the targets of
+  the scripted pass. The shape of the network picks the controller
+  (`TakePassNetworks.load`), so the old networks still load. On 1536 arena
+  episodes (seeds from 60000, `--hit-seconds 3`, with the 10-tick dodge):
+
+  | Version | Kills | Deaths | Mean score | Full calm s | Full angry s | Hits |
+  |---|---|---|---|---|---|---|
+  | Scripted dodge pass | 1532 | 4 | 1949.1 | 48.1 | 59.6 | 3.4 |
+  | Steered, all outputs 0 | 1530 | 6 | 1946.1 | 49.8 | 59.9 | 3.4 |
+  | Steered, trained 100 generations (`--sigma 0.05`) | 1531 | 5 | 1947.7 | 48.3 | 57.9 | 3.4 |
+  | Model speed dodge with the 10-tick dodge | 1484 | 52 | 1882.9 | 56.9 | 60.1 | 4.1 |
+  | Model speed dodge alone | 1312 | 224 | 1670.1 | 56.2 | 44.8 | 4.8 |
+  | Weave of 90°, waiting for the gun | 452 | 111 | 1389.9 | 116.8 | 114.3 | 8.6 |
+
+  - The trained steered network is level with the scripted dodge pass. Its
+    check score stayed at 1949 ± 5 for all 100 generations.
+  - With `takeDodgeModel`, the scripted pass takes the drive (brake, keep or
+    accelerate) that makes the shells miss by the most (`ShellDodger`), when
+    its own drive lets a shell hit. This is much worse. A shell from a
+    pillbox ahead flies along the line to the tank, so a change of speed
+    along that line does not make it miss, and it costs time.
+  - A weaving tank kept its speed and swung from side to side, to fire as it
+    swung through the pillbox. It fired too rarely and took about 9 hits for
+    each take, so I removed it.
+  - The shots of the pillbox, from the traces of 192 episodes of the scripted
+    dodge pass: 4684 shots and 702 hits (0.15 for each shot). Of the shots at
+    a stopped tank, 0.36 hit, and of the shots at a tank that drives towards
+    or away from the pillbox, 0.33. Of the 2691 shots at a tank that moves
+    across the line, only 12 hit. These shots are probably mostly at a tank
+    that leaves, so that the shell falls short. In a weave, 0.23 of the shots
+    at a tank that moves across the line hit.
+  - The tank fires only along its heading, so a tank that fires drives
+    towards the pillbox or stands still. From a stop, a turn of 90° takes
+    0.63 s and a move of 0.6 tiles another 0.7 s, but the shell of a pillbox
+    at 6.8 tiles flies for about 1 s. So a tank at its firing distance probably
+    cannot dodge a shell after the pillbox fires it.
+  - The second steered run has the miss distance of each drive as three more
+    inputs (27 inputs).
+  - The log of the first steered run is in
+    `Simulator/Results/take-pass-steer-2026-12-29`.
+
 - **The pass network, trained from the scripted dodge with a cost for
   hits.** The third run of `train-take-pass.py` (100 generations) started
   from the scripted pass with the 10-tick dodge (`takeDodgeTicks` 10,
