@@ -1768,6 +1768,26 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   approach does not save time on Everard. A possible cause: the drive to the waiting
   tile may cost about as much time as the walls save.
 
+- **Hit and run.** `takePassHits` makes the scripted pass leave after the
+  pillbox lost that much armour in the pass. With 5fc9718, the pass and its
+  dodge are on by default, with `finishCoolInterval` 15 and
+  `burstRetryInterval` 25 (1963.5 on 768 arena episodes, seeds from 60000,
+  `--hit-seconds 3`). No setting of `takePassHits` (2, 3, 4 or 6), with
+  retry waits of 25, 50 or 80 and finish waits of 15 or 30, beat it. The
+  best was 6 hits with waits of 25 and 15 (1962.8), which plays almost as
+  the pass without it. With 3 hits and waits of 50 and 30, the tank took 3.0
+  hits on a full calm pillbox against 4.9, but the take lasted 57.0 s
+  against 31.4 s.
+  - The traces of 113 full calm takes: the pass without a hit limit used 2.1
+    passes of 193 ticks and took 2.3 hits in each pass. With 2 hits, the tank
+    used 3.0 passes of 176 ticks and took 1.7 hits in each. Each pass took
+    the pillbox's armour down by 4 or 5, not 2, because the tank's shells
+    still land after the pass decides to leave.
+  - Each pass costs about 3.5 s of driving in and out, and about 1.5 hits,
+    however few shells the tank fires: the gun reaches less far than the
+    pillbox, so the tank must stand in range to fire. So more, shorter passes
+    cost more than they save. `takePassHits` is 0 by default.
+
 - **When the pass leaves, and when the tank goes back in.** A full calm
   pillbox took 50 s, but the tank fired for only about 4 s of it. After one
   hit at 35 armour, the pass left at `takeNetLeave` (30). The pillbox's fire

@@ -86,7 +86,8 @@ extension BaseCollectorBrain {
               gameState.tankshells > Int32(kLowShellsThreshold), gameState.tankhasboat == 0 else { return false }
         NSLog("[Brain] Pass at pillbox %d starts %.1f tiles out: armour %d, shells %d, pillbox armour %d",
               pill.number, dist, gameState.tankarmor, gameState.tankshells, pill.armorLevel)
-        var pass = TakePass(startTick: gameState.tick, lastHitTick: gameState.tick, armour: gameState.tankarmor)
+        var pass = TakePass(startTick: gameState.tick, lastHitTick: gameState.tick, armour: gameState.tankarmor,
+                            startPillArmour: Int32(pill.armorLevel))
         attack.phase = .firing
         attack.firingArmour = gameState.tankarmor
         attack.firingPillArmour = Int(pill.armorLevel)
@@ -251,7 +252,8 @@ extension BaseCollectorBrain {
             gunReady: gameState.gunready,
             shellPaths: TakePassSituation.shellPaths(gameState),
             ticksSincePillShot: pass.lastPillShotTick.map { Int(gameState.tick - $0) },
-            driveMisses: ShellDodger().closestApproaches(gameState: gameState).reversed())
+            driveMisses: ShellDodger().closestApproaches(gameState: gameState).reversed(),
+            pillHitsInPass: max(0, Int(pass.startPillArmour) - Int(pill.armorLevel)))
         takePassController.act(on: situation, memory: &pass.memory).apply(to: cmd)
         cmd.gunup = aim.gunup
         cmd.gundown = aim.gundown

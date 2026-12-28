@@ -57,6 +57,8 @@ struct TakePassSituation {
     /// until the shells pass, in the order of `TakePassChoice.Drive`.
     /// `Float.infinity` when no shell flies towards the tank.
     var driveMisses: [Float] = [.infinity, .infinity, .infinity]
+    /// The armour that the pillbox lost in this pass.
+    var pillHitsInPass = 0
 
     /// Returns the ticks until each shell of `gameState` that flies towards
     /// the tank lands on it, from the nearest. A shell flies towards the tank
@@ -174,16 +176,21 @@ struct ClassicalTakePass: TakePassControlling {
     /// The distance in tiles beyond which the tank drives in at
     /// `approachAngle`.
     var approachDistance = TakeParameters.active.takeApproachDistance
+    /// The hits on the pillbox after which the tank leaves, or 0 when the
+    /// tank leaves only on its own armour.
+    var burstHits = Int(TakeParameters.active.takePassHits)
     /// The distance in tiles between a shell and the centre of the tank below
     /// which the shell hits.
     static let hitDistance: Float = 0.6
 
     /// Returns true when the tank leaves the pillbox in `situation`: the
-    /// pillbox is dead, the tank has no shells, or a hit in this pass left
-    /// the tank with `leaveArmour` or less.
+    /// pillbox is dead, the tank has no shells, a hit in this pass left the
+    /// tank with `leaveArmour` or less, or the pillbox lost `burstHits` armour
+    /// in this pass.
     func leaves(_ situation: TakePassSituation) -> Bool {
         let hit = situation.ticksSinceHit < situation.ticksInPass
-        return situation.pillArmour == 0 || situation.shells == 0 || (hit && situation.armour <= leaveArmour)
+        let burstDone = burstHits > 0 && situation.pillHitsInPass >= burstHits
+        return situation.pillArmour == 0 || situation.shells == 0 || (hit && situation.armour <= leaveArmour) || burstDone
     }
 
     func act(on situation: TakePassSituation, memory: inout TakePassMemory) -> TakePassChoice {
@@ -330,6 +337,8 @@ struct TakePass {
     /// The tick of the last hit on the tank, and the armour after it.
     var lastHitTick: Int32
     var armour: Int32
+    /// The armour of the pillbox at the start of the pass.
+    let startPillArmour: Int32
     /// True after the tank entered the range of the pillbox.
     var enteredRange = false
     /// The tick of the last shot of the pillbox that the tank saw, or nil.
