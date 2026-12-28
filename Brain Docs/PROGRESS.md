@@ -1822,7 +1822,14 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     `--vary-starts`): a robot with the pass (`takeNet` 1, the 10-tick dodge,
     15, 25) against the current brain. Pillboxes held over the game
     −0.06 ± 0.07, bases held over the game −0.11 ± 0.16, deaths 3458
-    against 3304. This is level, within the noise, so the defaults stay.
+    against 3304. This is level, within the noise.
+  - Duels as above, of the brain with walls and only the shorter waits (15,
+    25) against the current brain: pillboxes held over the game
+    −0.01 ± 0.07, bases held over the game −0.00 ± 0.16, deaths 3402
+    against 3343. Also level.
+  - The duels probably do not show a faster take, because a take is a small
+    part of a 30-minute game. The pass is faster on the arena and on the
+    Everard range, so 5fc9718 turns it on.
 
 - **The second steered network, and an angled approach.** The second
   steered run (100 generations, `--sigma 0.05`, `--hit-seconds 3`) gave the
