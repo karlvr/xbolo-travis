@@ -1768,6 +1768,34 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   approach does not save time on Everard. A possible cause: the drive to the waiting
   tile may cost about as much time as the walls save.
 
+- **The pass network, trained for 100 more generations.** The second run
+  resumed from generation 100 and stopped at generation 200. The check
+  score went above 1964 only by noise: its best was 1970.0, at generation
+  150, and generation 200 scored 1959.3. On 1536 new arena episodes
+  (seeds from 60000), in the build with the lane approach:
+
+  | Version | Kills | Deaths | Mean score | Median s | Full calm s | Full angry s | Damaged s | Hits |
+  |---|---|---|---|---|---|---|---|---|
+  | Scripted pass, without walls | 1530 | 6 | 1956.2 | 46.5 | 50.6 | 57.4 | 17.8 | 3.8 |
+  | Second network, generation 100 | 1533 | 3 | 1964.7 | 28.4 | 47.0 | 56.8 | 17.7 | 3.7 |
+  | Second network, generation 150 | 1527 | 9 | 1957.5 | 28.3 | 47.1 | 56.8 | 17.4 | 3.7 |
+
+  - The extra generations did not improve the network. Generation 150 has
+    the best check score, but on new seeds it dies more often than
+    generation 100.
+  - The median of all kills is misleading. The calm and angry pillboxes
+    take about 50 s, the damaged ones about 17 s, and the median falls in
+    the gap between them, so a small shift moves it far. Within each kind
+    of pillbox, the network is only about 3.6 s faster than the scripted
+    pass on calm pillboxes, and the same on the others. So the earlier
+    report of “14 s faster at the median” was wrong.
+  - The network beats the scripted pass by a small margin: fewer deaths
+    and a little less time on calm pillboxes. It did not learn to avoid
+    shells: its hits are 3.7 against 3.8.
+  - The log of all 200 generations is in
+    `Simulator/Results/take-pass-lane-2026-12-28`. `best.json` there is
+    still generation 100.
+
 - **The pass network, trained with the lane approach.** The second run
   of `train-take-pass.py` (100 generations, from the scripted pass) used
   a build with the lane approach, so that the training sees the fast,
