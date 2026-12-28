@@ -130,7 +130,8 @@ enum TakePassDriver {
 /// scripted pass. A network whose outputs are all 0 drives as the scripted
 /// pass, so a search can start from it, and a small change of the network
 /// gives a small change of the path. The controller holds each output of the
-/// network for `holdTicks` ticks.
+/// network for `holdTicks` ticks. A small output does not change the
+/// scripted pass, so that a network that is near 0 still aims the gun.
 struct SteeredTakePass: TakePassControlling {
     /// The number of outputs: the change of the bearing and of the speed.
     static let outputCount = 2
@@ -141,6 +142,17 @@ struct SteeredTakePass: TakePassControlling {
     var holdTicks = max(1, Int(TakeParameters.active.takeSteerHold))
     /// The largest change of the bearing of the scripted pass, in radians.
     var maxTurn = TakeParameters.active.takeSteerTurn * .pi / 180
+
+    /// The output, from 0 to 1, below which the controller does not change
+    /// the scripted pass. A small output then keeps the gun aimed.
+    var deadZone = TakeParameters.active.takeSteerDeadZone
+
+    /// Returns `value`, from -1 to 1, less `deadZone` towards 0 and scaled
+    /// back to -1 to 1.
+    func outsideDeadZone(_ value: Float) -> Float {
+        let size = abs(value) - deadZone
+        return size > 0 ? copysignf(size / (1 - deadZone), value) : 0
+    }
 
     /// Makes a controller, or returns nil when `network` does not have
     /// `SteeredTakePassFeatures.count` inputs and `outputCount` outputs.
@@ -162,8 +174,9 @@ struct SteeredTakePass: TakePassControlling {
         }
         memory.holdTicks -= 1
         var targets = base
-        targets.bearing = normalizeAngle(base.bearing + maxTurn * memory.held[0])
-        targets.speed = min(max(base.speed + situation.groundSpeed * memory.held[1], 0), situation.groundSpeed)
+        targets.bearing = normalizeAngle(base.bearing + maxTurn * outsideDeadZone(memory.held[0]))
+        targets.speed = min(max(base.speed + situation.groundSpeed * outsideDeadZone(memory.held[1]), 0),
+                            situation.groundSpeed)
         return TakePassDriver.keys(to: targets, in: situation, fire: situation.aimed && situation.gunReaches)
     }
 }
