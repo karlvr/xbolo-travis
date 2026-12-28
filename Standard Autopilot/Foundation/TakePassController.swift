@@ -46,6 +46,12 @@ struct TakePassSituation {
     var aimed: Bool
     /// True when the gun has reloaded.
     var gunReady: Bool
+    /// The paths of the shells that pass near the tank if the tank keeps its
+    /// velocity, from the nearest in time.
+    var shellPaths: [TakePassShell] = []
+    /// The ticks since the last shot of the pillbox, or nil when the tank
+    /// did not see one in this pass.
+    var ticksSincePillShot: Int?
 
     /// Returns the ticks until each shell of `gameState` that flies towards
     /// the tank lands on it, from the nearest. A shell flies towards the tank
@@ -125,8 +131,18 @@ struct TakePassChoice: Equatable {
 
 /// Something that chooses the keys of each tick of a pass.
 protocol TakePassControlling {
-    /// Returns the keys for `situation`.
-    func act(on situation: TakePassSituation) -> TakePassChoice
+    /// Returns the keys for `situation`. A controller can keep what it needs
+    /// from one tick of the pass to the next in `memory`, which starts empty
+    /// at the start of each pass.
+    func act(on situation: TakePassSituation, memory: inout TakePassMemory) -> TakePassChoice
+}
+
+/// What a pass controller keeps from one tick of a pass to the next.
+struct TakePassMemory {
+    /// The values that a controller holds over several ticks, or empty.
+    var held: [Float] = []
+    /// The ticks for which the controller still holds `held`.
+    var holdTicks = 0
 }
 
 /// A scripted pass, as the brain drives a pass without walls: drive in to
@@ -152,6 +168,11 @@ struct ClassicalTakePass: TakePassControlling {
         return situation.pillArmour == 0 || situation.shells == 0 || (hit && situation.armour <= leaveArmour)
     }
 
+    func act(on situation: TakePassSituation, memory: inout TakePassMemory) -> TakePassChoice {
+        return act(on: situation)
+    }
+
+    /// Returns the keys of the scripted pass for `situation`.
     func act(on situation: TakePassSituation) -> TakePassChoice {
         let tolerance = atanf(0.4 / max(situation.distance, 0.4)) / 2
         if leaves(situation) {
@@ -231,7 +252,7 @@ enum TakePassFeatures {
 /// can then start from the scripted pass.
 struct NeuralTakePass: TakePassControlling {
     /// The score that the scripted choice adds to its options.
-    static let classicalWeight: Float = 1
+    var classicalWeight = TakeParameters.active.takeNetScripted
 
     let network: FightNetwork
     let classical: ClassicalTakePass
@@ -245,35 +266,13 @@ struct NeuralTakePass: TakePassControlling {
         self.classical = classical
     }
 
-    func act(on situation: TakePassSituation) -> TakePassChoice {
+    func act(on situation: TakePassSituation, memory: inout TakePassMemory) -> TakePassChoice {
         let classicalChoice = classical.act(on: situation)
         var scores = network.evaluate(TakePassFeatures.make(situation, classical: classicalChoice))
         for (k, value) in classicalChoice.oneHot.enumerated() {
-            scores[k] += Self.classicalWeight * value
+            scores[k] += classicalWeight * value
         }
         return TakePassChoice(scores: scores)
-    }
-
-    /// Returns the controller of the network in the JSON file that the
-    /// environment variable `XBTAKENET` names, in a tuning build (the
-    /// compilation condition `FIGHT_TUNING`), or else the network in the
-    /// resource `TakePassNetwork.json` of `bundle`. Returns nil when neither
-    /// exists. A file named by `XBTAKENET` that does not hold a network of
-    /// the right shape stops the robot, so that a search does not go on
-    /// with the scripted pass.
-    static func load(bundle: Bundle) -> NeuralTakePass? {
-        #if FIGHT_TUNING
-        if let path = ProcessInfo.processInfo.environment["XBTAKENET"], !path.isEmpty {
-            guard let data = FileManager.default.contents(atPath: path), let network = FightNetwork(json: data),
-                  let controller = NeuralTakePass(network: network) else {
-                fatalError("The file \(path) does not hold a pass network with \(TakePassFeatures.count) inputs and \(TakePassChoice.optionCount) outputs")
-            }
-            return controller
-        }
-        #endif
-        guard let url = bundle.url(forResource: "TakePassNetwork", withExtension: "json"),
-              let data = try? Data(contentsOf: url), let network = FightNetwork(json: data) else { return nil }
-        return NeuralTakePass(network: network)
     }
 }
 
@@ -286,4 +285,8 @@ struct TakePass {
     var armour: Int32
     /// True after the tank entered the range of the pillbox.
     var enteredRange = false
+    /// The tick of the last shot of the pillbox that the tank saw, or nil.
+    var lastPillShotTick: Int32?
+    /// What the pass controller keeps between the ticks of this pass.
+    var memory = TakePassMemory()
 }

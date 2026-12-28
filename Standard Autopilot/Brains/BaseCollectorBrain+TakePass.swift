@@ -10,9 +10,9 @@ import Foundation
 import BoloKit
 
 /// The pass controller of this process: the learned network when there is
-/// one (see `NeuralTakePass.load`), or else the scripted pass.
+/// one (see `TakePassNetworks.load`), or else the scripted pass.
 private let takePassController: TakePassControlling =
-    NeuralTakePass.load(bundle: Bundle(for: BaseCollectorBrain.self)) ?? ClassicalTakePass()
+    TakePassNetworks.load(bundle: Bundle(for: BaseCollectorBrain.self)) ?? ClassicalTakePass()
 
 extension BaseCollectorBrain {
 
@@ -64,8 +64,8 @@ extension BaseCollectorBrain {
                 attack.endedWithBurst = true
                 return false
             }
+            driveTakePass(&pass, pill: pill, dist: dist, cmd: cmd, gameState: gameState)
             attack.pass = pass
-            driveTakePass(pass, pill: pill, dist: dist, cmd: cmd, gameState: gameState)
             return true
         }
         // The armour that the brain needs to go in, as for its own sorties.
@@ -86,13 +86,13 @@ extension BaseCollectorBrain {
               gameState.tankshells > Int32(kLowShellsThreshold), gameState.tankhasboat == 0 else { return false }
         NSLog("[Brain] Pass at pillbox %d starts %.1f tiles out: armour %d, shells %d, pillbox armour %d",
               pill.number, dist, gameState.tankarmor, gameState.tankshells, pill.armorLevel)
-        let pass = TakePass(startTick: gameState.tick, lastHitTick: gameState.tick, armour: gameState.tankarmor)
-        attack.pass = pass
+        var pass = TakePass(startTick: gameState.tick, lastHitTick: gameState.tick, armour: gameState.tankarmor)
         attack.phase = .firing
         attack.firingArmour = gameState.tankarmor
         attack.firingPillArmour = Int(pill.armorLevel)
         attack.firingShells = gameState.tankshells
-        driveTakePass(pass, pill: pill, dist: dist, cmd: cmd, gameState: gameState)
+        driveTakePass(&pass, pill: pill, dist: dist, cmd: cmd, gameState: gameState)
+        attack.pass = pass
         return true
     }
 
@@ -227,9 +227,12 @@ extension BaseCollectorBrain {
 
     /// Sets the keys of one tick of `pass` from the pass controller, and
     /// points the gun range at the pillbox.
-    private func driveTakePass(_ pass: TakePass, pill: PillInfo, dist: Float, cmd: GSRobotCommandState,
+    private func driveTakePass(_ pass: inout TakePass, pill: PillInfo, dist: Float, cmd: GSRobotCommandState,
                                gameState: GSRobotGameState) {
         let aim = aiming.aimAtSolid(tile: pill.pos, gameState: gameState)
+        if let age = TakePassSituation.pillShotAge(gameState, pill: pill.pos.vec2f) {
+            pass.lastPillShotTick = max(pass.lastPillShotTick ?? .min, gameState.tick - Int32(age.rounded()))
+        }
         let situation = TakePassSituation(
             distance: dist,
             bearing: normalizeAngle(angleTo(from: gameState.tankposition, to: pill.pos.vec2f) - gameState.tankangle),
@@ -245,8 +248,10 @@ extension BaseCollectorBrain {
             ticksInPass: Int(gameState.tick - pass.startTick),
             gunReaches: aiming.canReach(tile: pill.pos, from: gameState.tankposition),
             aimed: aim.fire,
-            gunReady: gameState.gunready)
-        takePassController.act(on: situation).apply(to: cmd)
+            gunReady: gameState.gunready,
+            shellPaths: TakePassSituation.shellPaths(gameState),
+            ticksSincePillShot: pass.lastPillShotTick.map { Int(gameState.tick - $0) })
+        takePassController.act(on: situation, memory: &pass.memory).apply(to: cmd)
         cmd.gunup = aim.gunup
         cmd.gundown = aim.gundown
     }

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Trains the pass network of NeuralTakePass in the take pass arena.
+"""Trains a pass network of NeuralTakePass or SteeredTakePass in the take
+pass arena.
 
 The search is the evolution strategy of `train-fighter.py`: mirrored random
 directions, centred ranks and Adam. Each generation plays every candidate in
@@ -10,9 +11,11 @@ episode score (`take-pass-arena.score`): a death ranks below everything,
 then less time to kill the pillbox, then more armour left, then more shells
 left.
 
-The network adds its outputs to the choice of the scripted pass (see
-TakePassController.swift). The output layer starts at 0, so the search
-starts from the scripted pass.
+With `--shape keys`, the network adds its outputs to the choice of the
+scripted pass (NeuralTakePass in TakePassController.swift). With `--shape
+steer`, the network moves the heading and the speed of the scripted pass
+(SteeredTakePass in SteeredTakePass.swift). The output layer starts at 0, so
+the search starts from the scripted pass.
 
 Each `--check-every` generations, the current network plays a fixed set of
 `--check-episodes` episodes, the same each time. The best network by this
@@ -51,10 +54,11 @@ def load(name, file):
 arena = load("take_pass_arena", "take-pass-arena.py")
 fighter = load("train_fighter", "train-fighter.py")
 
-# The shape of the network. INPUTS must be TakePassFeatures.count and OUTPUTS
-# TakePassChoice.optionCount in TakePassController.swift.
-INPUTS = 26
-OUTPUTS = 8
+# The inputs and the outputs of each shape of network. They must be
+# TakePassFeatures.count and TakePassChoice.optionCount for "keys", and
+# SteeredTakePassFeatures.count and SteeredTakePass.outputCount for "steer".
+SHAPES = {"keys": (26, 8), "steer": (24, 2)}
+INPUTS, OUTPUTS = SHAPES["keys"]
 # The first seed of the episodes of the check, far from the seeds of the
 # generations.
 CHECK_FIRST_SEED = 900000
@@ -125,12 +129,15 @@ def main():
     p.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--resume", action="store_true")
+    p.add_argument("--shape", choices=sorted(SHAPES), default="keys")
     p.add_argument("--hit-seconds", type=float, default=0.0,
                    help="the seconds that each hit on the tank costs in the score of a kill (default 0)")
     args = p.parse_args()
     args.params = os.path.abspath(args.params) if args.params else None
 
     os.makedirs(args.out, exist_ok=True)
+    global INPUTS, OUTPUTS
+    INPUTS, OUTPUTS = SHAPES[args.shape]
     work = tempfile.mkdtemp(prefix="take-pass-train-")
     nets = os.path.join(args.out, "work")
     os.makedirs(nets, exist_ok=True)
