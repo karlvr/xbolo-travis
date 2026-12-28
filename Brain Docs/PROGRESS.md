@@ -2154,6 +2154,26 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
 
   The spike stays off by default until it wins.
 
+- **A higher price for pillbox fire on paths.** At full armour a path tile
+  next to a hostile pillbox cost at most 3 road tiles, so the planner took a
+  crossing of 10 tiles of fire before a detour longer than about 10 tiles.
+  `fireDanger` is now that extra cost (2 before); it still rises with the
+  square of the armour that the tank lacks, and the price of 500 below 5
+  armour stays. With `hurries` 1, a tank that drives to pick up a dead
+  pillbox, or that an enemy tank chases on its way to refuel, prices the
+  fire as at full armour. In 64 duels each against the brain without them:
+
+  | Version | Deaths, ours against theirs | Pillboxes held over the game | Bases held over the game |
+  |---|---|---|---|
+  | `fireDanger` 6 | 393 against 421 | −0.08 ± 0.16 | −0.02 ± 0.44 |
+  | `fireDanger` 12 | 378 against 454 | −0.20 ± 0.15 | −0.09 ± 0.35 |
+  | `fireDanger` 6, `hurries` 1 | 399 against 420 | −0.11 ± 0.15 | −0.04 ± 0.44 |
+  | `fireDanger` 12, `hurries` 1 | 379 against 439 | −0.28 ± 0.16 | −0.24 ± 0.35 |
+
+  A higher price saves deaths, about 1.2 a game at 12, but the tank holds
+  fewer pillboxes: the detours cost time. The hurry rule did not help. Both
+  stay at the old values (`fireDanger` 2, `hurries` 0).
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46

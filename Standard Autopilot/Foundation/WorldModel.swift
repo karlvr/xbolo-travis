@@ -280,6 +280,18 @@ class WorldModel {
     static let repairCost: Float = 6
     /// The armour that one pillbox shell takes from a tank.
     static let armourPerHit: Float = 5
+    /// True when the tank is in a hurry, so that time counts more than armour:
+    /// pillbox fire on a path then costs as much as for a tank with full
+    /// armour, except for the hit that would kill the tank. Set this before
+    /// the pathfinder runs.
+    var inHurry = false {
+        didSet {
+            if inHurry != oldValue {
+                dangerCache.removeAll(keepingCapacity: true)
+                boatDangerCache.removeAll(keepingCapacity: true)
+            }
+        }
+    }
     /// The tiles where the tank died recently. A place where the tank died
     /// once is likely to kill it again, for reasons that the danger of
     /// pillboxes does not show, so tiles near it count as dangerous.
@@ -743,7 +755,8 @@ class WorldModel {
         // (`lastHitDanger`).
         let lastHit = TakeParameters.active.lastHitDanger
         let weight: Float = boatOnWater ? 40.0
-            : (lastHit > 0 && tankArmour < 5 ? lastHit : 2.0 * armourFactor * armourFactor)
+            : (lastHit > 0 && tankArmour < 5 ? lastHit
+               : TakeParameters.active.fireDanger * (inHurry ? 1 : armourFactor * armourFactor))
         var total: Float = 0
         for spot in deathSpots where spot.floatDistance(to: pos) <= Self.deathSpotRadius {
             total += Self.deathSpotDanger
