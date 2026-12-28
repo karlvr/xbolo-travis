@@ -263,7 +263,7 @@ extension BaseCollectorBrain {
         } else if let mine = fortMineSpot(around: base, gameState: gameState) {
             NSLog("[Brain] Builder: mine at (%d, %d) round the base at (%d, %d)", mine.x, mine.y, base.pos.x, base.pos.y)
             send(.BUILDERMINE, to: mine, cmd: cmd)
-        } else if gameState.tanktrees < treeBudget,
+        } else if gameState.tanktrees < passingTreeTarget,
                   let forest = roadSpot(from: position, forestOnly: true)
                     ?? world.nearestForest(to: tankTile, within: Int(builderReach)),
                   builderIsSafe(at: forest) {

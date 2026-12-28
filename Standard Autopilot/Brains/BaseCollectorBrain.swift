@@ -1039,6 +1039,13 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                   next.pos.x, next.pos.y)
             noteRule("focusPill")
             startPillAttack(pill)
+        } else if let next = target, next.ownership == .hostile, let pill = homePill(tankTile: tankTile, gameState: gameState) {
+            // A pillbox near a held base protects the base, so it comes
+            // before a raid.
+            NSLog("[Brain] Pillbox %d near a held base before the enemy base at (%d, %d)", pill.number,
+                  next.pos.x, next.pos.y)
+            noteRule("homePill")
+            startLivePillAttack(pill, gameState: gameState, tankTile: tankTile)
         } else if let next = target, next.ownership == .hostile, pillsFirst,
                   let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) {
             // With `pillsFirst`, a live pillbox comes before a raid.
@@ -1048,7 +1055,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             startLivePillAttack(pill, gameState: gameState, tankTile: tankTile)
         } else if let next = target, next.ownership == .hostile, pillsFirst, !readyToAttackPills,
                   world.pills.contains(where: { $0.ownership == .hostile && $0.armorLevel > 0 }),
-                  let base = usefulRefuelBase(near: tankTile) {
+                  let base = givingRefuelBase(near: tankTile) {
             // The shells go to the next pillbox, not to the enemy base.
             NSLog("[Brain] Pillboxes first: refuelling for a pillbox with %d armour and %d shells, not raiding",
                   stocks.armour, stocks.shells)

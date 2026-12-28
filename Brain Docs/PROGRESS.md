@@ -2407,6 +2407,34 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   The builder laid 193 mines in 64 games and made 55 trips for trees before
   pillboxes in 32: both were level. All four stay off.
 
+- **Raids kept, with pillboxes, trees and drained bases.** Four more
+  parameters, all off by default. `homePillTiles` takes a live pillbox
+  within that many tiles of a friendly base before a raid.
+  `leaveDrainedBases` makes a tank on a base without stock drive to a base
+  that can give, and wait only when no base can. `treeDetourTiles` sends the
+  trip for trees before a pillbox (`pillTreeStock`) only to safe forest
+  that adds at most that many tiles to the drive, and then the attack goes
+  on. `forestBaseTiles` counts a refuel base with safe forest within 5
+  tiles as that many tiles nearer while the tank lacks trees. The first
+  version of `leaveDrainedBases` drove off a drained base and turned back
+  to it at once, thousands of times a game, because `betterBase` still
+  ranked the drained base first. Now `betterBase` also skips bases that
+  cannot give. In 32 duels of 30 minutes each against the brain without
+  them:
+
+  | Version | Deaths, A against B | Pillboxes held over the game | Bases held over the game |
+  |---|---|---|---|
+  | `homePillTiles` 10 | 469 against 325 | −0.18 ± 0.19 | −1.79 ± 0.31 |
+  | `leaveDrainedBases` (fixed) | 413 against 433 | +0.08 ± 0.21 | +0.01 ± 0.44 |
+  | Raids kept: leave, trees on the way (24, 6 tiles), forest bases (5), full stock, 3 mines a base | 444 against 421 | +0.01 ± 0.20 | +0.09 ± 0.43 |
+
+  A pillbox before a raid lost bases again, also when the pillbox is near
+  home. The other rules were level. The trip for trees on the way started
+  only once in 64 games: most pillbox attacks start from other rules
+  (siege, ratio, guard), which do not use `startLivePillAttack`, and with a
+  full stock on the way the tank seldom has fewer than 24 trees. All stay
+  off.
+
 - **Shells between refuels, and pillboxes first in duels.** In 4 traced
   duels the tank left each base with a median of 39 shells and reached the
   next one about 70 seconds later with 6. Of the shells: 20% were lost at

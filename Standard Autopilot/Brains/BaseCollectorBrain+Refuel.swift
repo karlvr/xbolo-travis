@@ -97,7 +97,8 @@ extension BaseCollectorBrain {
             let reserve = savesReserve && isDefended(candidate.base) ? reserveBaseTiles
                 : (enemyNear && isDefended(candidate.base) ? -TakeParameters.active.safeBaseBonus : 0)
             let cost = planner.cost(tilesAway: tiles, stocks: stocksOf(candidate.base, at: arrival))
-                + (enemyDetourTiles(to: candidate.base.pos, from: tankTile) + reserve) * RefuelPlanner.ticksPerTile
+                + (enemyDetourTiles(to: candidate.base.pos, from: tankTile) + reserve - forestBaseBonus(candidate.base))
+                    * RefuelPlanner.ticksPerTile
             return RankedBase(base: candidate.base, cost: cost)
         }.sorted { $0.cost < $1.cost }
     }
@@ -176,6 +177,12 @@ extension BaseCollectorBrain {
         if given.isEmpty && planner.canGoOn {
             return .goOn
         }
+        // With `leaveDrainedBases`, a base that has nothing more to give
+        // keeps the tank only when no other base can give.
+        if TakeParameters.active.leaveDrainedBases > 0, !canGive(base),
+           let other = givingRefuelBase(near: tankTile, excluding: [base.number]) {
+            return .moveTo(other)
+        }
         let hereCost = planner.cost(tilesAway: 0, stocks: here)
         if let best = rankedRefuelBases(near: tankTile, excluding: [base.number]).first,
            best.cost + refuelSwitchMargin < hereCost {
@@ -186,13 +193,16 @@ extension BaseCollectorBrain {
 
     /// Returns a base that is better than `base` for a tank on its way to
     /// `base`, or nil. A base is better when its refuel cost is lower by
-    /// `refuelSwitchMargin`. The tank learns the stocks of a base when it
+    /// `refuelSwitchMargin`. With `TakeParameters.leaveDrainedBases`, only a
+    /// base that can give (`canGive`) is better. The tank learns the stocks of a base when it
     /// comes within 8 tiles, so a base that the tank passes can turn out to
     /// have more or less than the estimate.
     func betterBase(than base: BaseInfo, near tankTile: TilePos) -> BaseInfo? {
+        let leavesDrained = TakeParameters.active.leaveDrainedBases > 0
         let ranking = rankedRefuelBases(near: tankTile)
         guard let current = ranking.first(where: { $0.base.number == base.number }),
-              let best = ranking.first, best.base.number != base.number,
+              let best = ranking.first(where: { !leavesDrained || $0.base.number == base.number || canGive($0.base) }),
+              best.base.number != base.number,
               best.cost + refuelSwitchMargin < current.cost else { return nil }
         return best.base
     }
