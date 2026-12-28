@@ -188,7 +188,7 @@ extension BaseCollectorBrain {
             guard !(pillAttack?.underFire ?? false), !isOnSiege else { return }
         case .refueling:
             guard gameState.tankarmor >= fightMinArmour else { return }
-        case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .repairingPill, .landingWork, .defending:
+        case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .repairingPill, .spiking, .landingWork, .defending:
             return
         case .shootingBuilder:
             // A tank that shoots an enemy builder already defends: a defence

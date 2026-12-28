@@ -221,7 +221,7 @@ extension BaseCollectorBrain {
         case .navigatingToBase, .exploring, .retreatingToRefuel, .scanning:
             return true
         case .attackingBase, .refueling, .escaping, .attackingPill, .fightingTank, .buildingBoat, .angeringPill,
-             .fetchingBuilder, .repairingPill, .landingWork, .gettingTrees, .defending, .shootingBuilder:
+             .fetchingBuilder, .repairingPill, .spiking, .landingWork, .gettingTrees, .defending, .shootingBuilder:
             return false
         }
     }
@@ -233,8 +233,8 @@ extension BaseCollectorBrain {
         // In quick expansion, the tank keeps one pillbox to block the
         // shells of the next pillbox that it attacks.
         // A blocker helps only while a live hostile pillbox is left to take.
-        let keepsBlocker = posture.keepsBlocker
-            && world.pills.contains { $0.ownership == .hostile && $0.armorLevel > 0 }
+        let keepsBlocker = (posture.keepsBlocker
+            && world.pills.contains { $0.ownership == .hostile && $0.armorLevel > 0 }) || keepsSpikePill
         if gameState.tankpillcount > (keepsBlocker ? 1 : 0) && gameState.tanktrees >= pillTrees,
            let spot = pillSpot(around: base, fort: fortBase(near: tankTile)),
            startPillWork(on: spot, cmd: cmd, gameState: gameState) {
@@ -404,7 +404,7 @@ extension BaseCollectorBrain {
             // A retreat waits only for a builder that can walk to the tank.
             // The tank fetches the others after the refuel.
             return fightOrFlight.threat == nil && builderBlockedSince == nil
-        case .scanning, .navigatingToBase, .attackingBase, .refueling, .exploring, .buildingBoat, .fetchingBuilder, .repairingPill, .landingWork,
+        case .scanning, .navigatingToBase, .attackingBase, .refueling, .exploring, .buildingBoat, .fetchingBuilder, .repairingPill, .spiking, .landingWork,
              .gettingTrees:
             return true
         }
@@ -543,7 +543,7 @@ extension BaseCollectorBrain {
         case .scanning, .navigatingToBase, .exploring, .retreatingToRefuel, .gettingTrees:
             return true
         case .attackingBase, .refueling, .escaping, .attackingPill, .fightingTank, .buildingBoat, .angeringPill,
-             .fetchingBuilder, .repairingPill, .landingWork, .defending, .shootingBuilder:
+             .fetchingBuilder, .repairingPill, .spiking, .landingWork, .defending, .shootingBuilder:
             return false
         }
     }

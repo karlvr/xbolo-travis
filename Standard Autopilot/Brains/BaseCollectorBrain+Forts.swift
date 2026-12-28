@@ -254,13 +254,13 @@ extension BaseCollectorBrain {
         default:
             break
         }
-        guard buildsForts, gameState.tankhasboat == 0, gameState.tankshells > Int32(kLowShellsThreshold) + 3 else { return }
+        guard buildsForts || !spikeSpots.isEmpty, gameState.tankhasboat == 0, gameState.tankshells > Int32(kLowShellsThreshold) + 3 else { return }
         let tank = gameState.tankposition
         // An angry pillbox fires fast at the enemy tank, and its shells hit
         // each tank on the way.
         guard !world.isOnFireLine(tank, margin: WorldModel.fireLineClearance) else { return }
         let candidates = world.pills.filter { pill in
-            pill.ownership == .friendly && pill.armorLevel >= angryMinArmour
+            pill.ownership == .friendly && pill.armorLevel >= angryMinArmour && (buildsForts || spikeSpots.contains(pill.pos))
                 && pillHeat.fireInterval(of: pill.number) > angryInterval
                 && world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) <= WorldModel.pillRange }
                 && distance(tank, pill.pos.vec2f) >= 1.5
@@ -317,7 +317,7 @@ extension BaseCollectorBrain {
         case .defending:
             return defence.map { tilePosFromVec2f(lastTankPosition) == $0.stand } ?? false
         case .navigatingToBase, .attackingBase, .retreatingToRefuel, .exploring, .escaping, .attackingPill,
-             .fightingTank, .fetchingBuilder, .repairingPill, .landingWork:
+             .fightingTank, .fetchingBuilder, .repairingPill, .spiking, .landingWork:
             return false
         }
     }

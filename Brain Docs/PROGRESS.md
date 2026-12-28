@@ -1690,6 +1690,35 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   and the attacker cannot take them with the take that the brain uses on a
   neutral pillbox.
 
+- **Spikes.** A pillbox shell hits every pillbox in its way, and it flies
+  over bases. So a friendly pillbox that stands behind an enemy pillbox, in
+  range of the enemy base, fires at the enemy tank when that tank refuels,
+  and each shell hits the enemy pillbox first. With `spikePills` 1, a tank
+  that holds a defended base keeps a spare carried pillbox. It puts it down
+  behind a live enemy pillbox that covers an enemy base, from a stand tile
+  outside the range of every hostile pillbox, because pillboxes do not fire
+  at builders. It makes the spike angry when an enemy tank comes near, and
+  the normal rules pick up the dead enemy pillbox. In the drill
+  `pill-pair-spike` with one carried pillbox and the spike kept from the
+  start, the attacker killed 0.56 of the 2 enemy pillboxes in 16 runs,
+  against 0.06 without the spike. In seed 4 the spike killed one enemy
+  pillbox, the tank put that pillbox down as a second spike, and the tank
+  ended with all three.
+
+  In 64 duels against the brain without it, the first version held −0.37 ±
+  0.18 pillboxes over the game. It started 384 spikes and placed 31: the
+  wait on the stand tile counted as stuck, so the tank dropped the spike and
+  started it again. The wait no longer counts, a dropped spike tile waits 3
+  minutes, and the tank keeps a pillbox for a spike only once a friendly
+  pillbox covers a friendly base. Then, in 64 duels each:
+
+  | Opponent | Pillboxes held over the game | Bases held over the game | Spikes started / stood |
+  |---|---|---|---|
+  | The brain without the spike | −0.16 ± 0.18 | −0.26 ± 0.41 | 57 / 23 |
+  | Pillboxes first | +0.12 ± 0.18 | +3.01 ± 0.22 | 107 / 31 |
+
+  The spike stays off by default until it wins.
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46

@@ -117,7 +117,7 @@ extension BaseCollectorBrain {
         case .navigatingToBase:
             return targetBase?.ownership == .hostile
         case .scanning, .attackingBase, .retreatingToRefuel, .refueling, .escaping, .fightingTank, .buildingBoat,
-             .angeringPill, .fetchingBuilder, .repairingPill, .landingWork, .gettingTrees, .defending, .shootingBuilder:
+             .angeringPill, .fetchingBuilder, .repairingPill, .spiking, .landingWork, .gettingTrees, .defending, .shootingBuilder:
             return false
         }
     }

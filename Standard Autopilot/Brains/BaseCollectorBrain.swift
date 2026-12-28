@@ -36,6 +36,7 @@ enum BrainState {
     case fetchingBuilder       // Driving to the builder, which cannot walk back to the tank
     case landingWork           // Opening a way to the landing tile of the own builder, or walling in that of an enemy builder
     case repairingPill         // Driving near a badly damaged friendly pillbox, so that the builder repairs it
+    case spiking               // Driving near a spike tile, so that the builder puts a pillbox there
     case gettingTrees          // Driving to forest and sending the builder for trees that a goal needs
     case defending             // Driving to a defended base or a friendly pillbox that an enemy tank threatens, and fighting from there
     case shootingBuilder       // Standing and shooting an enemy builder that is out of its tank
@@ -156,6 +157,13 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The friendly pillbox that the brain shoots to make it fire fast, and
     /// the step count at which it started.
     var angryPill: (pill: Int, startTick: Int)?
+    /// The spike that the tank sets out to place, or nil.
+    var spike: SpikePlan?
+    /// The tiles of the spikes that the tank placed. The tank makes these
+    /// pillboxes angry when an enemy tank is in their range.
+    var spikeSpots: Set<TilePos> = []
+    /// The tick before which the tank does not try a spike tile again, by tile.
+    var failedSpikes: [TilePos: Int] = [:]
     /// The step count at which the builder last left the tank, or nil while
     /// it is in the tank or dead.
     var builderOutSince: Int?
@@ -418,6 +426,10 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                 // The same drive would fail again at once.
                 pauseBuilderFetch()
             }
+            if state == .spiking, let plan = spike {
+                failedSpikes[plan.spot] = tickCount + spikeRetrySteps
+                spike = nil
+            }
             if state == .attackingPill {
                 if let attack = pillAttack, let pill = world.pill(number: attack.pill) {
                     unreachableTargets[pill.pos] = tickCount
@@ -511,6 +523,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             handleFetchingBuilder(cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .repairingPill:
             handleRepairingPill(cmd: cmd, gameState: gameState, tankTile: tankTile)
+        case .spiking:
+            handleSpiking(cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .landingWork:
             handleLandingWork(cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .gettingTrees:
@@ -819,6 +833,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             return hidingSpot?.arrivedTick == nil && calmCrossingTick == nil
         case .navigatingToBase, .exploring, .escaping, .fetchingBuilder, .repairingPill:
             return true
+        case .spiking:
+            // The tank waits on purpose on the stand tile of a spike.
+            return spike.map { tilePosFromVec2f(lastTankPosition).floatDistance(to: $0.stand) > 1 } ?? true
         case .landingWork:
             // The tank waits on purpose while the builder walls in a
             // landing tile.
@@ -870,6 +887,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             return tilePosFromVec2f(lastBuilderPosition)
         case .repairingPill:
             return repairTrip.flatMap { world.pill(number: $0.pill)?.pos }
+        case .spiking:
+            return spike?.spot
         case .landingWork:
             return landingWork?.tile
         case .gettingTrees:
@@ -961,6 +980,14 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             currentPath = nil
             replanCounter = replanInterval
             state = .repairingPill
+        } else if let plan = spikePlan(tankTile: tankTile, gameState: gameState) {
+            NSLog("[Brain] Spike for pillbox %d of player %d: a pillbox at (%d, %d) shoots through it at the base at (%d, %d)",
+                  plan.target, world.pill(number: plan.target)?.owner ?? -1, plan.spot.x, plan.spot.y, plan.base.x, plan.base.y)
+            noteRule("spike")
+            spike = plan
+            currentPath = nil
+            replanCounter = replanInterval
+            state = .spiking
         } else if let pill = besiegedPill(tankTile: tankTile), readyToAttackPills {
             NSLog("[Brain] Back to the siege of pillbox %d of player %d (armour %d)", pill.number, pill.owner, pill.armorLevel)
             noteRule("siege")

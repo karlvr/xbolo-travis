@@ -44,6 +44,8 @@ extension BaseCollectorBrain {
             return GoalKey(kind: "boat", target: nil)
         case .repairingPill:
             return GoalKey(kind: "repair", target: repairTrip?.pill)
+        case .spiking:
+            return GoalKey(kind: "spike", target: spike?.target)
         case .angeringPill:
             return GoalKey(kind: "angerPill", target: angryPill?.pill)
         case .fetchingBuilder:
