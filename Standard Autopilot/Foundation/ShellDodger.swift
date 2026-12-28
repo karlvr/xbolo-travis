@@ -91,6 +91,19 @@ struct ShellDodger {
         return !shells.isEmpty && closestApproach(shells, state: state, change: current) < hitDistance
     }
 
+    /// Returns the nearest distance in tiles between the tank and the shells
+    /// in flight towards it, for each change of speed that the tank makes
+    /// until the shells pass, without a turn: brake, keep and accelerate, in
+    /// that order. Each distance is `Float.infinity` when no shell flies
+    /// towards the tank.
+    func closestApproaches(gameState: GSRobotGameState) -> [Float] {
+        let all = UnsafeBufferPointer(start: gameState.shells, count: Int(gameState.shellscount))
+        let state = TankMotion(position: gameState.tankposition, heading: gameState.tankheading, speed: gameState.tankspeed)
+        let shells = approachingShells(all, tank: state.position)
+        if shells.isEmpty { return [.infinity, .infinity, .infinity] }
+        return [SpeedChange.brake, .keep, .accelerate].map { closestApproach(shells, state: state, change: $0) }
+    }
+
     /// Returns the speed change that makes the shells miss by the most, or nil
     /// when `current`, the speed change of the steering, already misses.
     func dodge(gameState: GSRobotGameState, current: SpeedChange) -> SpeedChange? {
