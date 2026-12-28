@@ -1657,6 +1657,28 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   goals, but they do not add a goal, so this opponent seldom attacks the
   pillboxes of the brain.
 
+- **An attacker of enemy pillboxes.** After 30 minutes, about 10 of the 16
+  pillboxes are still neutral, so a robot seldom attacks an owned pillbox.
+  Two new parameters, both off by default, make an opponent go after them:
+  `enemyPillTiles` makes a pillbox of another player count as that many
+  tiles nearer, and `besiegePills` 1 sends the tank back to the enemy
+  pillbox that it attacked last until it falls, and to refuel for it. The
+  log of a target now gives the owner of the pillbox. In 32 duels each,
+  with pillboxes first (`ratioWithOpponents` 1):
+
+  | Opponent | Pillboxes held, brain minus opponent | Pillboxes lost by the brain a game |
+  |---|---|---|
+  | `enemyPillTiles` 0 | +0.55 ± 0.36 | 0.22 |
+  | `enemyPillTiles` 150 | +0.61 ± 0.35 | 0.28 |
+  | `enemyPillTiles` 80 and siege | +0.65 ± 0.36 | 0.31 |
+  | The same, against a brain without `homeDefence`, `repairTrips` and `defendFromBuilders` | +0.66 ± 0.34 | 0.31 |
+
+  The opponent now attacks the pillboxes of the brain 2 to 3 times a game,
+  but it seldom takes one. Of about 100 attacks on them, 21 ended in a fight
+  with the brain's tank, 10 in a trip for trees, and about 13 at once,
+  because the attack refused the target. The defence rules of the brain did
+  not change its losses, so the weakness is in the attack.
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46

@@ -961,6 +961,19 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             currentPath = nil
             replanCounter = replanInterval
             state = .repairingPill
+        } else if let pill = besiegedPill(tankTile: tankTile), readyToAttackPills {
+            NSLog("[Brain] Back to the siege of pillbox %d of player %d (armour %d)", pill.number, pill.owner, pill.armorLevel)
+            noteRule("siege")
+            startPillAttack(pill)
+        } else if let pill = besiegedPill(tankTile: tankTile), tickCount - lastRatioRefuel > ratioRefuelPause,
+                  let base = usefulRefuelBase(near: tankTile) {
+            NSLog("[Brain] Refuelling for the siege of pillbox %d: %d armour and %d shells", pill.number,
+                  stocks.armour, stocks.shells)
+            lastRatioRefuel = tickCount
+            noteRule("siegeRefuel")
+            refuelBase = base
+            replanCounter = replanInterval
+            state = tankTile == base.pos ? .refueling : .retreatingToRefuel
         } else if target?.ownership != .neutral || carriesPillsToPlace, let delivery = pillDeliveryBase(tankTile: tankTile) {
             NSLog("[Brain] Taking %d pillboxes to the fort base at (%d, %d)", stocks.pills, delivery.pos.x, delivery.pos.y)
             noteRule("pillDelivery")
@@ -1238,7 +1251,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var damagedPillDistance: Float { 30 }
 
     func startPillAttack(_ pill: PillInfo) {
-        NSLog("[Brain] Target: pillbox %d at (%d, %d), armour %d", pill.number, pill.pos.x, pill.pos.y, pill.armorLevel)
+        NSLog("[Brain] Target: pillbox %d at (%d, %d), armour %d, owner %d", pill.number, pill.pos.x, pill.pos.y, pill.armorLevel, pill.owner)
         pillAttack = PillAttack(pill: pill.number)
         if pill.armorLevel > 0 { lastAttackedPill = pill.number }
         currentPath = nil
