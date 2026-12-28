@@ -567,6 +567,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             attackWatch.noteOwnWork(at: TilePos(x: Int(cmd.builderx), y: Int(cmd.buildery)), tick: tickCount)
         }
 
+        startTreesBeforePillAttack(from: stateBefore, gameState: gameState, tankTile: tankTile)
         applyForcedGoal(tankTile: tankTile)
         recordDecision(from: stateBefore, gameState: gameState, tankTile: tankTile)
 

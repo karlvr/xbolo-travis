@@ -2462,6 +2462,31 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   full stock on the way the tank seldom has fewer than 24 trees. All stay
   off.
 
+- **Trees before every pillbox attack, and forest near refuel bases.**
+  `treesBeforeAllPills` puts every new attack on a live pillbox that the
+  scan chooses through the tree check, when the tank has fewer than
+  `pillTreeStock` trees. With `treeDetourTiles` the trip goes to forest on
+  the way, else to the nearest safe forest toward the pillbox. After the
+  trip the attack goes on. Two faults kept the earlier rules from acting.
+  First, the trip on the way rejected each forest because forest tiles are
+  slow, so the path cost was always above the limit. Now the limit is
+  `treeTripMaxCost`. Second, `forestBaseTiles` looked for forest within 5
+  tiles with a builder walk from the base tile, and found none at any held
+  base. Now it looks within `builderReach`. So the forest-base row of the
+  entry above measured the rules without it. In 32 duels of 30 minutes each
+  against the brain without them (stock 24, detour 6 tiles):
+
+  | Version | Trips | Deaths, A against B | Pillboxes held over the game | Bases held over the game |
+  |---|---|---|---|---|
+  | Trees on the way | 66 | 435 against 430 | −0.10 ± 0.18 | +0.04 ± 0.46 |
+  | Trees from the nearest forest | 188 | 419 against 411 | +0.03 ± 0.18 | +0.21 ± 0.43 |
+  | On the way, forest bases 5 tiles nearer | — | 442 against 434 | −0.18 ± 0.18 | −0.00 ± 0.46 |
+  | On the way, forest bases 15 tiles nearer | — | 422 against 423 | −0.14 ± 0.18 | −0.03 ± 0.47 |
+
+  All were level. A trip for trees is about one trip in 2 games on the
+  way, or 3 a game to the nearest forest, so trees do not decide these
+  duels. All stay off.
+
 - **Shells between refuels, and pillboxes first in duels.** In 4 traced
   duels the tank left each base with a median of 39 shells and reached the
   next one about 70 seconds later with 6. Of the shells: 20% were lost at

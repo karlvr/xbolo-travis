@@ -23,6 +23,11 @@ extension BaseCollectorBrain {
     /// goal again.
     func startLivePillAttack(_ pill: PillInfo, gameState: GSRobotGameState, tankTile: TilePos) {
         let stock = Int32(TakeParameters.active.pillTreeStock)
+        if TakeParameters.active.treesBeforeAllPills > 0 {
+            // `startTreesBeforePillAttack` gets the trees after the scan.
+            startPillAttack(pill)
+            return
+        }
         if stock > 0, pill.armorLevel > 0, gameState.tanktrees < stock, TakeParameters.active.treeDetourTiles > 0 {
             startPillAttack(pill)
             if startTreeTripOnTheWay(to: pill, needed: stock, gameState: gameState, tankTile: tankTile) {
@@ -40,10 +45,34 @@ extension BaseCollectorBrain {
         startPillAttack(pill)
     }
 
+    /// Starts a trip for trees with `TakeParameters.treesBeforeAllPills`,
+    /// when the brain went from `stateBefore` (a scan) to a new attack on a
+    /// live pillbox in this step and the tank has fewer than
+    /// `TakeParameters.pillTreeStock` trees. With `treeDetourTiles` the trip
+    /// goes only to forest on the way (`startTreeTripOnTheWay`), else to the
+    /// nearest safe forest toward the pillbox. After the trip the attack
+    /// goes on. Without a trip the attack starts at once.
+    func startTreesBeforePillAttack(from stateBefore: BrainState, gameState: GSRobotGameState, tankTile: TilePos) {
+        let stock = Int32(TakeParameters.active.pillTreeStock)
+        guard TakeParameters.active.treesBeforeAllPills > 0, stock > 0, stateBefore == .scanning,
+              state == .attackingPill, gameState.tanktrees < stock, let attack = pillAttack, attack.take == nil,
+              let pill = world.pills.first(where: { $0.number == attack.pill }), pill.armorLevel > 0 else { return }
+        if TakeParameters.active.treeDetourTiles > 0 {
+            if startTreeTripOnTheWay(to: pill, needed: stock, gameState: gameState, tankTile: tankTile) {
+                noteRule("treesOnTheWay")
+            }
+        } else if startTreeTrip(needed: stock, resumesPillAttack: true, toward: pill.pos, gameState: gameState,
+                                tankTile: tankTile) {
+            NSLog("[Brain] Trees for pillbox %d first: %d trees", pill.number, gameState.tanktrees)
+            noteRule("treesForPill")
+        }
+    }
+
     /// Starts a trip for trees on the way to the pillbox `pill`, whose attack
     /// has started: to the safe forest tile that adds the least to the drive,
-    /// at most `TakeParameters.treeDetourTiles` tiles, and out of the range
-    /// of hostile pillboxes. After the trip the attack goes on. Returns true
+    /// at most `TakeParameters.treeDetourTiles` tiles in a straight line, out
+    /// of the range of hostile pillboxes, with a path that costs at most
+    /// `treeTripMaxCost`. After the trip the attack goes on. Returns true
     /// when the trip started. It does not start while the builder is out, in
     /// a boat, in the range of a hostile pillbox, or soon after a trip that
     /// failed.
@@ -66,7 +95,7 @@ extension BaseCollectorBrain {
             .prefix(treeTripCandidates)
         for forest in candidates {
             guard planPathToTarget(from: tankTile, to: forest), let path = currentPath,
-                  path.totalCost / grassPathCost <= forest.floatDistance(to: tankTile) + detour else { continue }
+                  path.totalCost <= treeTripMaxCost else { continue }
             NSLog("[Brain] Trees at (%d, %d) on the way to pillbox %d: %.1f tiles more, has %d trees", forest.x, forest.y,
                   pill.number, added(forest), gameState.tanktrees)
             treeTrip = TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, passingTreeTarget)),
@@ -110,13 +139,14 @@ extension BaseCollectorBrain {
 
     /// Returns the tiles by which `base` counts as nearer in the choice of a
     /// refuel base: `TakeParameters.forestBaseTiles` when safe forest lies
-    /// within 5 tiles of it and the tank has fewer trees than it gets on the
+    /// within `builderReach` of it and the tank has fewer trees than it gets on the
     /// way (`passingTreeTarget`), else 0. The builder gets trees there while
     /// the tank refuels.
     func forestBaseBonus(_ base: BaseInfo) -> Float {
         let bonus = TakeParameters.active.forestBaseTiles
         guard bonus > 0, stocks.trees < passingTreeTarget,
-              let forest = world.nearestForest(to: base.pos, within: 5), builderIsSafe(at: forest) else { return 0 }
+              world.forestTiles(near: base.pos, within: Int(builderReach)).contains(where: { builderIsSafe(at: $0, from: base.pos.vec2f) })
+        else { return 0 }
         return bonus
     }
 
