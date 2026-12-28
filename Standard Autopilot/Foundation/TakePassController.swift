@@ -52,6 +52,11 @@ struct TakePassSituation {
     /// The ticks since the last shot of the pillbox, or nil when the tank
     /// did not see one in this pass.
     var ticksSincePillShot: Int?
+    /// The nearest distance in tiles between the tank and the shells that
+    /// fly towards it, if the tank brakes, keeps its speed or accelerates
+    /// until the shells pass, in the order of `TakePassChoice.Drive`.
+    /// `Float.infinity` when no shell flies towards the tank.
+    var driveMisses: [Float] = [.infinity, .infinity, .infinity]
 
     /// Returns the ticks until each shell of `gameState` that flies towards
     /// the tank lands on it, from the nearest. A shell flies towards the tank
@@ -159,6 +164,12 @@ struct ClassicalTakePass: TakePassControlling {
     /// The angle in radians between the heading of a dodging tank and the
     /// direction to the pillbox.
     var dodgeAngle = TakeParameters.active.takeDodgeAngle * .pi / 180
+    /// True when the scripted pass changes its drive to the one that makes
+    /// the shells miss by the most, when its own drive lets a shell hit.
+    var modelDodge = TakeParameters.active.takeDodgeModel > 0
+    /// The distance in tiles between a shell and the centre of the tank below
+    /// which the shell hits.
+    static let hitDistance: Float = 0.6
 
     /// Returns true when the tank leaves the pillbox in `situation`: the
     /// pillbox is dead, the tank has no shells, or a hit in this pass left
@@ -187,12 +198,24 @@ struct ClassicalTakePass: TakePassControlling {
         let turn: TakePassChoice.Turn = situation.bearing > tolerance ? .left
             : situation.bearing < -tolerance ? .right : .straight
         let stopping = situation.speed * situation.speed / (2 * kTankAcceleration)
-        let drive: TakePassChoice.Drive = situation.distance - stopping > firingDistance ? .accelerate : .brake
+        var drive: TakePassChoice.Drive = situation.distance - stopping > firingDistance ? .accelerate : .brake
+        if modelDodge {
+            drive = safestDrive(situation, preferred: drive)
+        }
         return TakePassChoice(turn: turn, drive: drive, fire: situation.aimed && situation.gunReaches)
     }
 }
 
 extension ClassicalTakePass {
+    /// Returns `preferred` when it lets the shells of `situation` miss, or
+    /// else the drive that makes them miss by the most.
+    func safestDrive(_ situation: TakePassSituation, preferred: TakePassChoice.Drive) -> TakePassChoice.Drive {
+        let misses = situation.driveMisses
+        guard misses[preferred.rawValue] < Self.hitDistance else { return preferred }
+        let best = TakePassChoice.Drive.allCases.max { misses[$0.rawValue] < misses[$1.rawValue] }!
+        return misses[best.rawValue] > misses[preferred.rawValue] ? best : preferred
+    }
+
     /// Returns the keys that move the tank off the line of a shell: turn
     /// until the pillbox is `dodgeAngle` to one side of the heading, and
     /// accelerate. The tank takes the side that needs the smaller turn, and

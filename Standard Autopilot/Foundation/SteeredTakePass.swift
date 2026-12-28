@@ -177,7 +177,11 @@ struct SteeredTakePass: TakePassControlling {
         targets.bearing = normalizeAngle(base.bearing + maxTurn * outsideDeadZone(memory.held[0]))
         targets.speed = min(max(base.speed + situation.groundSpeed * outsideDeadZone(memory.held[1]), 0),
                             situation.groundSpeed)
-        return TakePassDriver.keys(to: targets, in: situation, fire: situation.aimed && situation.gunReaches)
+        var keys = TakePassDriver.keys(to: targets, in: situation, fire: situation.aimed && situation.gunReaches)
+        if classical.modelDodge {
+            keys.drive = classical.safestDrive(situation, preferred: keys.drive)
+        }
+        return keys
     }
 }
 
@@ -185,7 +189,7 @@ struct SteeredTakePass: TakePassControlling {
 /// targets of the scripted pass. Each value is scaled to about -1 to 1.
 enum SteeredTakePassFeatures {
     /// The number of inputs.
-    static let count = 24
+    static let count = 27
 
     /// Returns the inputs for `situation`, with `base`, the targets of the
     /// scripted pass, and `dodges`, true when the scripted pass dodges.
@@ -222,7 +226,7 @@ enum SteeredTakePassFeatures {
             base.bearing / (.pi / 2),
             base.speed / maxSpeed,
             dodges ? 1 : 0,
-        ]
+        ] + situation.driveMisses.map { min($0, 1.2) / 1.2 }
         assert(x.count == count)
         return x
     }

@@ -57,7 +57,7 @@ fighter = load("train_fighter", "train-fighter.py")
 # The inputs and the outputs of each shape of network. They must be
 # TakePassFeatures.count and TakePassChoice.optionCount for "keys", and
 # SteeredTakePassFeatures.count and SteeredTakePass.outputCount for "steer".
-SHAPES = {"keys": (26, 8), "steer": (24, 2)}
+SHAPES = {"keys": (26, 8), "steer": (27, 2)}
 INPUTS, OUTPUTS = SHAPES["keys"]
 # The first seed of the episodes of the check, far from the seeds of the
 # generations.

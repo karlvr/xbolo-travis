@@ -250,7 +250,8 @@ extension BaseCollectorBrain {
             aimed: aim.fire,
             gunReady: gameState.gunready,
             shellPaths: TakePassSituation.shellPaths(gameState),
-            ticksSincePillShot: pass.lastPillShotTick.map { Int(gameState.tick - $0) })
+            ticksSincePillShot: pass.lastPillShotTick.map { Int(gameState.tick - $0) },
+            driveMisses: ShellDodger().closestApproaches(gameState: gameState).reversed())
         takePassController.act(on: situation, memory: &pass.memory).apply(to: cmd)
         cmd.gunup = aim.gunup
         cmd.gundown = aim.gundown
