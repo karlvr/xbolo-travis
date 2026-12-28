@@ -86,6 +86,8 @@ def evaluate(args, networks, seeds, work):
                                                         networks[item[0]]), plan))
     out = [[] for _ in networks]
     for (n, _), r in zip(plan, results):
+        if r:
+            r["score"] = arena.score(r, args.hit_seconds)
         out[n].append(r)
     failed = sum(r is None for r in results)
     if failed * 2 > len(results):
@@ -123,6 +125,8 @@ def main():
     p.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--resume", action="store_true")
+    p.add_argument("--hit-seconds", type=float, default=0.0,
+                   help="the seconds that each hit on the tank costs in the score of a kill (default 0)")
     args = p.parse_args()
     args.params = os.path.abspath(args.params) if args.params else None
 

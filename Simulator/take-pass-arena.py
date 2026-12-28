@@ -92,17 +92,18 @@ def make_episode(seed):
     return scenario, setup
 
 
-def score(result):
+def score(result, hit_seconds=0.0):
     """Returns the score of an episode: below 1000 for a death, 1000 to 2000
     for a pillbox that still has armour, and above 2000 for a kill, less the
-    seconds that the kill took. Armour and shells left break ties."""
+    seconds that the kill took and `hit_seconds` for each hit on the tank.
+    Armour and shells left break ties."""
     if result is None:
         return 0.0
     if result["died"]:
         return 15.0 - result["pillArmour"]
     if not result["killed"]:
         return 1000.0 + 30 * (15 - result["pillArmour"]) + 0.02 * result["armour"]
-    return 2000.0 - result["seconds"] + 0.02 * result["armour"] + 0.001 * result["shells"]
+    return 2000.0 - result["seconds"] - hit_seconds * result["hits"] + 0.02 * result["armour"] + 0.001 * result["shells"]
 
 
 def play(sim, robot, seed, work, params=None, net=None):
@@ -174,6 +175,8 @@ def main():
     p.add_argument("--episodes", type=int, default=64)
     p.add_argument("--first-seed", type=int, default=1)
     p.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    p.add_argument("--hit-seconds", type=float, default=0.0,
+                   help="the seconds that each hit on the tank costs in the score of a kill (default 0)")
     args = p.parse_args()
     work = tempfile.mkdtemp(prefix="take-pass-")
     began = time.time()
@@ -184,6 +187,7 @@ def main():
     for r, s in zip(results, seeds):
         if r:
             r["pillArmour0"] = make_episode(s)[1]["pillArmour"]
+            r["score"] = score(r, args.hit_seconds)
     report(results)
     print(f"  {time.time() - began:.1f} s for {args.episodes} episodes")
     shutil.rmtree(work, ignore_errors=True)
