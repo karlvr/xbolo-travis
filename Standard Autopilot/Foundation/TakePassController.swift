@@ -167,6 +167,13 @@ struct ClassicalTakePass: TakePassControlling {
     /// True when the scripted pass changes its drive to the one that makes
     /// the shells miss by the most, when its own drive lets a shell hit.
     var modelDodge = TakeParameters.active.takeDodgeModel > 0
+    /// The angle in radians between the heading and the direction to the
+    /// pillbox while the tank drives in from beyond `approachDistance`, or 0
+    /// when the tank drives straight in.
+    var approachAngle = TakeParameters.active.takeApproachAngle * .pi / 180
+    /// The distance in tiles beyond which the tank drives in at
+    /// `approachAngle`.
+    var approachDistance = TakeParameters.active.takeApproachDistance
     /// The distance in tiles between a shell and the centre of the tank below
     /// which the shell hits.
     static let hitDistance: Float = 0.6
@@ -195,6 +202,9 @@ struct ClassicalTakePass: TakePassControlling {
         if let landing = situation.inbound.first, landing <= dodgeTicks {
             return dodge(situation)
         }
+        if approachAngle > 0 && situation.distance > approachDistance {
+            return approach(situation)
+        }
         let turn: TakePassChoice.Turn = situation.bearing > tolerance ? .left
             : situation.bearing < -tolerance ? .right : .straight
         let stopping = situation.speed * situation.speed / (2 * kTankAcceleration)
@@ -214,6 +224,20 @@ extension ClassicalTakePass {
         guard misses[preferred.rawValue] < Self.hitDistance else { return preferred }
         let best = TakePassChoice.Drive.allCases.max { misses[$0.rawValue] < misses[$1.rawValue] }!
         return misses[best.rawValue] > misses[preferred.rawValue] ? best : preferred
+    }
+
+    /// Returns the keys that drive the tank in at an angle: turn until the
+    /// pillbox is `approachAngle` to one side of the heading. The tank takes
+    /// the side that needs the smaller turn. It brakes when its speed towards
+    /// the pillbox would take it inside the firing distance.
+    func approach(_ situation: TakePassSituation) -> TakePassChoice {
+        let side: Float = situation.bearing > 0 || (situation.bearing == 0 && situation.turnSpeed < 0) ? 1 : -1
+        let error = side * approachAngle - situation.bearing
+        let turn: TakePassChoice.Turn = error > 0.1 ? .right : error < -0.1 ? .left : .straight
+        let inward = max(0, situation.speed * cosf(situation.bearing))
+        let stopping = inward * inward / (2 * kTankAcceleration)
+        let drive: TakePassChoice.Drive = situation.distance - stopping > firingDistance ? .accelerate : .brake
+        return TakePassChoice(turn: turn, drive: drive, fire: situation.aimed && situation.gunReaches)
     }
 
     /// Returns the keys that move the tank off the line of a shell: turn

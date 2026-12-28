@@ -1768,6 +1768,33 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   approach does not save time on Everard. A possible cause: the drive to the waiting
   tile may cost about as much time as the walls save.
 
+- **The second steered network, and an angled approach.** The second
+  steered run (100 generations, `--sigma 0.05`, `--hit-seconds 3`) gave the
+  network the miss distance of each drive as three more inputs. Its check
+  score stayed at 1949–1954 for all 100 generations. On the 1536 test
+  episodes, its best network has 1532 kills, 4 deaths, a mean score of
+  1948.7 and 3.4 hits for each take, level with the scripted dodge pass
+  (1949.1). In each generation, the candidates scored about 1820 on average
+  and the best about 1950, so most changes to the weights made the pass
+  worse. The log is in `Simulator/Results/take-pass-steer2-2026-12-29`.
+  - By the distance at the time of the shot, 229 of 702 hits came from shots
+    at a tank that drove straight in at 7–8 tiles (0.86 of those shots hit),
+    and 0 of 525 shots at a tank that moved across the line at that distance.
+  - `takeApproachAngle` makes the scripted pass drive in at an angle beyond
+    `takeApproachDistance`, and brake on its speed towards the pillbox. On
+    384 episodes it did not help: at 45° and 7.5 tiles, 1 death, 1945.0 and
+    3.5 hits, against 0 deaths, 1954.4 and 3.4 hits for the straight
+    approach. At 7.0 tiles, or without the brake, it had 28–47 deaths. The
+    hits at 7–8 tiles moved to 6–7 tiles. So these shells probably land
+    after the tank stops to fire, and the distance at the time of the shot
+    does not show where the tank takes the hit. `takeApproachAngle` is 0 by
+    default.
+  - The gun reaches `kMaxRange` less a margin, so the tank cannot fire from
+    farther than about 6.8 tiles and give a dodge more time.
+  - All the versions without walls take about 3.4 hits for each take. The
+    hits probably come from the time that the tank stands to fire, which no
+    dodge so far shortens.
+
 - **A steered pass network, and tests of dodges.** `SteeredTakePass`
   (`Foundation/SteeredTakePass.swift`) gives the network two outputs: a
   change of the bearing of the scripted pass (up to `takeSteerTurn`, 90°)
