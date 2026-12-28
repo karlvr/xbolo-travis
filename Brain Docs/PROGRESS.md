@@ -1679,6 +1679,17 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   because the attack refused the target. The defence rules of the brain did
   not change its losses, so the weakness is in the attack.
 
+  With `besiegePills` 1 the tank now also stays on the attack: it does not
+  leave it to defend or for a fight that it need not take. In 64 duels the
+  brain still lost 0.30 pillboxes a game, and held +0.47 ± 0.26 pillboxes
+  and +3.34 ± 0.28 bases more over the game. The opponent died 460 times
+  against 293. Of 156 attacks on the pillboxes of the brain, 71 started on a
+  full pillbox and 37 on a dead one. 28 ended in a trip for trees, 22 in a
+  fight that the tank had to take, and 47 in a sortie that ended without the
+  pillbox. The pillboxes of the brain stand in pairs that cover each other,
+  and the attacker cannot take them with the take that the brain uses on a
+  neutral pillbox.
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46

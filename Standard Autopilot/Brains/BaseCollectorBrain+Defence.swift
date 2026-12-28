@@ -185,7 +185,7 @@ extension BaseCollectorBrain {
         case .scanning, .exploring, .navigatingToBase, .attackingBase, .gettingTrees, .buildingBoat:
             break
         case .attackingPill:
-            guard !(pillAttack?.underFire ?? false) else { return }
+            guard !(pillAttack?.underFire ?? false), !isOnSiege else { return }
         case .refueling:
             guard gameState.tankarmor >= fightMinArmour else { return }
         case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .repairingPill, .landingWork, .defending:

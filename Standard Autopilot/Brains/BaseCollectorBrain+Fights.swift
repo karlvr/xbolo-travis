@@ -127,6 +127,8 @@ extension BaseCollectorBrain {
             return
         case .attackingPill where pillAttack?.underFire ?? false:
             return
+        case .attackingPill where isOnSiege && !mustFight:
+            return
         case .refueling where gameState.tankarmor < fightMinArmour:
             // A weak tank on a base stays on it and fires from there
             // (`defendBase`).

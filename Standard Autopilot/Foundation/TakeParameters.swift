@@ -512,7 +512,8 @@ struct TakeParameters: Equatable {
     /// When 1, a tank with an enemy in the game goes back to the live pillbox
     /// of another player that it attacked last, before bases and other
     /// pillboxes, until the pillbox falls. It refuels for it when it lacks the
-    /// stock. 0 turns this off.
+    /// stock, and it does not leave the attack to defend or for a fight that it
+    /// need not take. 0 turns this off.
     var besiegePills: Float
 
     /// The values that the robot ships with.

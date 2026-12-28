@@ -15,3 +15,14 @@ extension BaseCollectorBrain {
         return pill
     }
 }
+
+extension BaseCollectorBrain {
+    /// True when the siege rule is on and the tank attacks a live pillbox of
+    /// another player. A tank on a siege does not leave it to defend or for a
+    /// fight that it need not take.
+    var isOnSiege: Bool {
+        guard TakeParameters.active.besiegePills > 0, state == .attackingPill,
+              let number = pillAttack?.pill, let pill = world.pill(number: number) else { return false }
+        return pill.ownership == .hostile && pill.owner >= 0 && pill.armorLevel > 0
+    }
+}
