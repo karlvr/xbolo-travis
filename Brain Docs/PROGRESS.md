@@ -1768,6 +1768,29 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   approach does not save time on Everard. A possible cause: the drive to the waiting
   tile may cost about as much time as the walls save.
 
+- **The pass network, trained with the lane approach.** The second run
+  of `train-take-pass.py` (100 generations, from the scripted pass) used
+  a build with the lane approach, so that the training sees the fast,
+  straight entry into the range. The check score stayed between 1950 and
+  1956 until generation 80, and rose to 1964.3 at generation 90. The
+  network and the log are in `Simulator/Results/take-pass-lane-2026-12-28`.
+  Arena, 384 episodes, in the build with the lane approach:
+
+  | Version | Kills | Deaths | Mean score | Median s | Full calm s | Full angry s | Hits |
+  |---|---|---|---|---|---|---|---|
+  | The brain, with walls | 384 | 0 | 1974.3 | 29.3 | 31.4 | 31.5 | 0.6 |
+  | Scripted pass | 381 | 3 | 1949.3 | 42.1 | 50.6 | 57.2 | 3.9 |
+  | First network | 368 | 16 | 1888.9 | 26.0 | 27.1 | 47.1 | 3.9 |
+  | Second network | 382 | 2 | 1958.2 | 27.8 | 46.9 | 56.6 | 3.7 |
+
+  - The training on the lane entry removed most of the deaths: 2 against
+    16. But the second network kills full pillboxes about as slowly as the
+    scripted pass, and the first network was 20 seconds faster on calm
+    ones. The fast take of a full pillbox came only late in the run, so
+    the run may have stopped before it converged.
+  - Neither network beats the walls in the arena, so the Everard checks
+    and the duels did not run for the second network.
+
 - **A scripted dodge in the pass.** Before more training aims the
   network at shells, this test asks whether a tank can dodge a pillbox
   shell at all. With `takeDodgeTicks` above 0, the scripted pass turns
