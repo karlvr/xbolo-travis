@@ -38,8 +38,22 @@ def build_sim():
     return out.stdout.strip().splitlines()[-1]
 
 
+def robot_environment(first_env, second_env):
+    """Returns the environment of a simulator process in which the first
+    robot gets the variables `first_env` and the opponent gets `second_env`.
+    The simulator gives the opponent the variable XBOPPONENT<name> in place
+    of XB<name>, and an empty value removes the variable for the opponent."""
+    env = dict(os.environ)
+    for name in set(first_env) | set(second_env):
+        env.pop(name, None)
+        if name in first_env:
+            env[name] = first_env[name]
+        env["XBOPPONENT" + name[2:]] = second_env.get(name, "")
+    return env
+
+
 def run_one(sim, first, second, scenario, seed, run_dir, game_type, keep_trace, hidden_mines=False,
-            vary_starts=False):
+            vary_starts=False, env=None):
     """Plays one duel and returns (first deaths, first bases, second deaths,
     second bases, the holdings of the first player). The holdings
     (`gamestats.holdings`) also give the builder deaths of each player as
@@ -56,7 +70,7 @@ def run_one(sim, first, second, scenario, seed, run_dir, game_type, keep_trace, 
         command += ["--hidden-mines"]
     if vary_starts:
         command += ["--vary-starts"]
-    subprocess.run(command, capture_output=True, text=True)
+    subprocess.run(command, capture_output=True, text=True, env=env)
     if not keep_trace:
         trace = os.path.join(run_dir, "trace.jsonl")
         if os.path.exists(trace):
@@ -78,6 +92,10 @@ def main():
     p.add_argument("--b", help="the bundle of robot B (default: the Standard Autopilot next to the tool)")
     p.add_argument("--scenario", default=os.path.join(HERE, "Scenarios", "everard-duel.json"),
                    help="the scenario to play (default: Scenarios/everard-duel.json)")
+    p.add_argument("--a-env", action="append", default=[], metavar="NAME=VALUE",
+                   help="a variable such as XBSTYLE or XBTAKEPARAMS for robot A only, on both sides")
+    p.add_argument("--b-env", action="append", default=[], metavar="NAME=VALUE",
+                   help="a variable such as XBSTYLE or XBTAKEPARAMS for robot B only, on both sides")
     p.add_argument("--seeds", type=int, default=32, help="the number of seeds (default 32)")
     p.add_argument("--first-seed", type=int, default=101, help="the first seed (default 101)")
     p.add_argument("--out", help="the folder for the runs (default: a new temporary folder)")
@@ -94,11 +112,20 @@ def main():
     seeds = range(args.first_seed, args.first_seed + args.seeds)
     jobs = [(seed, "ab") for seed in seeds] + [(seed, "ba") for seed in seeds]
 
+    a_env = dict(item.split("=", 1) for item in args.a_env)
+    b_env = dict(item.split("=", 1) for item in args.b_env)
+    for name in list(a_env) + list(b_env):
+        if not name.startswith("XB") or name.startswith("XBOPPONENT"):
+            p.error(f"{name}: give a robot variable that starts with XB, such as XBSTYLE")
+
     def play(job):
         seed, order = job
         first, second = (args.a, args.b) if order == "ab" else (args.b, args.a)
+        env = None
+        if a_env or b_env:
+            env = robot_environment(a_env, b_env) if order == "ab" else robot_environment(b_env, a_env)
         return order, run_one(sim, first, second, args.scenario, seed, os.path.join(out_dir, f"{order}-{seed}"),
-                              args.game_type, args.keep_traces, args.hidden_mines, args.vary_starts)
+                              args.game_type, args.keep_traces, args.hidden_mines, args.vary_starts, env)
 
     totals = {"A": [0, 0], "B": [0, 0]}
     end_differences = []

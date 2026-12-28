@@ -1619,6 +1619,28 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   held over the game): the duels seldom reach the forest pillboxes. The
   time spent refuelling stayed at 23 to 24%.
 
+- **A pool of opponents.** `Simulator/pool.sh` plays one robot against six
+  opponents in 30-minute duels on Everard. The opponents are the tuning
+  robot with a parameter file from `Simulator/Pool` or a play style: the
+  standard brain, pillboxes first (`ratioWithOpponents` 1), a raider
+  (`holdCore` 2, `corePills` 1), the fortifier, the thief and the hunter.
+  `duel.py --a-env` and `--b-env` now give each robot its own variables in
+  both seats. The current brain against the pool, 64 games each:
+
+  | Opponent | Pillboxes held over the game | Bases held over the game | Deaths, ours against theirs |
+  |---|---|---|---|
+  | Standard | −0.00 ± 0.20 | −0.00 ± 0.43 | 429 against 429 |
+  | Pillboxes first | +0.41 ± 0.21 | +3.34 ± 0.23 | 290 against 471 |
+  | Raider | −0.01 ± 0.21 | +0.04 ± 0.42 | 409 against 437 |
+  | Fortifier | +0.16 ± 0.22 | +1.17 ± 0.40 | 352 against 442 |
+  | Thief | +2.91 ± 0.16 | +7.41 ± 0.17 | 228 against 171 |
+  | Hunter | −0.10 ± 0.18 | −0.09 ± 0.42 | 458 against 404 |
+
+  No opponent of the pool beats the brain. The brain loses only 0.2 to 0.4
+  pillboxes a game to them, and its defence rules seldom start: in 64 games,
+  8 to 66 drives to repair a pillbox and 0 to 16 drives home. So the pool
+  cannot yet measure the defence of pillboxes.
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46
