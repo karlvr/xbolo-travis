@@ -1768,6 +1768,34 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   approach does not save time on Everard. A possible cause: the drive to the waiting
   tile may cost about as much time as the walls save.
 
+- **The pass network, trained from the scripted dodge with a cost for
+  hits.** The third run of `train-take-pass.py` (100 generations) started
+  from the scripted pass with the 10-tick dodge (`takeDodgeTicks` 10,
+  `takeDodgeAngle` 90). With `--hit-seconds 3`, each hit on the tank cost
+  3 seconds in the score of a kill. The check score was 1949.2 at every
+  check, the same as the scripted dodge pass. On 1536 new arena episodes
+  (seeds from 60000), with the same hit cost:
+
+  | Version | Kills | Deaths | Mean score | Full calm s | Full angry s | Damaged s | Hits |
+  |---|---|---|---|---|---|---|---|
+  | Scripted dodge pass | 1532 | 4 | 1949.1 | 48.1 | 59.6 | 17.4 | 3.4 |
+  | Network of the second run | 1527 | 9 | 1941.0 | 49.8 | 60.3 | 18.0 | 3.5 |
+  | Network of this run | 1532 | 4 | 1949.1 | 48.1 | 59.6 | 17.4 | 3.4 |
+
+  - The network of this run plays exactly as the scripted dodge pass. Its
+    outputs never become large enough to change a key. In each generation
+    the current network scored about the same as the best candidate, and
+    the candidates scored lower on average. So each change of the keys that
+    the candidates tried cost more than it gained, and the training moved
+    the network away from all of them.
+  - The scripted dodge pass is a local optimum for this score and for
+    small changes of the weights. To find a better dodge, a run needs
+    larger steps (a larger `--sigma`), or a network with more control over
+    the keys than an addition to the scripted choice.
+  - The network of the second run did not train with the dodge, and it is
+    worse in this build: 9 deaths, 7 of them on angry pillboxes.
+  - The log is in `Simulator/Results/take-pass-dodge-2026-12-29`.
+
 - **The pass network, trained for 100 more generations.** The second run
   resumed from generation 100 and stopped at generation 200. The check
   score went above 1964 only by noise: its best was 1970.0, at generation
