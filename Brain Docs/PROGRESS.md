@@ -1641,6 +1641,22 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   8 to 66 drives to repair a pillbox and 0 to 16 drives home. So the pool
   cannot yet measure the defence of pillboxes.
 
+- **A search for a stronger opponent.** `Simulator/evolve-opponent.py`
+  changes the play style and 31 take parameters of the opponent, and plays
+  each candidate in 32 duels against the shipped brain. A candidate that
+  scores higher than the champion must win again on 32 new duels before it
+  becomes the champion. The search had 12 candidates in generation 0 and 12
+  generations of 6 mutants each: about 3,300 duels in all. The log and the
+  champion are in `Simulator/Results/opponent-search-2026-12-29`.
+
+  The champion is a hunter with low attack armour (`minArmour` 23) and a
+  high death cost (340). In 64 new duels the brain was level with it:
+  +0.08 ± 0.16 pillboxes and +0.26 ± 0.45 bases held over the game. The
+  brain lost 0.12 pillboxes a game. No candidate in the search was clearly
+  stronger than the brain. The parameters change how the robot weighs its
+  goals, but they do not add a goal, so this opponent seldom attacks the
+  pillboxes of the brain.
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46
