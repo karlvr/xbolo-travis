@@ -771,6 +771,12 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The tiles of pillboxes that the brain could not attack, and the step
     /// count before which it does not try again.
     var pillRetryAfter: [TilePos: Int] = [:]
+    /// The recent starts of agenda entries, by pillbox number.
+    var agendaStarts: [Int: AgendaStarts] = [:]
+    /// The place of the last revisit that the brain logged.
+    var lastRevisitTarget: TilePos?
+    /// The tick before which the agenda skips a pillbox, by number.
+    var agendaPausedUntil: [Int: Int] = [:]
     /// The way to get a firing spot for each pillbox, and the step count at
     /// which the brain found it. Nil means that the brain found no way.
     var attackWays: [Int: (tick: Int, way: PillAttackWay?)] = [:]
@@ -947,6 +953,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                 return
             }
         }
+
+        // Dead, weak and damaged pillboxes come before the other goals.
+        if startAgendaGoal(tankTile: tankTile, gameState: gameState) { return }
 
         // Look for the best target base. Neutral bases come first; before a
         // hostile base, the tank takes its carried pillboxes to the fort.
@@ -1957,8 +1966,13 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                 exploreTarget = target
                 exploreIsRevisit = true
                 exploreFailCount = 0
-                NSLog("[Brain] Revisiting (%d, %d), not seen for %d seconds", target.x, target.y,
-                      (explorationMemory.ticksSinceSeen(target, at: tickCount) ?? 0) / kTicksPerSec)
+                // The brain chooses its goal again each second, so the same
+                // revisit starts again and again: it logs only a new place.
+                if lastRevisitTarget != target {
+                    NSLog("[Brain] Revisiting (%d, %d), not seen for %d seconds", target.x, target.y,
+                          (explorationMemory.ticksSinceSeen(target, at: tickCount) ?? 0) / kTicksPerSec)
+                    lastRevisitTarget = target
+                }
                 if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploreByBoat) {
                     explorationMemory.noteFailure(of: chunkFor(target), at: tickCount)
                     exploreTarget = nil

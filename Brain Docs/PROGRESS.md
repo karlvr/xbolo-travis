@@ -2174,6 +2174,33 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   fewer pillboxes: the detours cost time. The hurry rule did not help. Both
   stay at the old values (`fireDanger` 2, `hurries` 0).
 
+- **An agenda of dead, weak and damaged pillboxes.** In a game against the
+  user, the brain shot neutral pillbox 8 dead beside the user's pillbox 7 at
+  4 armour, fought the user's tank, and then drove off to explore with 40
+  armour and 14 shells. The user picked up pillbox 8. Nothing brought the
+  tank back after the fight, a live pillbox needs 20 shells, and the tank
+  does not go for a dead pillbox that a live one covers. With `agenda` 1, a
+  free tank first does the best entry of an agenda, by its value less the
+  drive in tiles: a dead pillbox to pick up (100, or 50 when an enemy tank
+  is nearer), a pillbox of 8 armour or less to finish (up to 80, and 60 more
+  for each dead pillbox in its range), and a friendly pillbox of 7 armour or
+  less to repair (50, and 40 more when an enemy tank is within 15 tiles). A
+  finish needs the armour of the pillbox plus 4 shells, and 20 armour. An
+  entry that starts 4 times in a minute without a change of the armour of
+  its pillbox pauses for a minute. The drill `pill-weak-dead` puts a
+  pillbox of the opponent at 4 armour beside a dead neutral pillbox; both
+  versions take the pair in about 40 seconds, because the tournament game
+  makes the tank refuel first. In 64 duels each:
+
+  | Opponent | Pillboxes held over the game | Bases held over the game | Agenda starts |
+  |---|---|---|---|
+  | The brain without the agenda | +0.01 ± 0.20 | −0.04 ± 0.46 | 296 |
+  | Pillboxes first | +0.51 ± 0.23 | +3.38 ± 0.22 | 581 |
+
+  Against pillboxes first the brain without the agenda held +0.41 ± 0.21
+  and +0.55 ± 0.36 in earlier rounds, so the agenda is level in duels. It
+  stays off by default, and the play-test app has it on.
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46

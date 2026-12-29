@@ -1,0 +1,141 @@
+import Foundation
+
+/// One thing on the agenda of the brain: a pillbox to pick up, to finish or
+/// to repair, with what it is worth and what it costs to get there.
+struct AgendaEntry {
+    /// What the tank does for the entry.
+    enum Kind: String {
+        /// Drive over a dead pillbox to take it.
+        case pickUp = "pick up"
+        /// Shoot a weak pillbox of another player, or a neutral one, to 0.
+        case finish = "finish"
+        /// Drive near a damaged friendly pillbox so that the builder repairs it.
+        case repair = "repair"
+    }
+
+    let kind: Kind
+    /// The number of the pillbox.
+    let pill: Int
+    /// What the entry is worth, in tiles of driving.
+    let value: Float
+    /// The drive to the pillbox, in tiles.
+    let cost: Float
+
+    /// The value less the cost.
+    var score: Float { value - cost }
+}
+
+/// The starts of agenda entries for one pillbox, so that the brain stops an
+/// entry that starts again and again without progress.
+struct AgendaStarts {
+    /// The tick of the first start in the current run of starts.
+    var firstTick: Int
+    /// The armour of the pillbox at that start.
+    var armour: Int
+    /// The starts in the run.
+    var count: Int
+}
+
+extension BaseCollectorBrain {
+    /// The value of a dead pillbox, in tiles of driving.
+    var agendaDeadValue: Float { 100 }
+    /// The value of a pillbox of 0 armour that the tank must finish, in tiles.
+    /// A pillbox with more armour is worth less, down to 0 at `agendaWeakArmour`.
+    var agendaFinishValue: Float { 80 }
+    /// The armour at or below which a live pillbox is on the agenda.
+    var agendaWeakArmour: Int { 8 }
+    /// The extra value of a weak pillbox for each dead pillbox in its range:
+    /// a take gives both.
+    var agendaCoverValue: Float { 60 }
+    /// The value of a repair of a friendly pillbox, in tiles, and the extra
+    /// value when an enemy tank is near it.
+    var agendaRepairValue: Float { 50 }
+    var agendaThreatValue: Float { 40 }
+    /// The armour at or below which a friendly pillbox is on the agenda.
+    var agendaRepairArmour: Int { 7 }
+    /// The shells beyond the armour of a weak pillbox that the tank needs to
+    /// finish it.
+    var agendaShellMargin: Int { 4 }
+    /// The armour that the tank needs to finish a weak pillbox.
+    var agendaMinArmour: Int { 20 }
+    /// The starts of an entry within `agendaStartWindow` steps, without a
+    /// change of the armour of its pillbox, after which the brain pauses it.
+    var agendaMaxStarts: Int { 4 }
+    var agendaStartWindow: Int { 3000 }
+
+    /// Returns the entries of the agenda that the tank can act on now, best
+    /// first. An entry needs a reachable pillbox and the stocks for it.
+    func agendaEntries(tankTile: TilePos, gameState: GSRobotGameState) -> [AgendaEntry] {
+        let dead = world.pills.filter { $0.armorLevel == 0 }
+        var entries: [AgendaEntry] = []
+        for pill in world.pills {
+            guard unreachableTargets[pill.pos] == nil, (pillRetryAfter[pill.pos] ?? 0) <= tickCount,
+                  (agendaPausedUntil[pill.number] ?? 0) <= tickCount else { continue }
+            let cost = pill.pos.floatDistance(to: tankTile)
+            if pill.armorLevel == 0 {
+                // Another tank that is nearer will likely take it first.
+                let nearer = world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) < cost }
+                guard canPickUp(pill, from: tankTile) else { continue }
+                entries.append(AgendaEntry(kind: .pickUp, pill: pill.number,
+                                           value: agendaDeadValue * (nearer ? 0.5 : 1), cost: cost))
+            } else if pill.ownership == .hostile, pill.armorLevel > 0, pill.armorLevel <= agendaWeakArmour {
+                guard Int(stocks.shells) >= pill.armorLevel + agendaShellMargin,
+                      Int(stocks.armour) >= agendaMinArmour else { continue }
+                let covered = dead.filter { $0.number != pill.number && $0.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange }
+                let weakness = 1 - Float(pill.armorLevel) / Float(agendaWeakArmour + 1)
+                let value = agendaFinishValue * weakness + agendaCoverValue * Float(covered.count)
+                entries.append(AgendaEntry(kind: .finish, pill: pill.number, value: value, cost: cost))
+            } else if pill.ownership == .friendly, pill.armorLevel > 0, pill.armorLevel <= agendaRepairArmour,
+                      gameState.tanktrees > 0 {
+                let threatened = world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) <= 15 }
+                let value = agendaRepairValue + (threatened ? agendaThreatValue : 0)
+                entries.append(AgendaEntry(kind: .repair, pill: pill.number, value: value, cost: cost))
+            }
+        }
+        return entries.filter { $0.score > 0 }.sorted { $0.score > $1.score }
+    }
+
+    /// Starts the best entry of the agenda, when the agenda is on
+    /// (`TakeParameters.agenda`). Returns true when an entry starts.
+    func startAgendaGoal(tankTile: TilePos, gameState: GSRobotGameState) -> Bool {
+        guard TakeParameters.active.agenda > 0 else { return false }
+        for entry in agendaEntries(tankTile: tankTile, gameState: gameState) {
+            guard let pill = world.pill(number: entry.pill), noteAgendaStart(of: pill) else { continue }
+            NSLog("[Brain] Agenda: %@ pillbox %d (armour %d), value %.0f, %.0f tiles away",
+                  entry.kind.rawValue, pill.number, pill.armorLevel, entry.value, entry.cost)
+            noteRule("agenda")
+            switch entry.kind {
+            case .pickUp, .finish:
+                startPillAttack(pill)
+            case .repair:
+                lastRepairTrip[pill.number] = tickCount
+                repairTrip = (pill.number, tickCount)
+                currentPath = nil
+                replanCounter = replanInterval
+                state = .repairingPill
+            }
+            return true
+        }
+        return false
+    }
+
+    /// Counts a start of an agenda entry for `pill`. Returns false, and pauses
+    /// the entries of the pillbox for a minute, when they started too often
+    /// without a change of its armour.
+    private func noteAgendaStart(of pill: PillInfo) -> Bool {
+        if var run = agendaStarts[pill.number], tickCount - run.firstTick <= agendaStartWindow,
+           run.armour == pill.armorLevel {
+            run.count += 1
+            agendaStarts[pill.number] = run
+            if run.count > agendaMaxStarts {
+                NSLog("[Brain] Agenda: pausing pillbox %d, %d starts without progress", pill.number, run.count - 1)
+                agendaPausedUntil[pill.number] = tickCount + agendaStartWindow
+                agendaStarts[pill.number] = nil
+                return false
+            }
+        } else {
+            agendaStarts[pill.number] = AgendaStarts(firstTick: tickCount, armour: pill.armorLevel, count: 1)
+        }
+        return true
+    }
+}
