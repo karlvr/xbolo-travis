@@ -2492,6 +2492,36 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   full stock on the way the tank seldom has fewer than 24 trees. All stay
   off.
 
+- **Tree shortages, and a tree stock.** The brain now logs each spell
+  in which too few trees stop a job (`hasTrees`), without a change in
+  play. In 32 duels from seed 201 (paths past forest on against off), the
+  spells per game were: a road 2.5 against 3.6, the walls of a pillbox
+  attack 1.1 against 1.2, a carried pillbox near a base 0.25 against
+  0.39, repairs 0.38 against 0.14, pillboxes near an enemy tank or before
+  a death 0.11 against 0.28. About 1 pillbox attack in 7 went without
+  walls for lack of trees.
+
+  `treeStock` keeps a stock of trees before the tank knows what they are
+  for: the builder gets trees on the way up to the stock, and with
+  `treeStockTiles` the tank makes short trips to safe forest when it has
+  nothing more urgent, shells, half its armour, and no enemy tank within
+  15 tiles. The first version stopped next to forest and rolled into the
+  range of a pillbox, which ended each trip at once. Now the forest, the
+  path and the tiles near the tank must be out of pillbox range. In 32
+  duels of 30 minutes each against the brain without it:
+
+  | Version | Stock trips | Tree spells, A against B | Wall spells | Deaths | Pillboxes held over the game | Bases held over the game |
+  |---|---|---|---|---|---|---|
+  | Stock 32, trips of 6 tiles | 24 | 346 against 385 | 71 against 85 | 396 against 369 | +0.04 ± 0.18 | +0.01 ± 0.46 |
+  | Stock 40, trips of 6 tiles | 27 | 322 against 349 | 72 against 72 | 417 against 388 | +0.01 ± 0.19 | −0.06 ± 0.47 |
+  | Stock 32, trips of 10 tiles | 45 | 289 against 356 | 61 against 83 | 404 against 364 | +0.02 ± 0.19 | +0.02 ± 0.47 |
+  | Stock 40, without trips | 0 | 342 against 366 | 76 against 74 | 411 against 399 | +0.00 ± 0.18 | −0.08 ± 0.47 |
+
+  The stock with trips of 10 tiles cut the tree spells by a fifth and the
+  attacks without walls by a quarter, but the results stayed level, with
+  a few more deaths. Trees are not what limits these duels. The stock
+  stays off.
+
 - **Tree rules against the pool, and paths past forest in duels.** With
   `Simulator/pool.sh` (32 duels against each of the six opponents), the
   tree trips were level. The table gives the change in pillboxes held over
