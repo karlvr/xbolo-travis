@@ -103,12 +103,14 @@ extension BaseCollectorBrain {
     var treeDetourMapSteps: Int { 250 }
 
     /// Returns true when the paths of the current state may lead past
-    /// forest: the tank has fewer trees than `treeBudget`, the game has
-    /// no opponents, and the state is not a race for a base, a retreat, an
+    /// forest: the tank has fewer trees than `passingTreeTarget`, the game
+    /// has no opponents or `TakeParameters.pastTreesWithOpponents` is above
+    /// 0, and the state is not a race for a base, a retreat, an
     /// escape or a fight. In a game with opponents, duels showed that the
     /// detours cost more than the trees give.
     var routesPastTrees: Bool {
-        guard stocks.trees < treeBudget, !world.hasOpponents else { return false }
+        guard stocks.trees < passingTreeTarget,
+              !world.hasOpponents || TakeParameters.active.pastTreesWithOpponents > 0 else { return false }
         switch state {
         case .exploring:
             return true

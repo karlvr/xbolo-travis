@@ -2462,6 +2462,39 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   full stock on the way the tank seldom has fewer than 24 trees. All stay
   off.
 
+- **Tree rules against the pool, and paths past forest in duels.** With
+  `Simulator/pool.sh` (32 duels against each of the six opponents), the
+  tree trips were level. The table gives the change in pillboxes held over
+  the game against the build without the rules, against the same
+  opponent. Each change has a noise of about ±0.27.
+
+  | Opponent | Trees from the nearest forest | Trees on the way |
+  |---|---|---|
+  | standard | +0.03 | −0.10 |
+  | pillfirst | +0.26 | −0.02 |
+  | raider | +0.04 | −0.13 |
+  | fortifier | +0.06 | −0.14 |
+  | thief | +0.03 | −0.03 |
+  | hunter | −0.06 | −0.10 |
+  | Mean | +0.06 ± 0.11 | −0.09 ± 0.11 |
+
+  Bases held over the game changed by +0.08 and +0.03 a game. So other
+  opponents do not show a gain that self-play hides.
+
+  `pastTreesWithOpponents` lets `routesPastTrees` act in games with
+  opponents: while the tank has fewer trees than it wants, paths near
+  forest cost less, and the builder gets trees on the way. In 32 duels of
+  30 minutes each against the brain without it:
+
+  | Version | Deaths, A against B | Pillboxes held over the game | Defended bases | Bases held over the game |
+  |---|---|---|---|---|
+  | Paths past forest | 370 against 445 | +0.20 ± 0.18 | +0.19 ± 0.12 | +0.06 ± 0.45 |
+  | Paths past forest, stock of 40 | 383 against 435 | +0.13 ± 0.17 | +0.08 ± 0.12 | −0.01 ± 0.46 |
+
+  Paths past forest are the first tree rule with a lead, and with fewer
+  deaths, but the lead is about one noise width. It stays off until a
+  second set of seeds and the pool confirm it.
+
 - **Trees before every pillbox attack, and forest near refuel bases.**
   `treesBeforeAllPills` puts every new attack on a live pillbox that the
   scan chooses through the tree check, when the tank has fewer than
