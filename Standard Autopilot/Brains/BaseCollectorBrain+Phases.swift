@@ -32,6 +32,9 @@ struct PhasePlan {
     /// The step of the last drive to refuel for a pillbox that covers the
     /// home.
     var lastRefuelStep = -Int.max / 2
+    /// The refuel drives of the last minute to each base, by number: the step
+    /// of the first one and their count.
+    var refuelDrives: [Int: (since: Int, count: Int)] = [:]
     /// The home base where the tank waits for the builder to put a pillbox
     /// down, with the step at which the wait began.
     var placementWait: (base: Int, step: Int)?
@@ -52,6 +55,9 @@ extension BaseCollectorBrain {
     /// The steps between two drives to refuel for a pillbox that covers the
     /// home: a minute. A home base can be empty when the tank arrives.
     var secureRefuelPause: Int { 3000 }
+    /// The most drives to one base to refuel for a pillbox in a
+    /// `secureRefuelPause`.
+    var secureRefuelDrives: Int { 3 }
     /// The steps for which the tank waits on a home base for its builder to
     /// put a pillbox down: 20 seconds.
     var placementWaitSteps: Int { 1000 }
@@ -377,6 +383,10 @@ extension BaseCollectorBrain {
     /// Returns true when the estimated stocks of `base` fill the tank to the
     /// stocks for a pillbox attack.
     func readies(_ base: BaseInfo) -> Bool {
+        // The estimate can be wrong, and the way can be blocked, so after
+        // some drives in vain the base does not count for a while.
+        if let drives = phasePlan.refuelDrives[base.number], drives.count >= secureRefuelDrives,
+           tickCount - drives.since <= secureRefuelPause { return false }
         let stock = stocksOf(base, at: gameTick)
         return Float(stocks.shells) + stock.shells >= Float(pillAttackMinShells)
             && Float(stocks.armour) + stock.armour >= Float(pillAttackMinArmour)
@@ -393,6 +403,10 @@ extension BaseCollectorBrain {
     /// Sends the tank to `base` to refuel for a pillbox attack.
     private func startSecureRefuel(at base: BaseInfo, tankTile: TilePos) {
         phasePlan.lastRefuelStep = tickCount
+        var drives = phasePlan.refuelDrives[base.number] ?? (tickCount, 0)
+        if tickCount - drives.since > secureRefuelPause { drives = (tickCount, 0) }
+        drives.count += 1
+        phasePlan.refuelDrives[base.number] = drives
         NSLog("[Brain] Refuelling for a pillbox to cover the home: %d armour and %d shells", stocks.armour, stocks.shells)
         noteRule("secureRefuel")
         refuelBase = base

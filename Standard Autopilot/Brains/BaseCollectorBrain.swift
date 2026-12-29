@@ -476,7 +476,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                 startPillAttack(pill)
             }
         } else if shouldRetreat(gameState: gameState) && state != .retreatingToRefuel && state != .refueling && !underPillFire
-            && fightOrFlight.advice != .fight && !finishesWeakPill {
+            && fightOrFlight.advice != .fight && !finishesWeakPill && !isOnShelterTrip {
             transitionToRetreat(tankTile: tankTile)
         }
 
@@ -795,6 +795,12 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The covered bases near which the tank died, by number, with the step
     /// until which it does not refuel there.
     var deadlyBases: [Int: Int] = [:]
+    /// The refuel behind walls that the tank prepares now, or nil.
+    var shelter: ShelterPlan?
+    /// True while the tank gets the trees for a shelter.
+    var shelterTrip = false
+    /// The step of the last order for a wall of `shelter`.
+    var lastShelterOrder: Int?
     /// The place of the last revisit that the brain logged.
     var lastRevisitTarget: TilePos?
     /// The tick before which the agenda skips a pillbox, by number.
@@ -862,7 +868,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         case .retreatingToRefuel:
             // A tank that hides in forest, or that waits for a pillbox to
             // calm down, waits on purpose.
-            return hidingSpot?.arrivedTick == nil && calmCrossingTick == nil
+            return hidingSpot?.arrivedTick == nil && calmCrossingTick == nil && (shelter?.orders ?? 0) == 0
         case .navigatingToBase, .exploring, .escaping, .fetchingBuilder, .repairingPill:
             return true
         case .spiking:
@@ -984,6 +990,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // hostile base, the tank takes its carried pillboxes to the fort.
         let target = pickTargetBase(tankTile: tankTile)
         if startEmptyRefuel(before: target, tankTile: tankTile) { return }
+        if needsShelter(tankTile: tankTile), startShelterRefuel(gameState: gameState, tankTile: tankTile) { return }
         if startTreeTripForPills(gameState: gameState, tankTile: tankTile)
             || startTreeRefill(gameState: gameState, tankTile: tankTile) {
             noteRule("treesForGoal")
@@ -1729,6 +1736,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
 
         let distToBase = distance(gameState.tankposition, base.pos.vec2f)
 
+        if handleShelter(cmd: cmd, gameState: gameState, tankTile: tankTile) {
+            return
+        }
         if handleHiding(cmd: cmd, gameState: gameState, tankTile: tankTile) {
             return
         }
@@ -1890,6 +1900,11 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                 return
             }
 
+            if leavesFire(at: base) {
+                state = .scanning
+                return
+            }
+
             // A live pillbox that covers this base fires at the tank each time
             // that it comes. As soon as the tank can fight, it goes to take
             // that pillbox, and does not wait for a full stock under its fire.
@@ -1908,7 +1923,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             if !waitsForPill, !isPlacingPill(on: base, tankTile: tankTile) {
                 switch decision(onBase: base, tankTile: tankTile) {
                 case .stay:
-                    break
+                    if needsShelter(tankTile: tankTile), startShelterRefuel(gameState: gameState, tankTile: tankTile) { return }
                 case .goOn:
                     NSLog("[Brain] Base at (%d, %d) has nothing more to give and the tank has enough — going on", base.pos.x, base.pos.y)
                     state = .scanning
@@ -2065,6 +2080,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
 
     func resetBrainState() {
         state = .scanning
+        shelter = nil
+        shelterTrip = false
         targetBase = nil
         currentPath = nil
         refuelBase = nil

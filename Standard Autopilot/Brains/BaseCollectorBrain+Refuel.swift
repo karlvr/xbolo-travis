@@ -179,6 +179,9 @@ extension BaseCollectorBrain {
         if !readies(base), let other = readyingBase(near: tankTile) {
             return .moveTo(other)
         }
+        if given.shells < givingBaseMinimum, let other = baseWorthTheFire(near: tankTile) {
+            return .moveTo(other)
+        }
         if given.isEmpty && planner.canGoOn {
             return .goOn
         }
