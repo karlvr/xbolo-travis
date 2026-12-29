@@ -129,11 +129,13 @@ extension BaseCollectorBrain {
             builderJob = .road(tile: forest, before: world.tile(at: forest))
             send(.BUILDERTREE, to: forest, cmd: cmd)
         } else if gameState.tanktrees < passingTreeTarget, collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
-                  let forest = world.nearestForest(to: tankTile, within: Int(passingTreeReach.rounded(.up))),
-                  distance(forest.vec2f, gameState.tankposition) <= passingTreeReach,
-                  !failedRoads.contains(forest), builderIsSafe(at: forest),
+                  let (forest, spare) = passingHarvestForest(gameState: gameState, tankTile: tankTile),
                   treesNearRange || !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead) {
-            NSLog("[Brain] Builder: trees at (%d, %d) on the way", forest.x, forest.y)
+            if let spare {
+                NSLog("[Brain] Builder: trees at (%d, %d) on the way, %.1f s spare", forest.x, forest.y, spare)
+            } else {
+                NSLog("[Brain] Builder: trees at (%d, %d) on the way", forest.x, forest.y)
+            }
             builderJob = .road(tile: forest, before: world.tile(at: forest))
             send(.BUILDERTREE, to: forest, cmd: cmd)
         } else if let tile = routeMineSpot(gameState: gameState) {
@@ -141,6 +143,22 @@ extension BaseCollectorBrain {
             routeMinesLaid.insert(tile)
             send(.BUILDERMINE, to: tile, cmd: cmd)
         }
+    }
+
+    /// Returns the forest that the builder harvests while the tank drives, or
+    /// nil when there is none. With `TakeParameters.aheadTreeReach` and a
+    /// path, it is the forest of the timed harvest (`aheadHarvestForest`),
+    /// with the seconds to spare. Otherwise it is the nearest forest within
+    /// `passingTreeReach` that the builder may cut and is safe on, without a
+    /// time.
+    func passingHarvestForest(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, spare: Float?)? {
+        if TakeParameters.active.aheadTreeReach > 0, currentPath?.waypoints.isEmpty == false {
+            return aheadHarvestForest(gameState: gameState, tankTile: tankTile).map { ($0.tile, $0.spare) }
+        }
+        guard let forest = world.nearestForest(to: tankTile, within: Int(passingTreeReach.rounded(.up))),
+              distance(forest.vec2f, gameState.tankposition) <= passingTreeReach,
+              !failedRoads.contains(forest), mayHarvest(forest), builderIsSafe(at: forest) else { return nil }
+        return (forest, nil)
     }
 
     /// The times that enemy tanks must drive onto a tile before the builder
@@ -264,9 +282,10 @@ extension BaseCollectorBrain {
         } else if let mine = fortMineSpot(around: base, gameState: gameState) {
             NSLog("[Brain] Builder: mine at (%d, %d) round the base at (%d, %d)", mine.x, mine.y, base.pos.x, base.pos.y)
             send(.BUILDERMINE, to: mine, cmd: cmd)
-        } else if gameState.tanktrees < passingTreeTarget,
-                  let forest = roadSpot(from: position, forestOnly: true)
-                    ?? world.nearestForest(to: tankTile, within: Int(builderReach)),
+        } else if gameState.tanktrees < baseTreeTarget,
+                  let forest = TakeParameters.active.baseForestTiles > 0
+                    ? baseHarvestForest(tankTile: tankTile, gameState: gameState)
+                    : roadSpot(from: position, forestOnly: true) ?? world.nearestForest(to: tankTile, within: Int(builderReach)),
                   builderIsSafe(at: forest) {
             NSLog("[Brain] Builder: trees at (%d, %d)", forest.x, forest.y)
             builderJob = .road(tile: forest, before: world.tile(at: forest))
