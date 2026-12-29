@@ -2313,6 +2313,40 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
 
   Both parameters are off by default.
 
+- **Fewer deaths: a new tank has no shells.** Traced duels of the phases with
+  `readyRefuel` (12 games, 89 deaths, 7.4 a game): the enemy tank did the
+  damage in 51 deaths, a pillbox in 26, both in 9. After 29 of 83 respawns, the
+  tank died again before it had 20 shells. In one game, it died about 8 times
+  at the same base, under the fire of a neutral pillbox.
+
+  - `emptyCare`: a tank with fewer shells than this keeps its paths away from
+    the enemy tanks and refuels before its other goals. In the race for bases,
+    a neutral base still comes first.
+  - `deadlyBaseMinutes`: the tank does not go back to refuel under the fire of
+    a pillbox at a base near which it died.
+  - `breakOffHits`: the tank leaves a fight that it loses. It gave fewer
+    deaths at 2, but no gain in pillboxes or bases.
+  - With `emptyCare` 10 and `deadlyBaseMinutes` 5 (before the exception for
+    the race), 18 of 64 respawns ended before 20 shells, and pillbox deaths
+    fell from 24 to 14 in 12 games.
+
+  Against the brain without phases. The first four rows are 40 duels each,
+  seeds from 1501. The last three are 64 duels each, unseen seeds from 1701:
+
+  | Version | Pillboxes held | Covered bases held | Bases held | Deaths, ours against theirs |
+  |---|---|---|---|---|
+  | Phases with `readyRefuel` | +0.07 ± 0.25 | +0.09 ± 0.21 | −0.20 ± 0.48 | 283 / 252 |
+  | + `emptyCare` 10, `deadlyBaseMinutes` 5 | +0.30 ± 0.29 | +0.33 ± 0.21 | −0.58 ± 0.51 | 234 / 244 |
+  | + `breakOffHits` 2 as well | +0.10 ± 0.29 | +0.27 ± 0.20 | −0.70 ± 0.49 | 208 / 239 |
+  | + `breakOffHits` 3 as well | +0.14 ± 0.29 | +0.20 ± 0.22 | −0.65 ± 0.57 | 229 / 266 |
+  | Phases with `readyRefuel` | +0.28 ± 0.24 | +0.31 ± 0.18 | −0.15 ± 0.46 | 425 / 399 |
+  | + `emptyCare` 10, `deadlyBaseMinutes` 5 | +0.38 ± 0.23 | +0.38 ± 0.18 | −0.33 ± 0.47 | 373 / 411 |
+  | + `readyPillsFirst` as well | +0.42 ± 0.24 | +0.32 ± 0.18 | −1.02 ± 0.43 | 390 / 332 |
+
+  The two rules cut the deaths in both sets. Their own gain in pillboxes over
+  the phases is within the noise. All three parameters are 0 by default, and
+  default play is unchanged (4 games, the same events).
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46

@@ -302,6 +302,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                 FlightLog.shared?.recordDeath(tick: gameState.tick, player: Int(gameState.playernumber))
                 flightOverride = nil
                 world.deathSpots = Array((world.deathSpots + [lastTankTile]).suffix(maxDeathSpots))
+                noteDeathNearBase(at: lastTankTile)
                 resetBrainState()
             }
             wasAlive = false
@@ -791,6 +792,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The enemy base that a forward pillbox covers, with the step at which
     /// the pillbox stood. The tank takes this base next.
     var forwardBase: (pos: TilePos, step: Int)?
+    /// The covered bases near which the tank died, by number, with the step
+    /// until which it does not refuel there.
+    var deadlyBases: [Int: Int] = [:]
     /// The place of the last revisit that the brain logged.
     var lastRevisitTarget: TilePos?
     /// The tick before which the agenda skips a pillbox, by number.
@@ -979,6 +983,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // Look for the best target base. Neutral bases come first; before a
         // hostile base, the tank takes its carried pillboxes to the fort.
         let target = pickTargetBase(tankTile: tankTile)
+        if startEmptyRefuel(before: target, tankTile: tankTile) { return }
         if startTreeTripForPills(gameState: gameState, tankTile: tankTile)
             || startTreeRefill(gameState: gameState, tankTile: tankTile) {
             noteRule("treesForGoal")
@@ -1475,7 +1480,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     func baseUnderCalmFire(near tankTile: TilePos) -> BaseInfo? {
         let candidates = world.friendlyBases.filter { base in
             let threats = world.pillsThreatening(base.pos)
-            return !emptyBases.contains(base.number) && threats.count == 1
+            return !emptyBases.contains(base.number) && threats.count == 1 && !isDeadly(base)
                 && pillHeat.fireInterval(of: threats[0].number) >= PillHeatTracker.calmInterval
         }
         return candidates.min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
@@ -2320,7 +2325,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                           avoidingTanks: Bool = false, wallShells: Int32? = nil) -> Bool {
         replanCounter = 0
         updateTreeDetour()
-        pathfinder.tankThreats = avoidingTanks
+        pathfinder.tankThreats = avoidingTanks || isDefenceless
             ? world.enemyTanks.map { Pathfinder.TankAvoidance(position: $0.position, weight: avoidanceWeight(of: $0.player)) }
             : []
         defer { pathfinder.tankThreats = [] }

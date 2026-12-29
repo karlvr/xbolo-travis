@@ -79,8 +79,10 @@ extension BaseCollectorBrain {
     /// all the opponents together (`ChaseWatch.danger`). A robot that is the
     /// only opponent earns none, and each further opponent adds its rate, so
     /// that a game with 3 robots earns the full caution. Use it to scale a
-    /// rule that costs time to keep away from enemy tanks.
+    /// rule that costs time to keep away from enemy tanks. For a defenceless
+    /// tank (`isDefenceless`), each enemy tank earns the full caution.
     func avoidanceWeight(of player: Int) -> Float {
+        if isDefenceless { return 1 }
         return max(chaseWatch.danger(of: player), ChaseWatch.danger(ofRate: opponentsRate))
     }
 

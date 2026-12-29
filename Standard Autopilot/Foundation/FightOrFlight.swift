@@ -111,6 +111,13 @@ struct FightOrFlight {
         return hitsLeft >= enemyHitsLeft && shells >= enemyHitsLeft / Self.shellAccuracy
     }
 
+    /// True when the enemy tank can take at least
+    /// `TakeParameters.breakOffHits` hits more than the tank.
+    var isLosing: Bool {
+        let margin = TakeParameters.active.breakOffHits
+        return margin > 0 && enemyHitsLeft - hitsLeft >= margin
+    }
+
     /// Returns the hits that a retreat to the base costs when the enemy tank
     /// lands `rate` hits for each second of the way. It is 0 without an enemy
     /// that hunts.
@@ -152,6 +159,9 @@ struct FightOrFlight {
         guard let threat = threat, isHunted else { return .carryOn }
         if threat.canShoot && isAsStrong {
             return .fight
+        }
+        if isLosing && flightHits < hitsLeft - 1 {
+            return .retreat
         }
         guard armour <= retreatArmour else { return .carryOn }
         // A retreat that costs more hits than the tank has left only gives the
