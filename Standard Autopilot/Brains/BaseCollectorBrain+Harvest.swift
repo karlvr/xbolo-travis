@@ -20,10 +20,11 @@ extension BaseCollectorBrain {
     var builderWorkSeconds: Float { 0.4 }
     /// The tiles of the path ahead that the timed harvest compares.
     var aheadTreePathTiles: Int { 12 }
-    /// The seconds by which the builder may reach the path after the tank,
-    /// before the tank waits. A builder within `builderLeash` tiles keeps the
-    /// tank going.
-    var aheadTreeSlack: Float { builderLeash / BuilderForecast.walkSpeed }
+    /// The tiles within `builderLeash` that the gap between the tank and its
+    /// builder keeps free in a timed harvest, for the error of the estimate.
+    var aheadTreeMargin: Float { 0.5 }
+    /// The seconds from the order to the builder until it leaves the tank.
+    var builderStartSeconds: Float { 0.2 }
     /// The forest neighbours that a tile near a friendly base must have
     /// before the builder cuts it.
     var keptForestNeighbours: Int { 5 }
@@ -121,47 +122,99 @@ extension BaseCollectorBrain {
     /// Returns the forest that the builder harvests while the tank drives,
     /// with `TakeParameters.aheadTreeReach`, or nil when there is none. The
     /// forest lies within that many tiles of the tank, and the builder may
-    /// cut it (`mayHarvest`), can walk to it and is safe on it. For each
-    /// forest the brain compares two times for each of the next
-    /// `aheadTreePathTiles` tiles of the path: the walk of the builder to the
-    /// forest, its work and its walk on to the tile, against the drive of the
-    /// tank to the tile at top speed. A forest qualifies when the builder
-    /// reaches some tile at most `aheadTreeSlack` seconds after the tank.
-    /// The builder walks as fast on grass as on road, so it gains on a tank
-    /// off road, and it does not gain on a tank on road. The best rank
-    /// (`harvestRank`) comes first, and then the least delay.
+    /// cut it (`mayHarvest`), can walk to it and is safe on it.
+    ///
+    /// The tank waits as soon as its builder is more than `builderLeash`
+    /// tiles away. So the brain moves the tank along the next
+    /// `aheadTreePathTiles` tiles of its path at top speed, and the builder
+    /// to the forest at its walk speed on the terrain, through its start and
+    /// its work. A forest qualifies when the gap between them stays within
+    /// `builderLeash` less `aheadTreeMargin` tiles until the work ends. After
+    /// the work the builder walks after the tank, and it closes the gap off
+    /// road. Top speed is the most that the tank can drive, so the gap is
+    /// never larger than the estimate. The best rank (`harvestRank`) comes
+    /// first, and then the smallest gap. The spare is the margin in tiles to
+    /// the leash.
     func aheadHarvestForest(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, spare: Float)? {
         let reach = TakeParameters.active.aheadTreeReach
         guard reach > 0, let waypoints = currentPath?.waypoints, !waypoints.isEmpty else { return nil }
         let here = waypoints.firstIndex(of: tankTile)
             ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
-        var ahead: [(tile: TilePos, seconds: Float)] = []
-        var seconds: Float = 0
-        var previous = gameState.tankposition
+        var route: [(position: Vec2f, seconds: Float)] = [(gameState.tankposition, 0)]
         for tile in waypoints[min(here + 1, waypoints.count)..<min(here + 1 + aheadTreePathTiles, waypoints.count)] {
             let speed = world.tankSpeed(on: tile)
             guard speed > 0 else { break }
-            seconds += distance(previous, tile.vec2f) / speed
-            previous = tile.vec2f
-            ahead.append((tile, seconds))
+            let last = route[route.count - 1]
+            route.append((tile.vec2f, last.seconds + distance(last.position, tile.vec2f) / speed))
         }
-        guard !ahead.isEmpty else { return nil }
+        func tankPosition(at seconds: Float) -> Vec2f {
+            guard let next = route.firstIndex(where: { $0.seconds >= seconds }) else { return route[route.count - 1].position }
+            guard next > 0 else { return route[0].position }
+            let a = route[next - 1], b = route[next]
+            let t = (seconds - a.seconds) / max(b.seconds - a.seconds, 0.001)
+            return Vec2f(x: a.position.x + (b.position.x - a.position.x) * t, y: a.position.y + (b.position.y - a.position.y) * t)
+        }
+        let limit = builderLeash - aheadTreeMargin
         let radius = Int(reach.rounded(.up))
-        var best: (tile: TilePos, rank: Int, spare: Float)?
+        var best: (tile: TilePos, rank: Int, gap: Float)?
         for dy in -radius...radius {
             for dx in -radius...radius {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 guard distance(spot.vec2f, gameState.tankposition) <= reach, world.tile(at: spot) == .forestTile,
                       !failedRoads.contains(spot), mayHarvest(spot) else { continue }
-                let out = builderWalkSeconds(from: gameState.tankposition, to: spot.vec2f) + builderWorkSeconds
-                let spare = ahead.map { $0.seconds + aheadTreeSlack - out - builderWalkSeconds(from: spot.vec2f, to: $0.tile.vec2f) }.max()!
-                guard spare >= 0 else { continue }
                 let rank = harvestRank(spot)
-                if let current = best, (current.rank, -current.spare) <= (rank, -spare) { continue }
+                if let current = best, current.rank < rank { continue }
+                // The builder walks to the forest, and stays there for its work.
+                let walk = builderWalkSeconds(from: gameState.tankposition, to: spot.vec2f)
+                let start = builderStartSeconds
+                var gap: Float = 0
+                for step in 1...4 {
+                    let seconds = (start + walk) * Float(step) / 4
+                    let walked = max(seconds - start, 0) / max(walk, 0.001)
+                    let builder = Vec2f(x: gameState.tankposition.x + (spot.vec2f.x - gameState.tankposition.x) * walked,
+                                        y: gameState.tankposition.y + (spot.vec2f.y - gameState.tankposition.y) * walked)
+                    gap = max(gap, distance(builder, tankPosition(at: seconds)))
+                }
+                gap = max(gap, distance(spot.vec2f, tankPosition(at: start + walk + builderWorkSeconds)))
+                guard gap <= limit else { continue }
+                if let current = best, current.rank == rank, current.gap <= gap { continue }
                 guard world.builderCanWalk(from: gameState.tankposition, to: spot), builderIsSafe(at: spot) else { continue }
-                best = (spot, rank, spare)
+                best = (spot, rank, gap)
             }
         }
-        return best.map { ($0.tile, $0.spare) }
+        return best.map { ($0.tile, builderLeash - $0.gap) }
+    }
+
+    /// Returns forest near a hostile base for the builder to cut, with that
+    /// base, or nil when there is none. With `TakeParameters.deforestTiles`,
+    /// the builder cuts the forest within that many tiles of a hostile base,
+    /// so that an enemy builder at the base has fewer trees and the forest
+    /// grows back late. It cuts whatever trees the tank has: the tank drops
+    /// the trees above its limit. The forest is unmined and within
+    /// `builderReach` of the tank, and the builder can walk to it and is
+    /// safe on it. Lone tiles and edges come first, because the grass that
+    /// they leave grows back last, and then the tiles nearest to the base.
+    func deforestSpot(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, base: TilePos)? {
+        let tiles = TakeParameters.active.deforestTiles
+        guard tiles > 0, world.hasOpponents else { return nil }
+        let bases = world.bases.filter { $0.ownership == .hostile && $0.pos.floatDistance(to: tankTile) <= builderReach + tiles }
+        guard !bases.isEmpty else { return nil }
+        let radius = Int(builderReach)
+        var best: (tile: TilePos, base: TilePos, neighbours: Int, distance: Float)?
+        for dy in -radius...radius {
+            for dx in -radius...radius {
+                let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
+                guard spot.floatDistance(to: tankTile) <= builderReach, world.tile(at: spot) == .forestTile,
+                      !failedRoads.contains(spot),
+                      let base = bases.min(by: { $0.pos.floatDistance(to: spot) < $1.pos.floatDistance(to: spot) }) else { continue }
+                let d = base.pos.floatDistance(to: spot)
+                guard d <= tiles else { continue }
+                let neighbours = forestNeighbours(of: spot)
+                if let current = best, (current.neighbours, current.distance) <= (neighbours, d) { continue }
+                guard world.builderCanWalk(from: gameState.tankposition, to: spot), builderIsSafe(at: spot) else { continue }
+                best = (spot, base.pos, neighbours, d)
+            }
+        }
+        return best.map { ($0.tile, $0.base) }
     }
 }

@@ -119,6 +119,13 @@ extension BaseCollectorBrain {
             NSLog("[Brain] Builder: mine at (%d, %d) next to an enemy base", tile.x, tile.y)
             noteEnemyBaseMine(at: tile)
             send(.BUILDERMINE, to: tile, cmd: cmd)
+        } else if collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
+                  !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead),
+                  let cut = deforestSpot(gameState: gameState, tankTile: tankTile) {
+            NSLog("[Brain] Builder: cut the forest at (%d, %d) near the enemy base at (%d, %d), %d trees", cut.tile.x, cut.tile.y,
+                  cut.base.x, cut.base.y, gameState.tanktrees)
+            builderJob = .road(tile: cut.tile, before: world.tile(at: cut.tile))
+            send(.BUILDERTREE, to: cut.tile, cmd: cmd)
         } else if let forest = forestUnderWay(tankTile: tankTile), gameState.tanktrees < Int32(kMaxTrees) - 1,
                   collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
                   !failedRoads.contains(forest), builderIsSafe(at: forest),
@@ -132,7 +139,8 @@ extension BaseCollectorBrain {
                   let (forest, spare) = passingHarvestForest(gameState: gameState, tankTile: tankTile),
                   treesNearRange || !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead) {
             if let spare {
-                NSLog("[Brain] Builder: trees at (%d, %d) on the way, %.1f s spare", forest.x, forest.y, spare)
+                NSLog("[Brain] Builder: trees at (%d, %d) on the way, %.1f tiles spare, %.1f away", forest.x, forest.y, spare,
+                      distance(forest.vec2f, gameState.tankposition))
             } else {
                 NSLog("[Brain] Builder: trees at (%d, %d) on the way", forest.x, forest.y)
             }
@@ -148,7 +156,7 @@ extension BaseCollectorBrain {
     /// Returns the forest that the builder harvests while the tank drives, or
     /// nil when there is none. With `TakeParameters.aheadTreeReach` and a
     /// path, it is the forest of the timed harvest (`aheadHarvestForest`),
-    /// with the seconds to spare. Otherwise it is the nearest forest within
+    /// with the tiles to spare. Otherwise it is the nearest forest within
     /// `passingTreeReach` that the builder may cut and is safe on, without a
     /// time.
     func passingHarvestForest(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, spare: Float?)? {
