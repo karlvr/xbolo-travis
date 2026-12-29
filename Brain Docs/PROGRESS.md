@@ -2491,9 +2491,17 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   | Paths past forest | 370 against 445 | +0.20 ± 0.18 | +0.19 ± 0.12 | +0.06 ± 0.45 |
   | Paths past forest, stock of 40 | 383 against 435 | +0.13 ± 0.17 | +0.08 ± 0.12 | −0.01 ± 0.46 |
 
-  Paths past forest are the first tree rule with a lead, and with fewer
-  deaths, but the lead is about one noise width. It stays off until a
-  second set of seeds and the pool confirm it.
+  The lead did not hold on new seeds. In 32 more duels from seed 201,
+  paths past forest gave −0.04 ± 0.19 pillboxes and −0.61 ± 0.44 bases
+  held over the game, with 428 deaths against 449. Against the pool, the
+  change in pillboxes held over the game against the run without the rule
+  was +0.20 (standard), +0.17 (pillfirst), +0.19 (raider), −0.29
+  (fortifier), −0.17 (thief) and +0.37 (hunter): a mean of +0.08 ± 0.11.
+  Bases held changed by +0.02 a game. The tank died less often against
+  five of the six opponents, for example 362 deaths against 428 when the
+  opponent is hunter. So the rule is level on pillboxes and bases, and it
+  costs fewer deaths. It is now on by default (`pastTreesWithOpponents`
+  1), for play tests against people.
 
 - **Trees before every pillbox attack, and forest near refuel bases.**
   `treesBeforeAllPills` puts every new attack on a live pillbox that the
