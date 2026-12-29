@@ -174,6 +174,11 @@ extension BaseCollectorBrain {
         if needs.isEmpty || (given.armour >= needs.armour && given.shells >= needs.shells) {
             return .stay
         }
+        // A tank that refuels for a pillbox attack goes to a base that has
+        // enough for one.
+        if !readies(base), let other = readyingBase(near: tankTile) {
+            return .moveTo(other)
+        }
         if given.isEmpty && planner.canGoOn {
             return .goOn
         }
@@ -194,7 +199,9 @@ extension BaseCollectorBrain {
     /// Returns a base that is better than `base` for a tank on its way to
     /// `base`, or nil. A base is better when its refuel cost is lower by
     /// `refuelSwitchMargin`. With `TakeParameters.leaveDrainedBases`, only a
-    /// base that can give (`canGive`) is better. The tank learns the stocks of a base when it
+    /// base that can give (`canGive`) is better. While the tank refuels for a
+    /// pillbox attack, a base that does not ready it (`readies`) is not better
+    /// than one that does. The tank learns the stocks of a base when it
     /// comes within 8 tiles, so a base that the tank passes can turn out to
     /// have more or less than the estimate.
     func betterBase(than base: BaseInfo, near tankTile: TilePos) -> BaseInfo? {
@@ -202,6 +209,7 @@ extension BaseCollectorBrain {
         let ranking = rankedRefuelBases(near: tankTile)
         guard let current = ranking.first(where: { $0.base.number == base.number }),
               let best = ranking.first(where: { !leavesDrained || $0.base.number == base.number || canGive($0.base) }),
+              !(refuelsForAttack && readies(base) && !readies(best.base)),
               best.base.number != base.number,
               best.cost + refuelSwitchMargin < current.cost else { return nil }
         return best.base

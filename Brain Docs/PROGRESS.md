@@ -2273,6 +2273,46 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     attack at 25 armour, fewer fights, or the agenda.
   - The scenario `everard-duel-50` is the duel of 50 minutes.
 
+- **Why the tank takes so few pillboxes: the enemy, not the take.** Traced
+  duels of the best version of the phases, after minute 6 (24 minutes a
+  game):
+
+  | | Against the previous brain | Alone (12 games, no phases) |
+  |---|---|---|
+  | Pillboxes taken in 30 minutes | 3.8 | 13.8 |
+  | Shells gained in a game | 389 | 435 |
+  | Shells used on pillboxes | 83 | 287 |
+  | Shells lost in deaths | 106 (7.1 deaths) | 29 (1.2 deaths) |
+  | Minutes in pillbox attacks | 4.0 | 14.6 |
+  | Minutes on the way to or at enemy bases | 6.6 | 0 |
+  | Minutes that the tank refuels or drives to refuel | 9.4 | 5.4 |
+
+  - The supply is enough: the bases of the player hold about 355 unused
+    shells. In the user's games, the user got about 145 shells each 10
+    minutes, against 103 for the robot.
+  - A tank with 40 armour and 10 to 19 shells left an empty base as ready
+    ("goOnShells" is 10), but an attack needs 20 shells, so it explored: 22
+    short runs a game. `readyRefuel` sends it to a base that can fill it, and
+    keeps it from a change to a nearer empty base on the way. The choices to
+    explore during the second phase fell from 16.7 to 1.4 a game, and the
+    duels stayed level.
+  - `readyPillsFirst` takes a pillbox before a quick raid when the tank has
+    the stocks. With a race of 3 minutes the tank took 5.9 pillboxes a game,
+    but it lost bases, and the enemy took 1.4 of its pillboxes.
+
+  40 duels each, seeds from 1001, against the brain without phases:
+
+  | Version | Pillboxes held | Bases held |
+  |---|---|---|
+  | The best version of the phases | +0.23 ± 0.25 | −0.22 ± 0.61 |
+  | + `readyRefuel` | +0.07 ± 0.26 | −0.38 ± 0.60 |
+  | + `readyRefuel`, `readyPillsFirst` | +0.15 ± 0.25 | −0.75 ± 0.56 |
+  | + `readyRefuel`, raids within 60 tiles | +0.05 ± 0.22 | −0.21 ± 0.62 |
+  | + `readyRefuel`, race of 3 minutes | +0.30 ± 0.27 | −1.42 ± 0.53 |
+  | + `readyRefuel`, `readyPillsFirst`, race of 3 minutes | −0.12 ± 0.31 | −2.18 ± 0.48 |
+
+  Both parameters are off by default.
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46

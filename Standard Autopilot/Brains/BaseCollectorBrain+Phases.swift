@@ -328,7 +328,12 @@ extension BaseCollectorBrain {
             return true
         }
         if let target, target.ownership == .neutral, target.pos.floatDistance(to: tankTile) <= nearBaseTiles { return false }
-        if let raid = cheapRaid(tankTile: tankTile) {
+        let open = openHomeBases
+        let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true, where: { pill in
+            open.contains { $0.pos.floatDistance(to: pill.pos) <= self.homePillReach }
+        }) ?? pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true)
+        if !(pill != nil && readyToAttackPills && TakeParameters.active.readyPillsFirst > 0),
+           let raid = cheapRaid(tankTile: tankTile) {
             NSLog("[Brain] Quick raid on the enemy base at (%d, %d): about %.0f armour, no enemy tank near", raid.pos.x,
                   raid.pos.y, hostileArmour.armour(of: raid.number, at: gameTick) ?? BaseArmourEstimates.maxArmour)
             noteRule("cheapRaid")
@@ -337,14 +342,17 @@ extension BaseCollectorBrain {
             state = .navigatingToBase
             return true
         }
-        let open = openHomeBases
-        let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true, where: { pill in
-            open.contains { $0.pos.floatDistance(to: pill.pos) <= self.homePillReach }
-        }) ?? pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true)
         if let pill {
             NSLog("[Brain] Pillbox %d to cover the home: %d home bases without cover", pill.number, open.count)
             noteRule("securePill")
             startLivePillAttack(pill, gameState: gameState, tankTile: tankTile)
+            return true
+        }
+        // A tank with too few shells or too little armour for an attack goes to
+        // a base that gives it enough. Below the stocks for an attack it can
+        // do nothing else for the home.
+        if let base = readyingBase(near: tankTile) {
+            startSecureRefuel(at: base, tankTile: tankTile)
             return true
         }
         guard !readyToAttackPills, world.pills.contains(where: { $0.ownership == .hostile && $0.armorLevel > 0 }),
@@ -354,12 +362,41 @@ extension BaseCollectorBrain {
         // it adds shells to the player's supply.
         if let target, target.ownership == .neutral,
            baseTargetCost(target, from: tankTile) <= base.pos.floatDistance(to: tankTile) { return false }
+        startSecureRefuel(at: base, tankTile: tankTile)
+        return true
+    }
+
+    /// True when the tank refuels for a pillbox attack
+    /// (`TakeParameters.readyRefuel`): it covers its home, lacks the stocks
+    /// for an attack, and a live hostile pillbox is left.
+    var refuelsForAttack: Bool {
+        TakeParameters.active.readyRefuel > 0 && isSecuringHome && !readyToAttackPills
+            && world.pills.contains { $0.ownership == .hostile && $0.armorLevel > 0 }
+    }
+
+    /// Returns true when the estimated stocks of `base` fill the tank to the
+    /// stocks for a pillbox attack.
+    func readies(_ base: BaseInfo) -> Bool {
+        let stock = stocksOf(base, at: gameTick)
+        return Float(stocks.shells) + stock.shells >= Float(pillAttackMinShells)
+            && Float(stocks.armour) + stock.armour >= Float(pillAttackMinArmour)
+    }
+
+    /// Returns the base with the lowest refuel cost that readies the tank for
+    /// a pillbox attack, or nil when the tank does not refuel for one or no
+    /// base has enough. The base under the tank does not count.
+    func readyingBase(near tankTile: TilePos) -> BaseInfo? {
+        guard refuelsForAttack else { return nil }
+        return rankedRefuelBases(near: tankTile).first { $0.base.pos != tankTile && readies($0.base) }?.base
+    }
+
+    /// Sends the tank to `base` to refuel for a pillbox attack.
+    private func startSecureRefuel(at base: BaseInfo, tankTile: TilePos) {
         phasePlan.lastRefuelStep = tickCount
         NSLog("[Brain] Refuelling for a pillbox to cover the home: %d armour and %d shells", stocks.armour, stocks.shells)
         noteRule("secureRefuel")
         refuelBase = base
         replanCounter = replanInterval
         state = tankTile == base.pos ? .refueling : .retreatingToRefuel
-        return true
     }
 }
