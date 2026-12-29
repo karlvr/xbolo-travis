@@ -2608,6 +2608,42 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   full stock on the way the tank seldom has fewer than 24 trees. All stay
   off.
 
+- **A timed harvest on the way, trees on bases and care of forest.**
+  With `aheadTreeReach`, the builder chooses its forest on the way by
+  time. For each forest within that many tiles, it adds its walk there by
+  the terrain, 0.4 seconds of work and its walk on to one of the next 12
+  tiles of the path, and compares that with the drive of the tank to the
+  same tile at top speed. A forest qualifies when the builder is at most
+  `builderLeash` tiles of walk late, so on road it leaves the trees. With
+  `baseTreeFill`, the builder gets trees up to 40 while the tank waits on a
+  friendly base. With `baseForestTiles`, it cuts forest within that many
+  tiles of a friendly base only where at least 5 of the 8 neighbours are
+  forest, because the engine grows a tree (about every 5 seconds with 2
+  players) on the grass with the most forest neighbours. Near hostile bases
+  it cuts lone tiles and edges first. All are off by default.
+
+  On Everard Island no refuel base has forest within the reach of the
+  builder: in 3 games the tank refuelled for about 20% of the game, mostly
+  with fewer than 32 trees, and the nearest forest was always more than 10
+  tiles away. So the base rules act almost never in these duels (0 to 12
+  base harvests in 32 games).
+
+  64 duels of 30 minutes against the brain without the rules:
+
+  | Version | Our deaths, against theirs | Pillboxes held | Bases held |
+  |---|---|---|---|
+  | Timed, 5 tiles | 419 against 395 | −0.07 ± 0.18 | −0.17 ± 0.43 |
+  | Timed, 8 tiles | 439 against 404 | +0.07 ± 0.17 | +0.09 ± 0.41 |
+  | Timed, 5 tiles, both base rules | 388 against 402 | +0.03 ± 0.18 | +0.19 ± 0.43 |
+
+  In the 32 games where our tank was robot A, the timed harvest made about
+  as many harvests (547 to 633 against 527 to 555), and the tank died with
+  more trees (11.7 to 13.4 against 9.8 to 11.4) and had 15 to 25% fewer
+  tree shortages. But the waits for the builder after tree work went up,
+  from 10 to 12 seconds a game to 13 to 15. The time model assumes that
+  the tank keeps its path at top speed, and the slack of a leash may be
+  too large. All versions are level. The rules stay off.
+
 - **When a trip for trees pays: branch trials.** `Simulator/tree-branch.py`
   replays recorded games to decisions at which a short trip for trees is
   possible (`treeStock` in the options of the decision record: the tank
