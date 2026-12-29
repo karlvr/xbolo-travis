@@ -718,6 +718,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var treeTrip: TreeTrip?
     /// The step count before which the brain does not start a trip for trees.
     var treeTripBlockedUntil = 0
+    /// The step before which no stock trip for trees starts (see `startTreeStockTrip`).
+    var treeStockBlockedUntil = 0
     /// The tiles within `treeDetourRadius` of forest, and the step count at
     /// which the brain made the map. Nil before the first map.
     var nearForest: [Bool]?
@@ -970,6 +972,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             || startTreeRefill(gameState: gameState, tankTile: tankTile) {
             noteRule("treesForGoal")
             // The builder needs trees to put the carried pillboxes down.
+        } else if startTreeStockTrip(gameState: gameState, tankTile: tankTile) {
+            noteRule("treeStock")
         } else if let pill = nearDeadPill(tankTile: tankTile) {
             NSLog("[Brain] Dead pillbox %d near — picking it up", pill.number)
             noteRule("nearDeadPill")

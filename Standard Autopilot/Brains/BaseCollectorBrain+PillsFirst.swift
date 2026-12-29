@@ -152,9 +152,11 @@ extension BaseCollectorBrain {
 
     /// The trees up to which the builder gets trees next to the tank on the
     /// way: a full stock with `TakeParameters.greedyTrees`, else the tree
-    /// budget.
+    /// budget, and at least the tree stock while `TakeParameters.treeStock`
+    /// is above 0.
     var passingTreeTarget: Int32 {
-        TakeParameters.active.greedyTrees > 0 ? Int32(kMaxTrees) - 1 : treeBudget
+        let target = TakeParameters.active.greedyTrees > 0 ? Int32(kMaxTrees) - 1 : treeBudget
+        return TakeParameters.active.treeStock > 0 ? max(target, treeStockTarget) : target
     }
 
     /// Returns a tile next to an enemy base for a mine of the builder, or nil
