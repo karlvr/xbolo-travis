@@ -2347,6 +2347,43 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   the phases is within the noise. All three parameters are 0 by default, and
   default play is unchanged (4 games, the same events).
 
+- **Where the bases go, and refuelling at a covered base.** Traced duels of
+  the phases (24 games): each side took about 21 bases a game from the other
+  and lost as many. The median hold of an uncovered base was 43 to 50
+  seconds. The phases lost 1.67 uncovered bases for each 10 base-minutes,
+  against 0.12 covered ones. Each placed pillbox already covered a base, so
+  the number of pillboxes limits the cover, not their places.
+
+  - The tank spent 3.1 of its 5.4 minutes a game on bases at bases with less
+    than 10 armour. In 34 waits of 15 seconds or more at an empty base, no
+    other open base of the player had 15 shells, but it nearly always held
+    full bases that a live pillbox covers.
+  - `calmRefuelTiles`: a tank with few shells and at least 30 armour refuels
+    at such a base while the pillbox is calm. It leaves with 30 shells, or at
+    20 armour. A base gives armour faster than a calm pillbox takes it.
+  - `shelterWalls` (the user's idea): the builder puts walls between the
+    pillbox and the base while the tank waits out of range, and then a weak
+    tank refuels behind them. The far wall goes up first, because the near one
+    stops the builder. The tank first gets the trees when it has too few. In 60
+    games, 10 shelters were planned and 7 stood.
+  - Repeated refuel drives: the estimate of a base's stocks can be wrong, or
+    the way can be blocked, and the tank started the same drive up to 404
+    times in a game. After 3 drives in a minute, the base does not count for a
+    minute. This needs `readyRefuel`.
+
+  Against the brain without phases, unseen seeds from 2201, 64 duels each:
+
+  | Version | Pillboxes held | Covered bases held | Bases held | Deaths, ours against theirs |
+  |---|---|---|---|---|
+  | Before (`emptyCare` 10, `deadlyBaseMinutes` 5) | +0.10 ± 0.21 | +0.23 ± 0.14 | −0.30 ± 0.40 | 354 / 421 |
+  | + `calmRefuelTiles` 30, `shelterWalls` 2 | +0.17 ± 0.18 | +0.20 ± 0.13 | −0.38 ± 0.40 | 356 / 413 |
+  | + `cheapRaidTiles` 80 as well | +0.19 ± 0.17 | +0.21 ± 0.13 | −0.16 ± 0.40 | 343 / 463 |
+
+  The differences between the versions are within the noise. In the screens (40
+  duels each), `calmRefuelTiles` alone gave −0.48 ± 0.50 bases, and
+  `emptyCare` 5 instead of 10 gave −0.42 ± 0.54 and more deaths. The new values
+  are 0 by default, and default play was unchanged (4 games, the same events).
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46
@@ -2607,6 +2644,44 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   (siege, ratio, guard), which do not use `startLivePillAttack`, and with a
   full stock on the way the tank seldom has fewer than 24 trees. All stay
   off.
+
+- **A timed harvest that keeps the builder on its leash, and
+  deforestation near enemy bases.** In the first timed harvest, 40 to 50%
+  of the harvests with less than 1.3 seconds to spare came before a wait.
+  The tank waits as soon as its builder is more than `builderLeash` tiles
+  away, at any moment, but the check asked only whether the builder caught
+  up at the end. Now the brain moves the tank along its path at top speed
+  and the builder at its walk speed, through its start (0.2 s) and its
+  work, and takes a forest only when the gap stays within 3.5 tiles until
+  the work ends. With `deforestTiles`, the builder cuts forest within that
+  many tiles of a hostile base when the tank passes, whatever trees the
+  tank has (the tank drops the trees above 40), lone tiles and edges
+  first. Both are off by default.
+
+  On Everard Island, the bases at (86, 110) and (174, 122) have 122 and
+  50 forest tiles within 8 tiles. The other bases have at most 1. Each
+  tank holds those two bases about half the time, but pillboxes cover them
+  (pillboxes 7 and 8 at 2 tiles, pillbox 3 at 7 tiles), so in 128 games
+  the tanks refuelled there only once.
+
+  64 duels of 30 minutes against the brain without the rules. The harvests
+  and waits are from the 32 games in which our tank was robot A, against
+  the opponent:
+
+  | Version | Pillboxes held | Bases held | Harvests a game | Waits after tree work |
+  |---|---|---|---|---|
+  | Timed, 5 tiles | −0.01 ± 0.17 | −0.15 ± 0.44 | 14.2 against 17.1 | 8.8 s against 11.2 s |
+  | Timed, 8 tiles | −0.05 ± 0.19 | −0.05 ± 0.47 | 17.0 against 13.7 | 11.0 s against 10.7 s |
+  | Timed, 5 tiles, both base rules | +0.05 ± 0.19 | +0.47 ± 0.45 | 13.2 against 16.5 | 9.0 s against 12.2 s |
+  | Deforestation, 10 tiles | −0.18 ± 0.18 | −0.44 ± 0.50 | — | 23.7 s against 11.0 s |
+  | Deforestation, timed 5 tiles, both base rules | −0.10 ± 0.17 | −0.01 ± 0.45 | — | 26.6 s against 13.4 s |
+
+  The 5-tile timing cut the waits right after a harvest from 3.4 to 1.4
+  seconds a game, but the tank made fewer harvests. The builder cut about
+  9 forest tiles a game near enemy bases, mostly at (174, 122) and
+  (139, 125). That doubled the waits for the builder, and the tree
+  shortages of the enemy did not clearly rise. All versions are within the
+  noise, and deforestation leans to a loss. The rules stay off.
 
 - **A timed harvest on the way, trees on bases and care of forest.**
   With `aheadTreeReach`, the builder chooses its forest on the way by
