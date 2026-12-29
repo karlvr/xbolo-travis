@@ -79,10 +79,11 @@ extension BaseCollectorBrain {
     /// is ours also when the tank dies, but one that the tank carries when it
     /// dies goes to the enemy.
     func fieldPillSpot(gameState: GSRobotGameState, tankTile: TilePos) -> TilePos? {
-        guard world.friendlyBases.isEmpty, gameState.tankpillcount > 0, gameState.tanktrees >= pillTrees,
+        guard world.friendlyBases.isEmpty, gameState.tankpillcount > 0,
               gameState.tankhasboat == 0, gameState.tankspeed <= nearEnemyMaxSpeed,
               world.pills.filter({ $0.ownership == .friendly && $0.armorLevel > 0
-                                    && $0.pos.floatDistance(to: tankTile) <= 4 }).count < fieldPillLimit else { return nil }
+                                    && $0.pos.floatDistance(to: tankTile) <= 4 }).count < fieldPillLimit,
+              hasTrees(pillTrees, for: .fieldPill, gameState: gameState) else { return nil }
         let tank = gameState.tankposition
         var best: TilePos?
         var bestWalk = Float.greatestFiniteMagnitude

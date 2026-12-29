@@ -724,6 +724,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var nearForestTick = 0
     /// The tiles where the builder could not build a road or get trees.
     var failedRoads: Set<TilePos> = []
+    /// The step of the last tree shortage of each job (see `hasTrees`).
+    var treeShortageTicks: [TreeJob: Int] = [:]
     /// How often the tank drove onto each tile on foot in this game.
     var traffic = TileTraffic()
     /// How often each enemy tank drives onto each tile while the tank sees
@@ -1172,15 +1174,17 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     }
 
     func repairTripTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
-        guard repairTripDistance > 0, gameState.tanktrees > 0, gameState.builderstate == 1
+        guard repairTripDistance > 0, gameState.builderstate == 1
         else { return nil }
-        return world.pills
+        let target = world.pills
             .filter { $0.ownership == .friendly && $0.armorLevel <= repairTripArmour && !isRetrieving($0.number)
                 && $0.pos.floatDistance(to: tankTile) <= repairTripDistance
                 && distance($0.pos.vec2f, gameState.tankposition) > builderReach
                 && tickCount - (lastRepairTrip[$0.number] ?? -Int.max / 2) > 3000
                 && winsRepairRace(for: $0, gameState: gameState) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
+        guard let target, hasTrees(1, for: .repairTrip, gameState: gameState) else { return nil }
+        return target
     }
 
     /// Returns true when the tank can reach `pill` before a visible enemy
@@ -1206,7 +1210,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// pillbox is repaired or lost, or after 30 seconds.
     func handleRepairingPill(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
         guard let trip = repairTrip, let pill = world.pill(number: trip.pill), pill.ownership == .friendly,
-              pill.armorLevel <= repairTripArmour, tickCount - trip.tick <= repairTripSteps, gameState.tanktrees > 0 else {
+              pill.armorLevel <= repairTripArmour, tickCount - trip.tick <= repairTripSteps,
+              hasTrees(1, for: .repairTripEnd, gameState: gameState) else {
             repairTrip = nil
             state = .scanning
             return

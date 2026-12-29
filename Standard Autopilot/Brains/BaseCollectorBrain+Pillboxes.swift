@@ -660,7 +660,7 @@ extension BaseCollectorBrain {
         if needsWalls, startTreeTripForTake(toward: pill.pos, gameState: gameState, tankTile: tankTile) {
             return
         }
-        if needsWalls, gameState.tanktrees >= Int32(2 * wallTakeWalls) {
+        if needsWalls, hasTrees(Int32(2 * wallTakeWalls), for: .takeWalls, gameState: gameState) {
             attack.wallsPlanned = true
             // A lane take needs a carried pillbox for space #3: with two
             // walls alone it costs more armour than the other wall takes.
@@ -809,7 +809,7 @@ extension BaseCollectorBrain {
         guard gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL,
               let target = tiles.first(where: { world.builderCanWalk(from: gameState.tankposition, to: $0) }) else { return false }
         let forest = target == spot && world.isForestTile(at: target)
-        guard forest || gameState.tanktrees >= 2 else { return false }
+        guard forest || hasTrees(2, for: .laneRoad, gameState: gameState) else { return false }
         NSLog("[Brain] Builder: %@ %@ (%d, %d) for pillbox %d", forest ? "trees" : "road",
               target == spot ? "on the firing spot" : behind.contains(target) ? "behind the firing spot" : "on the way in",
               target.x, target.y, pill.number)
@@ -1538,7 +1538,7 @@ extension BaseCollectorBrain {
             if TakeParameters.active.bridgeToWalls > 0,
                let bridge = world.causewayTiles(from: take.spot, to: wall, staging: tankTile), !bridge.isEmpty,
                bridge.contains(where: { !take.causeway.contains($0) }),
-               gameState.tanktrees >= Int32(2 * (bridge.count + missingWalls.count)) {
+               hasTrees(Int32(2 * (bridge.count + missingWalls.count)), for: .causeway, gameState: gameState) {
                 var bridged = take
                 bridged.causeway = bridge + take.causeway.filter { !bridge.contains($0) }
                 NSLog("[Brain] Bridge of %d tiles to the wall at (%d, %d) for pillbox %d", bridge.count, wall.x, wall.y,
@@ -1610,8 +1610,8 @@ extension BaseCollectorBrain {
         // the line-of-fire check counts only walls.
         // In a lane take the pillbox goes on space #3, as the FAQ advises.
         if !take.coverWalls.contains(wall), !take.lane || wall == take.walls.last,
-           gameState.tankpillcount > 0, gameState.tanktrees >= pillTrees,
-           world.canPlacePill(at: wall) {
+           gameState.tankpillcount > 0, world.canPlacePill(at: wall),
+           hasTrees(pillTrees, for: .blockerPill, gameState: gameState) {
             NSLog("[Brain] Builder: blocker pillbox at (%d, %d) for pillbox %d", wall.x, wall.y, pill.number)
             blockers[wall] = pill.number
             cmd.buildercommand = .BUILDERPILL
@@ -1806,8 +1806,9 @@ extension BaseCollectorBrain {
         else { return false }
         if !attack.shieldPlanned {
             attack.shieldPlanned = true
-            guard pillHeat.fireInterval(of: cover.number) >= hotPillInterval, gameState.tanktrees >= 2,
-                  gameState.builderstate == 1, let plan = world.shieldedPickup(of: dead.pos, from: cover) else { return false }
+            guard pillHeat.fireInterval(of: cover.number) >= hotPillInterval,
+                  gameState.builderstate == 1, let plan = world.shieldedPickup(of: dead.pos, from: cover),
+                  hasTrees(2, for: .shieldWall, gameState: gameState) else { return false }
             NSLog("[Brain] Wall at (%d, %d) against pillbox %d for the pickup of pillbox %d",
                   plan.walls[0].x, plan.walls[0].y, cover.number, dead.number)
             attack.take = plan

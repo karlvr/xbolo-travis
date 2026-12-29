@@ -106,11 +106,11 @@ extension BaseCollectorBrain {
             send(.BUILDERPILL, to: spot, cmd: cmd)
         } else if let base = world.base(at: tankTile), base.ownership == .friendly {
             useBuilderOnBase(base, cmd: cmd, gameState: gameState, tankTile: tankTile)
-        } else if buildsForts, gameState.tanktrees > 0, state != .angeringPill, let damaged = world.pills.first(where: { pill in
+        } else if buildsForts, state != .angeringPill, let damaged = world.pills.first(where: { pill in
             pill.ownership == .friendly && pill.armorLevel < pillRepairBelow && !isRetrieving(pill.number)
                 && distance(pill.pos.vec2f, gameState.tankposition) <= builderReach
                 && builderIsSafe(at: pill.pos) && world.builderCanWalk(from: gameState.tankposition, to: pill.pos)
-        }) {
+        }), hasTrees(1, for: .repairPill, gameState: gameState) {
             NSLog("[Brain] Builder: repair pillbox at (%d, %d) on the way", damaged.pos.x, damaged.pos.y)
             send(.BUILDERPILL, to: damaged.pos, cmd: cmd)
         } else if isCoolingPill, startCoolingWork(cmd: cmd, gameState: gameState, tankTile: tankTile) {
@@ -211,7 +211,7 @@ extension BaseCollectorBrain {
             send(.BUILDERTREE, to: forest, cmd: cmd)
             return true
         }
-        if gameState.tanktrees >= roadMinTrees, let tile = roadSpot(from: position, forestOnly: false) {
+        if let tile = roadSpot(from: position, forestOnly: false), hasTrees(roadMinTrees, for: .road, gameState: gameState) {
             NSLog("[Brain] Builder: road at (%d, %d) while a pillbox cools", tile.x, tile.y)
             builderJob = .road(tile: tile, before: world.tile(at: tile))
             send(.BUILDERROAD, to: tile, cmd: cmd)
@@ -239,15 +239,15 @@ extension BaseCollectorBrain {
         // A blocker helps only while a live hostile pillbox is left to take.
         let keepsBlocker = (posture.keepsBlocker
             && world.pills.contains { $0.ownership == .hostile && $0.armorLevel > 0 }) || keepsSpikePill
-        if gameState.tankpillcount > (keepsBlocker ? 1 : 0) && gameState.tanktrees >= pillTrees,
+        if gameState.tankpillcount > (keepsBlocker ? 1 : 0) && hasTrees(pillTrees, for: .placePill, gameState: gameState),
            let spot = pillSpot(around: base, fort: fortBase(near: tankTile)),
            startPillWork(on: spot, cmd: cmd, gameState: gameState) {
             // The builder is out for the pillbox or for the work before it.
-        } else if gameState.tanktrees > 0, let damaged = world.pills.first(where: { pill in
+        } else if let damaged = world.pills.first(where: { pill in
             pill.ownership == .friendly && pill.armorLevel < pillRepairBelow && !isRetrieving(pill.number)
                 && pill.pos.floatDistance(to: base.pos) <= pillRepairDistance
                 && builderIsSafe(at: pill.pos) && world.builderCanWalk(from: position, to: pill.pos)
-        }) {
+        }), hasTrees(1, for: .repairPill, gameState: gameState) {
             // The builder repairs a damaged pillbox near the base, at about
             // 1 tree for each 4 armour.
             NSLog("[Brain] Builder: repair pillbox at (%d, %d)", damaged.pos.x, damaged.pos.y)
@@ -270,7 +270,7 @@ extension BaseCollectorBrain {
             NSLog("[Brain] Builder: trees at (%d, %d)", forest.x, forest.y)
             builderJob = .road(tile: forest, before: world.tile(at: forest))
             send(.BUILDERTREE, to: forest, cmd: cmd)
-        } else if gameState.tanktrees >= roadMinTrees, let tile = roadSpot(from: position, forestOnly: false) {
+        } else if let tile = roadSpot(from: position, forestOnly: false), hasTrees(roadMinTrees, for: .road, gameState: gameState) {
             NSLog("[Brain] Builder: road at (%d, %d), crossed %d times", tile.x, tile.y, traffic.count(at: tile))
             builderJob = .road(tile: tile, before: world.tile(at: tile))
             send(.BUILDERROAD, to: tile, cmd: cmd)
@@ -352,7 +352,7 @@ extension BaseCollectorBrain {
             builderJob = .road(tile: tile, before: world.tile(at: tile))
             send(.BUILDERTREE, to: tile, cmd: cmd)
         case .buildBridge:
-            guard gameState.tanktrees >= roadMinTrees else { return false }
+            guard hasTrees(roadMinTrees, for: .bridge, gameState: gameState) else { return false }
             NSLog("[Brain] Builder: bridge at (%d, %d) for a pillbox", tile.x, tile.y)
             builderJob = .road(tile: tile, before: world.tile(at: tile))
             send(.BUILDERROAD, to: tile, cmd: cmd)
@@ -738,11 +738,12 @@ extension BaseCollectorBrain {
     /// the nearest is the best.
     func urgentPillSpot(gameState: GSRobotGameState, tankTile: TilePos) -> TilePos? {
         guard Float(gameState.tankarmor) <= TakeParameters.active.urgentPlaceArmour,
-              gameState.tankpillcount > 0, gameState.tanktrees >= pillTrees, gameState.tankhasboat == 0 else { return nil }
+              gameState.tankpillcount > 0, gameState.tankhasboat == 0 else { return nil }
         let tank = gameState.tankposition
         // Only an enemy tank takes a pillbox that the tank drops. A pillbox
         // does not follow the tank, and the tank can leave its range.
-        guard world.enemyTanks.contains(where: { distance($0.position, tank) <= urgentEnemyDistance }) else { return nil }
+        guard world.enemyTanks.contains(where: { distance($0.position, tank) <= urgentEnemyDistance }),
+              hasTrees(pillTrees, for: .urgentPill, gameState: gameState) else { return nil }
         var best: TilePos?
         var bestWalk = Float.greatestFiniteMagnitude
         for dy in -2...2 {
@@ -797,13 +798,14 @@ extension BaseCollectorBrain {
     /// its shells, and the tank is not on its line of fire. Of such tiles,
     /// the tile farthest from the enemy tank is the best.
     func nearEnemyPillSpot(gameState: GSRobotGameState, tankTile: TilePos) -> TilePos? {
-        guard gameState.tankpillcount > 0, gameState.tanktrees >= pillTrees, gameState.tankhasboat == 0,
+        guard gameState.tankpillcount > 0, gameState.tankhasboat == 0,
               gameState.tankspeed <= nearEnemyMaxSpeed,
               let enemy = world.enemyTanks.min(by: { distance($0.position, gameState.tankposition)
                                                         < distance($1.position, gameState.tankposition) }),
               nearEnemyDistance.contains(distance(enemy.position, gameState.tankposition)),
               world.pills.filter({ $0.ownership == .friendly && $0.armorLevel > 0
-                                    && $0.pos.floatDistance(to: tankTile) <= 4 }).count < nearEnemyPillLimit else { return nil }
+                                    && $0.pos.floatDistance(to: tankTile) <= 4 }).count < nearEnemyPillLimit,
+              hasTrees(pillTrees, for: .nearEnemyPill, gameState: gameState) else { return nil }
         let tank = gameState.tankposition
         let enemyDistance = distance(enemy.position, tank)
         var best: TilePos?

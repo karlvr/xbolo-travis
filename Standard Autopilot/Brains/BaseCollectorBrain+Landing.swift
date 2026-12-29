@@ -164,9 +164,10 @@ extension BaseCollectorBrain {
         for (player, landing) in enemyLandings {
             let tile = landing.tile
             let walls = trapWalls(around: tile)
-            guard let walls, !walls.isEmpty, gameState.tanktrees >= Int32(walls.count) * wallTrees,
+            guard let walls, !walls.isEmpty,
                   world.pillsThreatening(tile).isEmpty, tile.floatDistance(to: tankTile) <= landingWorkDistance,
-                  !world.enemyTanks.contains(where: { distance($0.position, tile.vec2f) < builderEnemyDistance })
+                  !world.enemyTanks.contains(where: { distance($0.position, tile.vec2f) < builderEnemyDistance }),
+                  hasTrees(Int32(walls.count) * wallTrees, for: .landingWalls, gameState: gameState)
             else { continue }
             NSLog("[Brain] Walling in the landing tile (%d, %d) of the builder of player %d: %d walls",
                   tile.x, tile.y, player, walls.count)
@@ -431,7 +432,7 @@ extension BaseCollectorBrain {
                 endLandingWork()
                 return
             }
-            guard gameState.tanktrees >= wallTrees else {
+            guard hasTrees(wallTrees, for: .landingWall, gameState: gameState) else {
                 endLandingWork()
                 return
             }
