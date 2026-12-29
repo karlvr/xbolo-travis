@@ -2201,6 +2201,36 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   and +0.55 ± 0.36 in earlier rounds, so the agenda is level in duels. It
   stays off by default, and the play-test app has it on.
 
+- **A game in phases: settle, secure, expand.** The user's plan is to take
+  three bases, cover them with pillboxes, and then take other bases. With
+  `homeBases` 3, a player with opponents settles (takes neutral bases near
+  each other, and explores for them), secures (takes the pillboxes near its
+  open home bases, puts each one down before the next attack, and refuels
+  for a pillbox instead of a raid), and expands when live pillboxes cover
+  `homeCover` home bases. A home base that loses its cover starts the second
+  phase again. `secureMinutes` limits that phase. In 64 duels each against
+  the brain without phases, seeds from 101, and then from 501:
+
+  | Version | Pillboxes held | Defended bases held | Bases held | Deaths |
+  |---|---|---|---|---|
+  | 3 bases, cover 3 | +0.49 ± 0.24 | +0.21 ± 0.14 | −3.65 ± 0.21 | 402 against 317 |
+  | 3 bases, cover 2 | +0.23 ± 0.21 | +0.11 ± 0.13 | −3.01 ± 0.28 | 422 against 348 |
+  | 3 bases, cover 2, 3 minutes | +0.04 ± 0.22 | −0.02 ± 0.14 | −2.76 ± 0.32 | 441 against 338 |
+  | 5 bases, cover 3, 5 minutes | −0.09 ± 0.21 | −0.16 ± 0.15 | −2.17 ± 0.31 | 443 against 293 |
+  | 3 bases, cover 2, 5 minutes, `agenda` 1 | +0.06 ± 0.19 | +0.02 ± 0.13 | −2.99 ± 0.27 | 425 against 338 |
+  | 3 bases, cover 3, new seeds | +0.03 ± 0.22 | −0.08 ± 0.14 | −3.79 ± 0.20 | 425 against 332 |
+  | The same with `agenda` 1 and `spikePills` 1, new seeds | −0.31 ± 0.21 | −0.31 ± 0.13 | −4.08 ± 0.18 | 454 against 317 |
+
+  - The gain in pillboxes of the first round did not repeat on new seeds.
+  - The opening changes as planned: the first neutral pillbox comes at 2.5
+    to 2.9 minutes against about 7, and the player takes about twice as many
+    neutral pillboxes in the first 10 minutes (1.11 against 0.47, and 0.94
+    against 0.53).
+  - The lead does not last. All three home bases had cover at some time in
+    only 27 and 21 of 64 games, and most deaths (4.8 of 6.3 a game) come in
+    the second phase. Three bases also run out of shells.
+  - The phases stay off by default.
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46

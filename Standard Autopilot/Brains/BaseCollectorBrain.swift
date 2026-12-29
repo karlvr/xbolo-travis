@@ -776,6 +776,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var pillRetryAfter: [TilePos: Int] = [:]
     /// The recent starts of agenda entries, by pillbox number.
     var agendaStarts: [Int: AgendaStarts] = [:]
+    /// The home bases and the phase of the game.
+    var phasePlan = PhasePlan()
     /// The place of the last revisit that the brain logged.
     var lastRevisitTarget: TilePos?
     /// The tick before which the agenda skips a pillbox, by number.
@@ -957,6 +959,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             }
         }
 
+        updatePhase(tankTile: tankTile)
         // Dead, weak and damaged pillboxes come before the other goals.
         if startAgendaGoal(tankTile: tankTile, gameState: gameState) { return }
 
@@ -996,6 +999,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             currentPath = nil
             replanCounter = replanInterval
             state = .repairingPill
+        } else if startSecureGoal(before: target, gameState: gameState, tankTile: tankTile) {
+            // The home bases get their pillboxes before the player expands.
         } else if let plan = spikePlan(tankTile: tankTile, gameState: gameState) {
             NSLog("[Brain] Spike for pillbox %d of player %d: a pillbox at (%d, %d) shoots through it at the base at (%d, %d)",
                   plan.target, world.pill(number: plan.target)?.owner ?? -1, plan.spot.x, plan.spot.y, plan.base.x, plan.base.y)
@@ -1879,7 +1884,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             // slow refill: go on when the tank has enough, else refuel on a
             // base that serves it better. While the builder puts carried
             // pillboxes down here, stay.
-            if !isPlacingPill(on: base, tankTile: tankTile) {
+            let waitsForPill = waitsForHomePill(on: base, tankTile: tankTile)
+            if !waitsForPill, !isPlacingPill(on: base, tankTile: tankTile) {
                 switch decision(onBase: base, tankTile: tankTile) {
                 case .stay:
                     break
@@ -1913,6 +1919,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
 
         // Stay while the builder can put a carried pillbox down here.
         let placing = refuelBase.map { isPlacingPill(on: $0, tankTile: tankTile) } ?? false
+            || phasePlan.placementWait != nil
         if fullyStocked && !placing {
             state = .scanning
         }
@@ -2189,7 +2196,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // prefer near bases that no pillbox covers: each covering pillbox
         // counts as 40 more tiles, and more when the tank is damaged.
         func cost(_ base: BaseInfo) -> Float {
-            return baseTargetCost(base, from: tankTile)
+            return baseTargetCost(base, from: tankTile) + settleCost(of: base)
         }
         // With `holdCore`, a player who holds enough defended bases keeps to
         // the area of those bases: it takes neutral bases near them, and

@@ -99,7 +99,11 @@ extension BaseCollectorBrain {
     /// (`TakeParameters.agenda`). Returns true when an entry starts.
     func startAgendaGoal(tankTile: TilePos, gameState: GSRobotGameState) -> Bool {
         guard TakeParameters.active.agenda > 0 else { return false }
+        // A carried pillbox goes to a home base without cover before the next
+        // attack: a death would drop it.
+        let delivers = homeDeliveryBase(tankTile: tankTile) != nil
         for entry in agendaEntries(tankTile: tankTile, gameState: gameState) {
+            if delivers, entry.kind == .finish { continue }
             guard let pill = world.pill(number: entry.pill), noteAgendaStart(of: pill) else { continue }
             NSLog("[Brain] Agenda: %@ pillbox %d (armour %d), value %.0f, %.0f tiles away",
                   entry.kind.rawValue, pill.number, pill.armorLevel, entry.value, entry.cost)

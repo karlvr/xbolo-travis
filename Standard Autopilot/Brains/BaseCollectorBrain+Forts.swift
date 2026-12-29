@@ -193,6 +193,7 @@ extension BaseCollectorBrain {
     /// when that base is more than `fortDetour` farther than the nearest safe
     /// friendly base.
     func pillDeliveryBase(tankTile: TilePos) -> BaseInfo? {
+        if let home = homeDeliveryBase(tankTile: tankTile) { return home }
         guard buildsForts, canPlacePill, let fort = fortBase(near: tankTile),
               let nearest = world.nearestSafeFriendlyBase(to: tankTile) else { return nil }
         func isOpen(_ base: BaseInfo) -> Bool {

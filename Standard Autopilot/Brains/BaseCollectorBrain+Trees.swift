@@ -156,7 +156,7 @@ extension BaseCollectorBrain {
     /// when the trip started. In quick expansion, the pillbox that the tank
     /// keeps to block shells does not count.
     func startTreeTripForPills(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        let spare = gameState.tankpillcount - (posture.keepsBlocker ? 1 : 0)
+        let spare = gameState.tankpillcount - (posture.keepsBlocker && !isSecuringHome ? 1 : 0)
         let needed = min(Int32(kMaxTrees), gameState.tankpillcount * pillTrees)
         guard spare > 0, gameState.tanktrees < needed, !world.friendlyBases.isEmpty else { return false }
         return startTreeTrip(needed: needed, resumesPillAttack: false, gameState: gameState, tankTile: tankTile)

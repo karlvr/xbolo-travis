@@ -237,9 +237,10 @@ extension BaseCollectorBrain {
         // In quick expansion, the tank keeps one pillbox to block the
         // shells of the next pillbox that it attacks.
         // A blocker helps only while a live hostile pillbox is left to take.
-        let keepsBlocker = (posture.keepsBlocker
+        let keepsBlocker = (posture.keepsBlocker && !isSecuringHome
             && world.pills.contains { $0.ownership == .hostile && $0.armorLevel > 0 }) || keepsSpikePill
-        if gameState.tankpillcount > (keepsBlocker ? 1 : 0) && hasTrees(pillTrees, for: .placePill, gameState: gameState),
+        if gameState.tankpillcount > (keepsBlocker ? 1 : 0), !savesPillsForHome(on: base, tankTile: tankTile),
+           hasTrees(pillTrees, for: .placePill, gameState: gameState),
            let spot = pillSpot(around: base, fort: fortBase(near: tankTile)),
            startPillWork(on: spot, cmd: cmd, gameState: gameState) {
             // The builder is out for the pillbox or for the work before it.

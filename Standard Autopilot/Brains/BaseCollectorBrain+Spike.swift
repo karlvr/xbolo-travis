@@ -68,7 +68,7 @@ extension BaseCollectorBrain {
     /// friendly pillbox already covers a friendly base. A carried pillbox is
     /// then spare, and the tank keeps one for a spike on an enemy fort.
     var keepsSpikePill: Bool {
-        TakeParameters.active.spikePills > 0 && world.hasOpponents && !defendedBases.isEmpty
+        TakeParameters.active.spikePills > 0 && world.hasOpponents && !isSecuringHome && !defendedBases.isEmpty
     }
 
     /// The furthest that the builder walks from the tank to a spike tile, in
