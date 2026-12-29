@@ -6,8 +6,9 @@ import Foundation
 /// pillbox on the way. A pillbox shell hits every pillbox in its way, so
 /// the spike wears the enemy pillbox down while the enemy refuels.
 struct SpikePlan {
-    /// The number of the enemy pillbox that the spike shoots through.
-    let target: Int
+    /// The number of the enemy pillbox that the spike shoots through, or nil
+    /// for a pillbox that covers the enemy base before the tank takes it.
+    let target: Int?
     /// The enemy base on the far side of the target pillbox.
     let base: TilePos
     /// The tile for the spike.
@@ -122,14 +123,22 @@ extension BaseCollectorBrain {
             return
         }
         if world.pills.contains(where: { $0.pos == plan.spot && $0.ownership == .friendly }) {
-            NSLog("[Brain] Spike at (%d, %d) stands: it shoots through pillbox %d at the base at (%d, %d)",
-                  plan.spot.x, plan.spot.y, plan.target, plan.base.x, plan.base.y)
-            spikeSpots.insert(plan.spot)
+            if let target = plan.target {
+                NSLog("[Brain] Spike at (%d, %d) stands: it shoots through pillbox %d at the base at (%d, %d)",
+                      plan.spot.x, plan.spot.y, target, plan.base.x, plan.base.y)
+                spikeSpots.insert(plan.spot)
+            } else {
+                NSLog("[Brain] Pillbox at (%d, %d) covers the enemy base at (%d, %d): taking the base",
+                      plan.spot.x, plan.spot.y, plan.base.x, plan.base.y)
+                forwardBase = (plan.base, tickCount)
+            }
             endSpike()
             return
         }
-        guard let target = world.pill(number: plan.target), target.ownership == .hostile, target.armorLevel > 0,
-              world.base(at: plan.base)?.ownership == .hostile, tickCount - plan.startTick <= spikeSteps,
+        let targetStands = plan.target.map { number in
+            world.pill(number: number).map { $0.ownership == .hostile && $0.armorLevel > 0 } ?? false
+        } ?? true
+        guard targetStands, world.base(at: plan.base)?.ownership == .hostile, tickCount - plan.startTick <= spikeSteps,
               gameState.tankpillcount > 0 else {
             NSLog("[Brain] Spike at (%d, %d) ends without a pillbox", plan.spot.x, plan.spot.y)
             failedSpikes[plan.spot] = tickCount + spikeRetrySteps
@@ -145,7 +154,8 @@ extension BaseCollectorBrain {
            distance(plan.spot.vec2f, gameState.tankposition) <= spikeWalk + 1,
            spikeBuilderIsSafe(at: plan.spot, from: gameState.tankposition),
            world.builderCanWalk(from: gameState.tankposition, to: plan.spot) {
-            NSLog("[Brain] Builder: spike pillbox at (%d, %d) behind pillbox %d", plan.spot.x, plan.spot.y, plan.target)
+            NSLog("[Brain] Builder: forward pillbox at (%d, %d) for the base at (%d, %d)", plan.spot.x, plan.spot.y,
+                  plan.base.x, plan.base.y)
             builderJob = .pill(spot: plan.spot, pillCount: gameState.tankpillcount)
             cmd.buildercommand = .BUILDERPILL
             cmd.builderx = Int32(plan.spot.x)

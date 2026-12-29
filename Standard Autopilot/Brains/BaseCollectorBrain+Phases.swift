@@ -84,15 +84,29 @@ extension BaseCollectorBrain {
                                             < homeDistance($1, home: home, tankTile: tankTile) }) else { break }
             home.append(next)
         }
+        var covered = home.filter(isDefended).count
+        var needed = min(home.count, Int(TakeParameters.active.homeCover))
+        if TakeParameters.active.growHome > 0 {
+            // Each held base next to the covered home joins it, so the player
+            // goes on until all its bases are covered.
+            while covered >= needed, home.count >= wanted,
+                  let next = world.friendlyBases.filter({ base in !home.contains { $0.number == base.number } })
+                    .min(by: { homeDistance($0, home: home, tankTile: tankTile)
+                                < homeDistance($1, home: home, tankTile: tankTile) }) {
+                home.append(next)
+                needed = home.count
+                covered = home.filter(isDefended).count
+            }
+        }
         phasePlan.home = Set(home.map(\.number))
-
-        let covered = home.filter(isDefended).count
-        let needed = min(home.count, Int(TakeParameters.active.homeCover))
         let next: PhasePlan.Phase
         // The player knows only the bases that it has seen, so it also
         // looks for more.
         let findsMore = hasUnseenTargetsToFind || world.neutralBases.contains { unreachableTargets[$0.pos] == nil }
-        if home.count < wanted, findsMore {
+        // The race: the bases that nobody holds go to the first tank there.
+        let races = Float(tickCount) < TakeParameters.active.raceMinutes * 60 * Float(kTicksPerSec)
+            && findsMore
+        if home.count < wanted && findsMore || races {
             next = .settle
         } else if home.isEmpty || covered >= needed || tickCount < phasePlan.securePausedUntil {
             next = .expand
@@ -122,9 +136,11 @@ extension BaseCollectorBrain {
 
     /// Returns the tiles to add to the cost of the neutral `base` while the
     /// brain settles: more for a base far from the home, and less for one with
-    /// pillboxes near it that do not cover it. Returns 0 in the other phases.
+    /// pillboxes near it that do not cover it. Returns 0 in the other phases,
+    /// and in a race for bases (`TakeParameters.raceMinutes`), where only the
+    /// drive counts.
     func settleCost(of base: BaseInfo) -> Float {
-        guard playsPhases, phasePlan.phase == .settle else { return 0 }
+        guard playsPhases, phasePlan.phase == .settle, TakeParameters.active.raceMinutes == 0 else { return 0 }
         let spread = heldHomeBases.map { $0.pos.floatDistance(to: base.pos) }.min() ?? 0
         let pills = world.pills.filter {
             let away = $0.pos.floatDistance(to: base.pos)
@@ -165,10 +181,134 @@ extension BaseCollectorBrain {
     }
 
     /// Returns true when the tank keeps its carried pillboxes on the covered
-    /// `base`, because a home base without cover needs them.
+    /// `base`, because a home base without cover or an advance to an enemy
+    /// base needs them.
     func savesPillsForHome(on base: BaseInfo, tankTile: TilePos) -> Bool {
+        if savesPillForAdvance(on: base, tankTile: tankTile) { return true }
         guard isSecuringHome, isDefended(base) || !phasePlan.home.contains(base.number) else { return false }
         return homeDeliveryBase(tankTile: tankTile) != nil
+    }
+
+    /// The tiles within which the tank takes a carried pillbox to an enemy
+    /// base, and the tiles between that pillbox and the base.
+    var forwardReach: Float { 40 }
+    var forwardPillDistance: Int { 3 }
+    /// The steps after which the tank gives up the base that its forward
+    /// pillbox covers: a minute.
+    var forwardBaseSteps: Int { 3000 }
+
+    /// Starts the next step of an advance: take the enemy base that a forward
+    /// pillbox covers, or carry a pillbox to the next enemy base. Returns
+    /// false when `TakeParameters.forwardPills` is off, or when no advance is
+    /// possible now.
+    func startForwardGoal(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+        guard TakeParameters.active.forwardPills > 0, playsPhases, phasePlan.phase != .settle else { return false }
+        if let forward = forwardBase {
+            if let base = world.base(at: forward.pos), base.ownership == .hostile, posture.attacksBases,
+               unreachableTargets[base.pos] == nil, tickCount - forward.step <= forwardBaseSteps,
+               stocks.shells > Int32(kLowShellsThreshold) {
+                noteRule("forwardRaid")
+                targetBase = base
+                planPathToTarget(from: tankTile, to: base.pos, breakWalls: true)
+                state = .navigatingToBase
+                return true
+            }
+            forwardBase = nil
+        }
+        guard let plan = forwardPlan(gameState: gameState, tankTile: tankTile) else { return false }
+        NSLog("[Brain] Forward: a pillbox at (%d, %d) for the enemy base at (%d, %d)", plan.spot.x, plan.spot.y,
+              plan.base.x, plan.base.y)
+        noteRule("forwardPill")
+        spike = plan
+        currentPath = nil
+        replanCounter = replanInterval
+        state = .spiking
+        return true
+    }
+
+    /// Returns the shells that the tank needs to shoot the enemy base `base`
+    /// open.
+    private func raidShells(for base: BaseInfo) -> Float {
+        let armour = hostileArmour.armour(of: base.number, at: gameTick) ?? BaseArmourEstimates.maxArmour
+        return max(0, armour - BaseArmourEstimates.blockingArmour) / BaseArmourEstimates.hitDamage
+    }
+
+    /// Returns the enemy bases within `forwardReach` that the tank can put a
+    /// pillbox beside: no live enemy pillbox covers them, and no visible enemy
+    /// tank is near them.
+    private func advanceBases(tankTile: TilePos) -> [BaseInfo] {
+        world.hostileBases.filter { base in
+            unreachableTargets[base.pos] == nil && world.pillsInRange(base.pos).isEmpty
+                && base.pos.floatDistance(to: tankTile) <= forwardReach
+                && !world.enemyTanks.contains { distance($0.position, base.pos.vec2f) <= raidGuardTiles }
+        }
+    }
+
+    /// Returns true when the tank refuels on the covered `base` with a
+    /// pillbox for an enemy base, so the builder does not put it down here.
+    private func savesPillForAdvance(on base: BaseInfo, tankTile: TilePos) -> Bool {
+        TakeParameters.active.forwardPills > 0 && playsPhases && phasePlan.phase != .settle && isDefended(base)
+            && Float(defendedBases.count) >= TakeParameters.active.forwardPills
+            && !advanceBases(tankTile: tankTile).isEmpty
+    }
+
+    /// Returns the plan to put a carried pillbox down beside the enemy base
+    /// with the lowest raid cost, or nil. The player covers enough of its own
+    /// bases, no live enemy pillbox covers the enemy base, no visible enemy
+    /// tank is near it, and the tank has the shells to take the base.
+    private func forwardPlan(gameState: GSRobotGameState, tankTile: TilePos) -> SpikePlan? {
+        guard gameState.tankpillcount > 0, gameState.tanktrees >= pillTrees, gameState.builderstate == 1,
+              Float(defendedBases.count) >= TakeParameters.active.forwardPills else { return nil }
+        let bases = advanceBases(tankTile: tankTile).filter { Float(stocks.shells) > raidShells(for: $0) + 2 }
+            .sorted { raidCost($0, from: tankTile) < raidCost($1, from: tankTile) }
+        for base in bases.prefix(3) {
+            var best: (plan: SpikePlan, cost: Float)?
+            for dy in -forwardPillDistance...forwardPillDistance {
+                for dx in -forwardPillDistance...forwardPillDistance {
+                    let spot = TilePos(x: base.pos.x + dx, y: base.pos.y + dy)
+                    let away = spot.floatDistance(to: base.pos)
+                    guard away >= 1.5, away <= Float(forwardPillDistance), (failedSpikes[spot] ?? 0) <= tickCount,
+                          world.canPlacePill(at: spot), !world.pills.contains(where: { $0.pos == spot }),
+                          !world.pillBlocksPassage(at: spot),
+                          let stand = spikeStand(for: spot, tankTile: tankTile) else { continue }
+                    let cost = stand.floatDistance(to: tankTile) + stand.floatDistance(to: spot)
+                    if best == nil || cost < best!.cost {
+                        best = (SpikePlan(target: nil, base: base.pos, spot: spot, stand: stand, startTick: tickCount), cost)
+                    }
+                }
+            }
+            if let best { return best.plan }
+        }
+        return nil
+    }
+
+    /// The tiles from an enemy base within which a visible enemy tank
+    /// protects it from a quick raid.
+    var raidGuardTiles: Float { 12 }
+
+    /// Returns the cost in tiles of a quick raid from `tankTile` on `base`:
+    /// more for a base far from the home (`TakeParameters.frontierTiles`).
+    func raidCost(_ base: BaseInfo, from tankTile: TilePos) -> Float {
+        let border = heldHomeBases.map { $0.pos.floatDistance(to: base.pos) }.min() ?? 0
+        return hostileTargetCost(base, from: tankTile) + TakeParameters.active.frontierTiles * border
+    }
+
+    /// Returns the cheapest enemy base for a quick raid, or nil: one with an
+    /// estimated armour of `TakeParameters.cheapRaidArmour` or less, within
+    /// `TakeParameters.cheapRaidTiles` tiles, that no live enemy pillbox
+    /// covers and that no visible enemy tank is near.
+    func cheapRaid(tankTile: TilePos) -> BaseInfo? {
+        let limit = TakeParameters.active.cheapRaidArmour
+        // A tank that carries pillboxes does not attack a base.
+        guard limit > 0, posture.attacksBases else { return nil }
+        let reach = TakeParameters.active.cheapRaidTiles
+        return world.hostileBases.filter { base in
+            let armour = hostileArmour.armour(of: base.number, at: gameTick) ?? BaseArmourEstimates.maxArmour
+            return armour <= limit && Float(stocks.shells) > raidShells(for: base) + 2
+                && unreachableTargets[base.pos] == nil && world.pillsInRange(base.pos).isEmpty
+                && base.pos.floatDistance(to: tankTile) <= reach
+                && !world.enemyTanks.contains { distance($0.position, base.pos.vec2f) <= raidGuardTiles }
+        }.min { raidCost($0, from: tankTile) < raidCost($1, from: tankTile) }
     }
 
     /// Starts the next goal that covers the home: put a carried pillbox down,
@@ -177,6 +317,7 @@ extension BaseCollectorBrain {
     /// does not secure its home, or when no such goal exists now.
     /// - Parameter target: The base that the tank would go to otherwise.
     func startSecureGoal(before target: BaseInfo?, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+        if startForwardGoal(gameState: gameState, tankTile: tankTile) { return true }
         guard isSecuringHome else { return false }
         if let base = homeDeliveryBase(tankTile: tankTile) {
             NSLog("[Brain] Taking %d pillboxes to the home base at (%d, %d)", stocks.pills, base.pos.x, base.pos.y)
@@ -187,6 +328,15 @@ extension BaseCollectorBrain {
             return true
         }
         if let target, target.ownership == .neutral, target.pos.floatDistance(to: tankTile) <= nearBaseTiles { return false }
+        if let raid = cheapRaid(tankTile: tankTile) {
+            NSLog("[Brain] Quick raid on the enemy base at (%d, %d): about %.0f armour, no enemy tank near", raid.pos.x,
+                  raid.pos.y, hostileArmour.armour(of: raid.number, at: gameTick) ?? BaseArmourEstimates.maxArmour)
+            noteRule("cheapRaid")
+            targetBase = raid
+            planPathToTarget(from: tankTile, to: raid.pos, breakWalls: true)
+            state = .navigatingToBase
+            return true
+        }
         let open = openHomeBases
         let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true, where: { pill in
             open.contains { $0.pos.floatDistance(to: pill.pos) <= self.homePillReach }

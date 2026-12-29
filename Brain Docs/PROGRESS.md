@@ -2231,6 +2231,48 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     the second phase. Three bases also run out of shells.
   - The phases stay off by default.
 
+- **The phases with a race, quick raids and a growing home.** The user's own
+  games against the brain gave the target: 5 or 6 bases in the first 3
+  minutes, then a pillbox each 1 to 3 minutes, and about 20 raids a game on
+  bases that were already weak and that the enemy tank was far from. At 30
+  minutes the user held 7.5 bases (6.5 with cover) and 11.5 pillboxes.
+
+  In 9 traced duels of the phases as first built, the enemy tank did all or
+  part of the damage in 47 of 60 deaths, and 24 deaths came with fewer than
+  10 shells. Three bases do not feed the tank. So the phases have new
+  parameters, all off by default: `raceMinutes` (neutral bases come first,
+  the nearest first), `cheapRaidArmour` and `cheapRaidTiles` (raids during
+  the second phase on enemy bases that no pillbox and no visible tank
+  protects), `growHome` (each held base joins the covered home, so the
+  player never stops), `frontierTiles` (raids near the home come first) and
+  `forwardPills` (a carried pillbox goes beside an enemy base, and then the
+  tank takes the base). The best version is `homeBases` 3, `raceMinutes` 10,
+  `cheapRaidArmour` 90, `cheapRaidTiles` 40, `coverDrives` 0, `growHome` 1,
+  `frontierTiles` 0.5, `missedShellTicks` 80, `forwardPills` 2. Against the
+  brain without phases:
+
+  | Version | Duels | Pillboxes held | Defended bases held | Bases held |
+  |---|---|---|---|---|
+  | The phases as first built, seeds 501 | 64 | +0.03 ± 0.22 | −0.08 ± 0.14 | −3.79 ± 0.20 |
+  | Without `forwardPills`, screen, seeds 801 | 32 | +0.88 ± 0.23 | +0.62 ± 0.20 | +0.37 ± 0.46 |
+  | Without `forwardPills`, seeds 501 | 64 | +0.30 ± 0.19 | +0.28 ± 0.14 | −0.14 ± 0.40 |
+  | Without `forwardPills`, 50 minutes, seeds 901 | 48 | +0.30 ± 0.47 | +0.25 ± 0.29 | −0.90 ± 0.50 |
+  | The best version, seeds 1001 | 40 | +0.23 ± 0.25 | +0.19 ± 0.20 | −0.22 ± 0.61 |
+  | The best version, seeds 1301 | 64 | −0.00 ± 0.21 | +0.07 ± 0.16 | −0.28 ± 0.47 |
+
+  - The new version no longer loses bases, but it does not win. The seeds
+    from 801 chose the settings, so their gain does not count.
+  - The pillbox rate is the gap: about 2.5 pillboxes at 30 minutes, against
+    11.5 for the user. The time in range for a take is about the same (14
+    seconds, against 15 to 20).
+  - After minute 6 the tank has the stocks for a pillbox attack only 25% of
+    the time, and it attacks in only 39% of that.
+  - The forward pillbox is rare: about 10 plans in 20 games.
+  - Level or worse, and removed: pillboxes on the way during the race, and
+    short raids only when the tank is ready for a pillbox. No gain from an
+    attack at 25 armour, fewer fights, or the agenda.
+  - The scenario `everard-duel-50` is the duel of 50 minutes.
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46

@@ -780,6 +780,9 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var agendaStarts: [Int: AgendaStarts] = [:]
     /// The home bases and the phase of the game.
     var phasePlan = PhasePlan()
+    /// The enemy base that a forward pillbox covers, with the step at which
+    /// the pillbox stood. The tank takes this base next.
+    var forwardBase: (pos: TilePos, step: Int)?
     /// The place of the last revisit that the brain logged.
     var lastRevisitTarget: TilePos?
     /// The tick before which the agenda skips a pillbox, by number.
@@ -1007,7 +1010,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
             // The home bases get their pillboxes before the player expands.
         } else if let plan = spikePlan(tankTile: tankTile, gameState: gameState) {
             NSLog("[Brain] Spike for pillbox %d of player %d: a pillbox at (%d, %d) shoots through it at the base at (%d, %d)",
-                  plan.target, world.pill(number: plan.target)?.owner ?? -1, plan.spot.x, plan.spot.y, plan.base.x, plan.base.y)
+                  plan.target ?? -1, plan.target.flatMap { world.pill(number: $0)?.owner } ?? -1, plan.spot.x, plan.spot.y, plan.base.x, plan.base.y)
             noteRule("spike")
             spike = plan
             currentPath = nil
