@@ -664,8 +664,21 @@ extension BaseCollectorBrain {
     /// Sends the builder to `tile` with `command`.
     private func send(_ command: GSBuilderOperation, to tile: TilePos, cmd: GSRobotCommandState) {
         cmd.buildercommand = command
+        lastBuilderJobName = builderJobName(command)
         cmd.builderx = Int32(tile.x)
         cmd.buildery = Int32(tile.y)
+    }
+
+    /// Returns a short name of a builder operation, for the log.
+    private func builderJobName(_ command: GSBuilderOperation) -> String {
+        switch command {
+        case .BUILDERTREE: return "trees"
+        case .BUILDERROAD: return "road"
+        case .BUILDERWALL: return "wall"
+        case .BUILDERPILL: return "pillbox"
+        case .BUILDERMINE: return "mine"
+        default: return "other"
+        }
     }
 
     /// The steps after a command within which the builder leaves the tank.

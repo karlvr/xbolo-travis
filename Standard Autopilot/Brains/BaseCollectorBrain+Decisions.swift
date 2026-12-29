@@ -180,18 +180,38 @@ extension BaseCollectorBrain {
             entry["y"] = rounded(enemy.position.y)
             return entry
         }
+        let forests = treeStockForests(near: tankTile, within: forcedTreeTripTiles)
+        var stock: [String: Any] = ["ready": isReadyForTreeStockTrip(gameState: gameState, tankTile: tankTile),
+                                    "forests": forests.count]
+        if let nearest = forests.first { stock["nearest"] = place(nearest) }
+        if let best = cheapestTreeStockPath(to: forests, tankTile: tankTile, maxCost: forcedTreeTripMaxCost) {
+            var trip = place(best.forest)
+            trip["cost"] = rounded(best.cost)
+            stock["trip"] = trip
+        }
         return ["neutralBases": neutral, "enemyBases": enemy, "pills": pills, "refuel": refuel, "fights": fights,
-                "fightAdvice": "\(fightOrFlight.advice)"]
+                "fightAdvice": "\(fightOrFlight.advice)", "treeStock": stock]
     }
 
     // MARK: - Forced goal
+
+    /// The farthest forest, in tiles, for a forced trip for trees and for
+    /// the trips for trees in a decision record.
+    var forcedTreeTripTiles: Float { 10 }
+
+    /// The most path cost of a forced trip for trees.
+    var forcedTreeTripMaxCost: Float { 3 * forcedTreeTripTiles }
 
     /// Makes the brain take the forced goal of a test (`ForcedGoal`) at the
     /// first step at or after its tick, while the tank lives. A goal that the
     /// brain cannot take, such as a base that it does not know, ends the
     /// forcing without a change. Call this once per step after the brain has
     /// chosen.
-    func applyForcedGoal(tankTile: TilePos) {
+    ///
+    /// The kind "trees" starts a short trip for trees, with the target as the
+    /// trees to get, to safe forest within `forcedTreeTripTiles` tiles. It
+    /// needs the same conditions as a trip for the tree stock.
+    func applyForcedGoal(tankTile: TilePos, gameState: GSRobotGameState) {
         guard let forced = decisions.forced, gameTick >= forced.tick else { return }
         decisions.forced = nil
         switch forced.kind {
@@ -218,6 +238,15 @@ extension BaseCollectorBrain {
             currentPath = nil
             replanCounter = replanInterval
             state = tankTile == base.pos ? .refueling : .retreatingToRefuel
+        case "trees":
+            let forests = treeStockForests(near: tankTile, within: forcedTreeTripTiles)
+            guard isReadyForTreeStockTrip(gameState: gameState, tankTile: tankTile),
+                  startTreeStockTrip(to: forests, tankTile: tankTile, maxCost: forcedTreeTripMaxCost,
+                                     wantedTrees: Int32(min(forced.target, kMaxTrees)), gameState: gameState)
+            else {
+                NSLog("[Brain] Forced goal: no trip for trees")
+                return
+            }
         default:
             NSLog("[Brain] Forced goal: unknown kind %@", forced.kind)
             return

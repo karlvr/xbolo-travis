@@ -28,39 +28,77 @@ extension BaseCollectorBrain {
         }
     }
 
-    /// Starts a short trip for trees when the stock is on and the tank has
-    /// fewer than `treeStockTarget`. The trip goes only to safe forest within
-    /// `TakeParameters.treeStockTiles` tiles, and only while the tank has
-    /// shells, half its armour or more, and no enemy tank or hostile
-    /// pillbox near the tank, the forest or the path. Returns true when the trip started.
-    func startTreeStockTrip(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        let params = TakeParameters.active
-        guard params.treeStock > 0, params.treeStockTiles > 0, stocks.trees < treeStockTarget,
-              tickCount >= treeStockBlockedUntil, tickCount >= treeTripBlockedUntil,
-              gameState.builderstate == 1, gameState.tankhasboat == 0,
-              gameState.tankshells > Int32(kLowShellsThreshold), gameState.tankarmor >= treeStockMinArmour,
-              isClearOfPills(around: tankTile),
-              !world.enemyTanks.contains(where: { distance($0.position, gameState.tankposition) < treeStockEnemyDistance })
-        else { return false }
-        // Forest tiles are slow, so a path into forest costs more than its
-        // tiles of grass.
-        let maxCost = params.treeStockTiles * 2
-        let candidates = world.forestTiles(near: tankTile, within: Int(params.treeStockTiles))
+    /// Returns true when the tank can leave its way for a short trip for
+    /// trees: the builder is in the tank, the tank has no boat, it has shells
+    /// and half its armour or more, and no enemy tank or hostile pillbox is
+    /// near it.
+    func isReadyForTreeStockTrip(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+        gameState.builderstate == 1 && gameState.tankhasboat == 0
+            && gameState.tankshells > Int32(kLowShellsThreshold) && gameState.tankarmor >= treeStockMinArmour
+            && isClearOfPills(around: tankTile)
+            && !world.enemyTanks.contains(where: { distance($0.position, gameState.tankposition) < treeStockEnemyDistance })
+    }
+
+    /// The safe forest tiles within `maxTiles` tiles of `tankTile` for a
+    /// short trip for trees, nearest first. The builder is safe at each one,
+    /// and no hostile pillbox covers it.
+    func treeStockForests(near tankTile: TilePos, within maxTiles: Float) -> [TilePos] {
+        Array(world.forestTiles(near: tankTile, within: Int(maxTiles))
             .filter { !failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) && isClearOfPills(around: $0) }
-            .prefix(treeTripCandidates)
-        for forest in candidates {
+            .prefix(treeTripCandidates))
+    }
+
+    /// Plans a path to the first of `forests` that costs at most `maxCost`
+    /// and passes no hostile pillbox, and starts a trip there for
+    /// `wantedTrees` trees. Returns true when the trip started. When it
+    /// returns false, the brain has no current path.
+    func startTreeStockTrip(to forests: [TilePos], tankTile: TilePos, maxCost: Float, wantedTrees: Int32,
+                            gameState: GSRobotGameState) -> Bool {
+        for forest in forests {
             guard planPathToTarget(from: tankTile, to: forest), let path = currentPath, path.totalCost <= maxCost,
                   path.waypoints.allSatisfy({ world.pillsThreatening($0).isEmpty })
             else { continue }
             NSLog("[Brain] Stocking trees at (%d, %d): has %d, keeps %d", forest.x, forest.y,
-                  gameState.tanktrees, treeStockTarget)
-            treeTrip = TreeTrip(forest: forest, wantedTrees: treeStockTarget, neededTrees: 0,
+                  gameState.tanktrees, wantedTrees)
+            treeTrip = TreeTrip(forest: forest, wantedTrees: wantedTrees, neededTrees: 0,
                                 startTick: tickCount, resumesPillAttack: false)
             state = .gettingTrees
             return true
         }
         currentPath = nil
-        treeStockBlockedUntil = tickCount + treeStockRetrySteps
         return false
+    }
+
+    /// Starts a short trip for trees when the stock is on and the tank has
+    /// fewer than `treeStockTarget`. The trip goes only to safe forest within
+    /// `TakeParameters.treeStockTiles` tiles, and only while
+    /// `isReadyForTreeStockTrip` is true. Returns true when the trip started.
+    func startTreeStockTrip(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+        let params = TakeParameters.active
+        guard params.treeStock > 0, params.treeStockTiles > 0, stocks.trees < treeStockTarget,
+              tickCount >= treeStockBlockedUntil, tickCount >= treeTripBlockedUntil,
+              isReadyForTreeStockTrip(gameState: gameState, tankTile: tankTile)
+        else { return false }
+        let forests = treeStockForests(near: tankTile, within: params.treeStockTiles)
+        // Forest tiles are slow, so a path into forest costs more than its
+        // tiles of grass.
+        guard startTreeStockTrip(to: forests, tankTile: tankTile, maxCost: params.treeStockTiles * 2,
+                                 wantedTrees: treeStockTarget, gameState: gameState)
+        else {
+            treeStockBlockedUntil = tickCount + treeStockRetrySteps
+            return false
+        }
+        return true
+    }
+
+    /// Returns the cost of the cheapest path to one of `forests` that costs
+    /// at most `maxCost` and passes no hostile pillbox, and that forest, or
+    /// nil. It does not change the path of the brain.
+    func cheapestTreeStockPath(to forests: [TilePos], tankTile: TilePos, maxCost: Float) -> (forest: TilePos, cost: Float)? {
+        forests.compactMap { forest -> (forest: TilePos, cost: Float)? in
+            guard let path = pathfinder.findPath(from: tankTile, to: forest), path.totalCost <= maxCost,
+                  path.waypoints.allSatisfy({ world.pillsThreatening($0).isEmpty }) else { return nil }
+            return (forest, path.totalCost)
+        }.min { $0.cost < $1.cost }
     }
 }

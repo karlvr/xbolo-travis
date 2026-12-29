@@ -185,8 +185,16 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// of that move.
     var builderStill = (position: Vec2f(x: 0, y: 0), tick: 0)
     /// The step count from which the tank waits for its builder, or nil
-    /// while it does not wait.
-    var builderWaitSince: Int?
+    /// while it does not wait. The end of each wait goes to the log, with the
+    /// last job of the builder.
+    var builderWaitSince: Int? {
+        didSet {
+            guard let since = oldValue, builderWaitSince == nil else { return }
+            NSLog("[Brain] Waited %d steps for the builder after %@", tickCount - since, lastBuilderJobName)
+        }
+    }
+    /// The kind of the last job that the brain gave the builder, for the log.
+    var lastBuilderJobName = "none"
     /// What the tank defends in the state `defending`.
     var defence: Defence?
     /// The enemy builder that the tank shoots in the state `shootingBuilder`.
@@ -568,7 +576,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         }
 
         startTreesBeforePillAttack(from: stateBefore, gameState: gameState, tankTile: tankTile)
-        applyForcedGoal(tankTile: tankTile)
+        applyForcedGoal(tankTile: tankTile, gameState: gameState)
         recordDecision(from: stateBefore, gameState: gameState, tankTile: tankTile)
 
 //        NSLog("[Cmd] accel=%d decel=%d left=%d right=%d",

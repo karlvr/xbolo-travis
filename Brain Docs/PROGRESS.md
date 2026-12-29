@@ -2574,6 +2574,47 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   full stock on the way the tank seldom has fewer than 24 trees. All stay
   off.
 
+- **When a trip for trees pays: branch trials.** `Simulator/tree-branch.py`
+  replays recorded games to decisions at which a short trip for trees is
+  possible (`treeStock` in the options of the decision record: the tank
+  is ready, and a path of cost 30 or less leads to safe forest within 10
+  tiles). From each one it plays the robot's own goal and a forced trip
+  for 32 trees (`XBFORCEGOAL=<tick>:trees:32`), and scores both by the
+  pillboxes and bases held, against the opponent, over the next 5 and 10
+  minutes. The trip lasted a median of 9 seconds. The brain also logs each
+  wait for its builder with the last job of the builder, without a change
+  in play.
+
+  In 271 points from 300 games, the trip minus the own goal over 10
+  minutes was +0.05 ± 0.04 pillboxes and −0.08 ± 0.08 bases. By the goal
+  that the trip replaced:
+
+  | Own goal | Points | Pillboxes | Bases |
+  |---|---|---|---|
+  | Enemy base | 137 | +0.05 ± 0.06 | −0.00 ± 0.11 |
+  | Explore | 59 | +0.01 ± 0.11 | −0.05 ± 0.17 |
+  | Landing work | 26 | −0.22 ± 0.12 | −0.16 ± 0.27 |
+  | Pillbox | 22 | +0.24 ± 0.16 | +0.10 ± 0.19 |
+  | Neutral base | 12 | +0.29 ± 0.17 | −0.93 ± 0.34 |
+
+  The trees of the tank, its shells, the minute and the cost of the trip
+  did not change the result beyond the noise. One split looked good: with
+  an enemy tank within 25 tiles, +0.30 ± 0.11 pillboxes and +0.42 ± 0.19
+  bases in 26 points, with fewer deaths. It was one of about 30 splits, so
+  400 new games tested it alone: in 55 points it gave −0.13 ± 0.07
+  pillboxes and −0.31 ± 0.20 bases. It was chance.
+
+  So in these duels a short trip for trees is level in almost every
+  situation. It costs bases when it replaces a neutral base, and pillboxes
+  when it replaces landing work. No situation was found in which it pays.
+
+  In 100 recorded games, the builder got trees on the way 32 times a
+  game, and the tank waited for it after 17 of them, about 11 seconds a
+  game (other builder work: about 9 seconds). The tank drove on road for
+  56% of its moving time, on grass 32%, in forest 4% and on slow ground
+  8%. The builder walks at road speed on grass and road, so it gains on
+  the tank only off road.
+
 - **Tree shortages, and a tree stock.** The brain now logs each spell
   in which too few trees stop a job (`hasTrees`), without a change in
   play. In 32 duels from seed 201 (paths past forest on against off), the
