@@ -2725,6 +2725,26 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   full stock on the way the tank seldom has fewer than 24 trees. All stay
   off.
 
+- **Deforestation and deny mines only in lulls.** With `deforestLulls`,
+  the builder cuts the forest of the enemy and lays deny mines only while
+  the tank waits anyway, at less than 1 tile a second: on a refuel, while a
+  pillbox cools, while it angers a pillbox, builds a boat or stands to
+  defend. On a refuel the trip must also fit in the time that the refuel
+  still needs (5 armour a second, then a shell each 8 steps), with a margin
+  of 1 second. In the first version the rule never acted, because tree
+  work needs `collectsTrees`, which holds only while the tank drives. With
+  the rule, `collectsTrees` no longer gates this work. Off by default.
+
+  In 64 duels of 60 minutes against the brain without the rule (with
+  `deforestTiles` 10 and `denyMines` 20): +0.11 ± 0.30 pillboxes and
+  +0.07 ± 0.38 bases held over the game, 752 deaths against 782, and
+  1.69 builders lost a game against 1.66. In the 32 games in which our
+  tank was robot A, the builder cut 75 forest tiles (34 while defending, 29
+  on refuels) and laid 19 mines, about 3 a game. The waits for the builder
+  after tree work stayed at 19.6 seconds a game, against 18.7 for the
+  opponent. The tank seldom waits near the forest of the enemy, so the rule
+  costs nothing and does little on Everard Island. It stays off.
+
 - **Deforestation of the forest that enemies use, and mines that deny
   them.** Every 250 steps the brain compares the forest on its map with the
   last scan. Forest that became grass, and that its own builder did not

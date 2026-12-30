@@ -201,5 +201,6 @@
 "wallTreesRequired": 0,
 "denyMines": 0,
 "opensBaseTiles": 0,
-"openingPillsFirst": 0
+"openingPillsFirst": 0,
+"deforestLulls": 0
 }
