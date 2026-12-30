@@ -119,21 +119,10 @@ extension BaseCollectorBrain {
             NSLog("[Brain] Builder: mine at (%d, %d) next to an enemy base", tile.x, tile.y)
             noteEnemyBaseMine(at: tile)
             send(.BUILDERMINE, to: tile, cmd: cmd)
-        } else if collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
+        } else if collectsTrees || TakeParameters.active.deforestLulls > 0, !goesOnWater(gameState: gameState, tankTile: tankTile),
                   !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead),
-                  let cut = deforestSpot(gameState: gameState, tankTile: tankTile) {
-            NSLog("[Brain] Builder: cut the forest at (%d, %d) near (%d, %d), %d trees", cut.tile.x, cut.tile.y,
-                  cut.near.x, cut.near.y, gameState.tanktrees)
-            forestWar.cutTiles.insert(cut.tile)
-            builderJob = .road(tile: cut.tile, before: world.tile(at: cut.tile))
-            send(.BUILDERTREE, to: cut.tile, cmd: cmd)
-        } else if collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
-                  !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead),
-                  let tile = denyMineSpot(gameState: gameState, tankTile: tankTile) {
-            NSLog("[Brain] Builder: mine at (%d, %d) to deny the enemy, on %@", tile.x, tile.y,
-                  world.tile(at: tile) == .rubbleTile ? "rubble" : "cut forest")
-            forestWar.deniedTiles.insert(tile)
-            send(.BUILDERMINE, to: tile, cmd: cmd)
+                  startForestWar(cmd: cmd, gameState: gameState, tankTile: tankTile) {
+            // The builder cuts or mines the forest of the enemy.
         } else if let forest = forestUnderWay(tankTile: tankTile), gameState.tanktrees < Int32(kMaxTrees) - 1,
                   collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
                   !failedRoads.contains(forest), builderIsSafe(at: forest),
@@ -298,6 +287,9 @@ extension BaseCollectorBrain {
         } else if let mine = fortMineSpot(around: base, gameState: gameState) {
             NSLog("[Brain] Builder: mine at (%d, %d) round the base at (%d, %d)", mine.x, mine.y, base.pos.x, base.pos.y)
             send(.BUILDERMINE, to: mine, cmd: cmd)
+        } else if TakeParameters.active.deforestLulls > 0,
+                  startForestWar(cmd: cmd, gameState: gameState, tankTile: tankTile) {
+            // The builder cuts or mines the forest of the enemy while the tank waits.
         } else if gameState.tanktrees < baseTreeTarget,
                   let forest = TakeParameters.active.baseForestTiles > 0
                     ? baseHarvestForest(tankTile: tankTile, gameState: gameState)
@@ -697,6 +689,32 @@ extension BaseCollectorBrain {
     }
 
     /// Sends the builder to `tile` with `command`.
+    /// Sends the builder to cut forest that the enemy uses (`deforestSpot`),
+    /// or else to lay a mine that denies the enemy (`denyMineSpot`). With
+    /// `TakeParameters.deforestLulls`, it does so only in a lull
+    /// (`isInLull`), and on a refuel only when the builder is back before
+    /// the refuel ends (`fitsInLull`). Returns true when the builder goes
+    /// out.
+    func startForestWar(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+        if TakeParameters.active.deforestLulls > 0, !isInLull(gameState) { return false }
+        if let cut = deforestSpot(gameState: gameState, tankTile: tankTile), fitsInLull(to: cut.tile, gameState: gameState) {
+            NSLog("[Brain] Builder: cut the forest at (%d, %d) near (%d, %d), %d trees, %@", cut.tile.x, cut.tile.y,
+                  cut.near.x, cut.near.y, gameState.tanktrees, "\(state)")
+            forestWar.cutTiles.insert(cut.tile)
+            builderJob = .road(tile: cut.tile, before: world.tile(at: cut.tile))
+            send(.BUILDERTREE, to: cut.tile, cmd: cmd)
+            return true
+        }
+        if let tile = denyMineSpot(gameState: gameState, tankTile: tankTile), fitsInLull(to: tile, gameState: gameState) {
+            NSLog("[Brain] Builder: mine at (%d, %d) to deny the enemy, on %@", tile.x, tile.y,
+                  world.tile(at: tile) == .rubbleTile ? "rubble" : "cut forest")
+            forestWar.deniedTiles.insert(tile)
+            send(.BUILDERMINE, to: tile, cmd: cmd)
+            return true
+        }
+        return false
+    }
+
     private func send(_ command: GSBuilderOperation, to tile: TilePos, cmd: GSRobotCommandState) {
         cmd.buildercommand = command
         lastBuilderJobName = builderJobName(command)

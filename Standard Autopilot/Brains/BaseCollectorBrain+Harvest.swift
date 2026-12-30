@@ -259,6 +259,40 @@ extension BaseCollectorBrain {
         return best.map { ($0.tile, $0.near) }
     }
 
+    /// Returns true when the tank waits anyway, so that work of the builder
+    /// costs it no time: it refuels, waits for a pillbox to cool, angers a
+    /// pillbox, builds a boat or stands to defend, at less than 1 tile a
+    /// second.
+    func isInLull(_ gameState: GSRobotGameState) -> Bool {
+        guard gameState.tankspeed < 1 else { return false }
+        switch state {
+        case .refueling, .angeringPill, .buildingBoat:
+            return true
+        case .defending:
+            return defence.map { tilePosFromVec2f(gameState.tankposition) == $0.stand } ?? false
+        default:
+            return isCoolingPill
+        }
+    }
+
+    /// The seconds that the builder keeps free at the end of a refuel.
+    var lullMarginSeconds: Float { 1 }
+
+    /// Returns true when the builder can work on `tile` and be back in the
+    /// tank before the lull ends. Outside a refuel, or without
+    /// `TakeParameters.deforestLulls`, this is always true. On a refuel the
+    /// base gives 5 armour a second up to 40, and then a shell each 8 steps
+    /// up to 40. The walk there and back, the start and the work of the
+    /// builder, with `lullMarginSeconds`, must take no longer.
+    func fitsInLull(to tile: TilePos, gameState: GSRobotGameState) -> Bool {
+        guard TakeParameters.active.deforestLulls > 0, state == .refueling else { return true }
+        let armour = Float(max(0, kMaxArmor - Int(gameState.tankarmor))) / 5
+        let shells = Float(max(0, kMaxShells - Int(gameState.tankshells))) * 8 / 50
+        let trip = builderStartSeconds + 2 * builderWalkSeconds(from: gameState.tankposition, to: tile.vec2f)
+            + builderWorkSeconds + lullMarginSeconds
+        return trip <= armour + shells
+    }
+
     /// The pillboxes near which rubble counts as the place of an enemy wall.
     var deniedWallReach: Float { 2.5 }
 
