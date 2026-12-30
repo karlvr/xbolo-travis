@@ -87,6 +87,9 @@ extension BaseCollectorBrain {
     /// The distance from the forest tile at which the tank stops, so that
     /// the builder has a short walk.
     var treeTripStopDistance: Float { 1.8 }
+    /// The armour at or below which a trip for trees ends in the range of a
+    /// pillbox.
+    var treeTripMinArmour: Int32 { 15 }
     /// The steps after which a trip for trees ends: 40 seconds.
     var treeTripTimeout: Int { 2000 }
     /// The steps after which the brain tries a trip again, when a trip ended
@@ -144,10 +147,11 @@ extension BaseCollectorBrain {
     /// started.
     /// - Parameter target: The pillbox that the tank attacks. Forest near it
     ///   is on the way, so a trip there may cost more.
-    func startTreeTripForTake(toward target: TilePos, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+    /// - Parameter goesFar: True when the trip may also go to far forest.
+    func startTreeTripForTake(toward target: TilePos, goesFar: Bool = false, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         let needed = gameState.tankpillcount > 0 ? pillTrees : Int32(2 * wallTakeWalls)
         guard gameState.tanktrees < needed else { return false }
-        return startTreeTrip(needed: needed, resumesPillAttack: true, toward: target, gameState: gameState,
+        return startTreeTrip(needed: needed, resumesPillAttack: true, isIdle: goesFar, toward: target, gameState: gameState,
                              tankTile: tankTile)
     }
 
@@ -257,8 +261,12 @@ extension BaseCollectorBrain {
             state = .scanning
             return
         }
+        // On the way, the tank may cross the range of a pillbox. It does not
+        // stop there to wait for its builder.
+        let crosses = TakeParameters.active.treeTripCrossing > 0 && gameState.tankarmor > treeTripMinArmour
+            && distance(trip.forest.vec2f, gameState.tankposition) > treeTripStopDistance
         guard gameState.tanktrees < trip.wantedTrees, tickCount - trip.startTick <= treeTripTimeout,
-              gameState.builderstate != 0, world.pillsThreatening(tankTile).isEmpty else {
+              gameState.builderstate != 0, crosses || world.pillsThreatening(tankTile).isEmpty else {
             finishTreeTrip(gameState: gameState)
             return
         }

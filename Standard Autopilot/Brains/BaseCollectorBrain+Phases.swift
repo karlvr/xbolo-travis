@@ -110,8 +110,16 @@ extension BaseCollectorBrain {
         // looks for more.
         let findsMore = hasUnseenTargetsToFind || world.neutralBases.contains { unreachableTargets[$0.pos] == nil }
         // The race: the bases that nobody holds go to the first tank there.
+        // Without such a base there is nothing to race for: a raid on an
+        // enemy base is not a race. The player looks for unseen bases only
+        // while it knows no enemy base, because a raid comes before a search.
+        let basesLeft = TakeParameters.active.raceEndsWithBases > 0
+            ? world.neutralBases.contains { unreachableTargets[$0.pos] == nil }
+                || world.unseenBases > 0 && !reachableMapSeen
+                    && !world.hostileBases.contains { unreachableTargets[$0.pos] == nil }
+            : findsMore
         let races = Float(tickCount) < TakeParameters.active.raceMinutes * 60 * Float(kTicksPerSec)
-            && findsMore
+            && basesLeft
         if home.count < wanted && findsMore || races {
             next = .settle
         } else if home.isEmpty || covered >= needed || tickCount < phasePlan.securePausedUntil {
@@ -338,7 +346,9 @@ extension BaseCollectorBrain {
         let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true, where: { pill in
             open.contains { $0.pos.floatDistance(to: pill.pos) <= self.homePillReach }
         }) ?? pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true)
-        if !(pill != nil && readyToAttackPills && TakeParameters.active.readyPillsFirst > 0),
+        let pillComesFirst = pill.map { TakeParameters.active.readyPillsFirst > 0
+            || TakeParameters.active.openingPillsFirst > 0 && opensBase($0) } ?? false
+        if !(pillComesFirst && readyToAttackPills),
            let raid = cheapRaid(tankTile: tankTile) {
             NSLog("[Brain] Quick raid on the enemy base at (%d, %d): about %.0f armour, no enemy tank near", raid.pos.x,
                   raid.pos.y, hostileArmour.armour(of: raid.number, at: gameTick) ?? BaseArmourEstimates.maxArmour)

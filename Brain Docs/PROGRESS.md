@@ -2424,6 +2424,46 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
     defaults, and the other pool files build on them. Add each new parameter
     to these files with its “off” value, or the pool opponents change.
 
+- **Pillboxes beside our bases first, and trees that arrive.** The user beat
+  the brain 11 bases to 0 in 44 minutes (2026-12-30). The brain held 8 bases at
+  minute 8, but never covered more than one. It attacked pillbox 10 of the
+  user again and again without walls, and the user repaired it each time.
+  Pillbox 10 hit the tank 33 times, while the user took the neutral
+  pillboxes. The causes and the changes, all on by default:
+
+  - **Trees:** a trip for trees ended as soon as the tank crossed the range of
+    any pillbox, and then no trip started for 30 seconds. So the tank had 0
+    trees from minute 10 to 20. Now it drives on (`treeTripCrossing`). In the
+    new scenario `trees-past-pill`, the first trip brings 24 to 32 trees, not
+    0, in 4 seeds.
+  - **Walls:** a tank without the trees for walls does not attack a pillbox of
+    another player that half a sortie cannot finish (`wallTreesRequired`).
+  - **Repairs:** each repair by the owner in the last 5 minutes makes a
+    pillbox count as 40 tiles farther (`repairedPillTiles`, `PillRepairWatch`).
+  - **Choice:** a neutral pillbox that covers a friendly base counts as 40
+    tiles nearer (`opensBaseTiles`), and comes before a quick raid
+    (`openingPillsFirst`). Bases 0, 2 and 5 were full for most of the
+    game under such pillboxes.
+  - **Race:** the race for bases ends when only raids are left
+    (`raceEndsWithBases`), not always after 10 minutes.
+
+  Duels against the brain before these changes:
+
+  | Version | Games | Pillboxes held | Covered bases held | Bases held | Deaths, ours against theirs |
+  |---|---|---|---|---|---|
+  | Trees and walls only | 40 | +0.15 ± 0.22 | +0.06 ± 0.19 | +0.04 ± 0.58 | 216 / 240 |
+  | All without `openingPillsFirst` | 64 | +0.21 ± 0.19 | +0.20 ± 0.15 | −0.20 ± 0.36 | 379 / 369 |
+  | All | 64 | +0.42 ± 0.16 | +0.25 ± 0.12 | −0.86 ± 0.32 | 377 / 358 |
+
+  With all changes the brain captured 1.53 pillboxes in the first 10 minutes,
+  against 0.75. It holds fewer bases, significantly. It is on because the
+  user counts pillboxes more, and their games show the same.
+
+  Not fixed: a tank can drive onto a dead pillbox beside a hot one, die, and
+  do it again (6 times in one seed of the scenario). In duels a second death
+  at the same pillbox came in 4 of 120 games. The brain also still explores
+  with few shells late in a lost game, and stands still with no way to refuel.
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46

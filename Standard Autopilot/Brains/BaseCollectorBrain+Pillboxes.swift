@@ -657,7 +657,18 @@ extension BaseCollectorBrain {
             && !opensWithoutWalls(attack, pill: pill)
             && (attack.wantsWalls || wantsWallTake(pill: pill, gameState: gameState, ignoringTrees: true)
                 || attackSpot(for: pill, near: tankTile).map { hasSlowWayOut(from: $0.tile, pill: pill) } ?? true)
-        if needsWalls, startTreeTripForTake(toward: pill.pos, gameState: gameState, tankTile: tankTile) {
+        let needsWallTrees = needsWalls && requiresWallTrees(for: pill)
+        if needsWalls, startTreeTripForTake(toward: pill.pos, goesFar: needsWallTrees, gameState: gameState,
+                                            tankTile: tankTile) {
+            return
+        }
+        if needsWallTrees, gameState.tanktrees < Int32(2 * wallTakeWalls), gameState.builderstate == 1 {
+            NSLog("[Brain] Pillbox %d waits: %d trees are too few for walls, and its owner defends it", pill.number,
+                  gameState.tanktrees)
+            pillRetryAfter[pill.pos] = tickCount + treeTripRetrySteps
+            pillAttack = nil
+            currentPath = nil
+            state = .scanning
             return
         }
         if needsWalls, hasTrees(Int32(2 * wallTakeWalls), for: .takeWalls, gameState: gameState) {
@@ -1721,8 +1732,10 @@ extension BaseCollectorBrain {
             let unfinished: Float = pill.number == lastAttackedPill && Int(pill.armorLevel) <= unfinishedPillArmour
                 ? weights.unfinishedPillTiles : 0
             let owned: Float = pill.owner >= 0 ? weights.enemyPillTiles : 0
+            let opens: Float = world.hasOpponents && opensBase(pill) ? weights.opensBaseTiles : 0
             return pill.pos.floatDistance(to: tankTile) + weights.pillArmourTiles * Float(pill.armorLevel)
                 + weights.pillCoverTiles * Float(covering) - unfinished - owned
+                - opens + repairCost(of: pill)
         }
         // The cheapest pillbox that the tank has a way to shoot. A way costs
         // more than a plain spot, and the search for it is slow, so the brain
@@ -1751,6 +1764,29 @@ extension BaseCollectorBrain {
         }
         guard let target = best?.pill, target.armorLevel > 0 else { return best?.pill }
         return gatePill(onWayTo: target, from: tankTile, among: candidates, gameState: gameState) ?? target
+    }
+
+    /// Returns true when the capture of `pill` opens a friendly base for
+    /// refuelling: `pill` is a live neutral pillbox that covers the base.
+    func opensBase(_ pill: PillInfo) -> Bool {
+        pill.owner < 0 && pill.armorLevel > 0
+            && world.friendlyBases.contains { $0.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange }
+    }
+
+    /// Returns the tiles that the recent repairs of `pill` by its owner add to
+    /// its cost (`TakeParameters.repairedPillTiles`).
+    func repairCost(of pill: PillInfo) -> Float {
+        let weight = TakeParameters.active.repairedPillTiles
+        guard weight > 0 else { return 0 }
+        return weight * Float(pillRepairs.recentRepairs(of: pill.number, at: gameTick))
+    }
+
+    /// Returns true when the tank attacks the live pillbox `pill` only with
+    /// the trees for walls (`TakeParameters.wallTreesRequired`): another
+    /// player owns it and can repair it, and half a sortie does not finish it.
+    func requiresWallTrees(for pill: PillInfo) -> Bool {
+        TakeParameters.active.wallTreesRequired > 0 && pill.owner >= 0 && !refuelsByDeath
+            && 2 * pill.armorLevel > expectedSortieHits(interval: pillHeat.fireInterval(of: pill.number))
     }
 
     /// Returns the first live pillbox that the way from `tankTile` to

@@ -194,5 +194,12 @@
 "aheadTreeReach": 0,
 "baseTreeFill": 0,
 "baseForestTiles": 0,
-"deforestTiles": 0
+"deforestTiles": 0,
+"repairedPillTiles": 0,
+"raceEndsWithBases": 0,
+"treeTripCrossing": 0,
+"wallTreesRequired": 0,
+"denyMines": 0,
+"opensBaseTiles": 0,
+"openingPillsFirst": 0
 }

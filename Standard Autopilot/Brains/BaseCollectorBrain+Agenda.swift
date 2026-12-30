@@ -83,7 +83,7 @@ extension BaseCollectorBrain {
                       Int(stocks.armour) >= agendaMinArmour else { continue }
                 let covered = dead.filter { $0.number != pill.number && $0.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange }
                 let weakness = 1 - Float(pill.armorLevel) / Float(agendaWeakArmour + 1)
-                let value = agendaFinishValue * weakness + agendaCoverValue * Float(covered.count)
+                let value = agendaFinishValue * weakness + agendaCoverValue * Float(covered.count) - repairCost(of: pill)
                 entries.append(AgendaEntry(kind: .finish, pill: pill.number, value: value, cost: cost))
             } else if pill.ownership == .friendly, pill.armorLevel > 0, pill.armorLevel <= agendaRepairArmour,
                       gameState.tanktrees > 0 {

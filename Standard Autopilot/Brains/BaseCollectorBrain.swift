@@ -152,6 +152,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     var pillAttack: PillAttack?
     /// The estimated fire interval of each pillbox.
     var pillHeat = PillHeatTracker()
+    var pillRepairs = PillRepairWatch()
     /// The stocks of the tank on this step.
     var stocks = TankStocks()
     /// The friendly pillbox that the brain shoots to make it fire fast, and
@@ -362,6 +363,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                                  alwaysAttrition: PlayStyle.current.alwaysBuildsForts)
         world.risk = posture.risk
         pillHeat.update(pills: world.pills, tick: gameState.tick)
+        pillRepairs.update(pills: world.pills, tick: gameState.tick)
         world.hotPills = pillHeat.pills(firingFasterThan: hotPillInterval)
         world.inHurry = isInHurry
         if TakeParameters.active.hitCostPaths > 0 {

@@ -342,6 +342,8 @@ class WorldModel {
     /// seen. A pillbox that a tank carries does not count. While this is
     /// more than 0, exploration can find more targets.
     private(set) var unseenTargets = 0
+    /// The number of bases whose tiles the player has not seen.
+    private(set) var unseenBases = 0
     /// The risk that the brain takes. The owner of the world model sets it,
     /// and `armourFactor` follows it.
     var risk = RiskProfile.alone
@@ -401,7 +403,8 @@ class WorldModel {
         // player has seen, with the owner as the status panels show it.
         let baseList = UnsafeBufferPointer(start: gameState.bases, count: Int(gameState.basescount))
         let pillList = UnsafeBufferPointer(start: gameState.pills, count: Int(gameState.pillscount))
-        unseenTargets = baseList.filter { $0.x < 0 }.count + pillList.filter { $0.x < 0 && !$0.carried }.count
+        unseenBases = baseList.filter { $0.x < 0 }.count
+        unseenTargets = unseenBases + pillList.filter { $0.x < 0 && !$0.carried }.count
         for (number, base) in baseList.enumerated() where base.x >= 0 {
             let ownership: BaseInfo.Ownership = base.friendly ? .friendly : (base.owner < 0 ? .neutral : .hostile)
             let info = BaseInfo(number: number, pos: TilePos(x: Int(base.x), y: Int(base.y)), ownership: ownership)
