@@ -2384,6 +2384,46 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   `emptyCare` 5 instead of 10 gave −0.42 ± 0.54 and more deaths. The new values
   are 0 by default, and default play was unchanged (4 games, the same events).
 
+- **New rules are on by default now.** The user decided (2026-12-30) that a
+  rule goes on by default unless it is significantly worse in duels: the
+  opponent has the same weaknesses as the brain, so level duels say little
+  about good play. This replaces each “stays off” above for these rules:
+
+  - The phases with their best values (`homeBases` 3 and the values of the
+    entry above, with `cheapRaidTiles` 80), the rules against deaths, and the
+    refuel rules (`calmRefuelTiles` 30, `shelterWalls` 2).
+  - `agenda` 1, `spikePills` 1, `focusTiles` 20.
+  - The tree and mine rules: `mineEnemyBases` 3, `greedyTrees` 1,
+    `pillTreeStock` 24, `treeDetourTiles` 6, `leaveDrainedBases` 1,
+    `forestBaseTiles` 5, `treeStock` 32, `treeStockTiles` 10,
+    `aheadTreeReach` 5, `baseTreeFill` 1, `baseForestTiles` 8.
+
+  Against the earlier defaults, 40 duels for each group (seeds from 2401) and
+  then the full set on unseen seeds from 2601:
+
+  | Version | Pillboxes held | Covered bases held | Bases held | Deaths, ours against theirs |
+  |---|---|---|---|---|
+  | Phases | +0.15 ± 0.23 | +0.17 ± 0.18 | −0.14 ± 0.42 | 217 / 278 |
+  | + agenda, spike, focus | +0.19 ± 0.24 | +0.24 ± 0.19 | −0.23 ± 0.43 | 225 / 287 |
+  | + tree and mine rules | +0.17 ± 0.28 | +0.18 ± 0.20 | −0.03 ± 0.44 | 207 / 278 |
+  | + `fireDanger` 6, `hurries` 1, `wallReturn` 2 | −0.18 ± 0.24 | +0.00 ± 0.17 | −0.94 ± 0.53 | 225 / 259 |
+  | Full set without the last group, `coverDrives` 0, 64 duels | +0.29 ± 0.21 | +0.25 ± 0.17 | −0.08 ± 0.45 | 324 / 431 |
+  | The same with `coverDrives` 1 (the default), 48 duels | +0.06 ± 0.23 | +0.10 ± 0.18 | −0.42 ± 0.55 | 265 / 303 |
+
+  Alone (16 games each, `coverDrives` 0), the full set took 13.56 pillboxes
+  with 0.69 deaths, against 13.88 with 1.44.
+
+  - Off because they were significantly worse: the group with `fireDanger` 6,
+    `readyPillsFirst`, `pillsFirst`, `homePillTiles`, `hostileShellReserve`,
+    `treeRefill`, `fireDanger` 12.
+  - Off for other reasons: `breakOffHits`, `safeBaseBonus`, `duelWallShells`
+    and `fightMinShells` did not do what they are for, or cost deaths.
+    `holdCore` and `refuelForPills` do the work of the phases in another way.
+    `deforestTiles` leans to a loss and doubles the waits for the builder.
+  - `Simulator/Pool/standard.json` now holds all the values of the earlier
+    defaults, and the other pool files build on them. Add each new parameter
+    to these files with its “off” value, or the pool opponents change.
+
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46
@@ -2644,6 +2684,14 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   (siege, ratio, guard), which do not use `startLivePillAttack`, and with a
   full stock on the way the tank seldom has fewer than 24 trees. All stay
   off.
+
+- **The timed harvest is on by default** (`aheadTreeReach` 5). It cut
+  the waits right after a harvest from 3.4 to 1.4 seconds a game, and its
+  duels were level. Seed 101 now plays a different game, which passes. 53
+  of 58 scenario runs pass, against 51 with the rule off. Both lose the
+  same four pillbox drills (pill-behind-forest, pill-pair-defended,
+  pill-pair-spike, pill-weak-dead). To turn it off in a tuning build, use
+  `{"aheadTreeReach":0}`.
 
 - **A timed harvest that keeps the builder on its leash, and
   deforestation near enemy bases.** In the first timed harvest, 40 to 50%
