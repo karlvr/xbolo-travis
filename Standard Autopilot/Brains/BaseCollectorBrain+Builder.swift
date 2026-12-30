@@ -122,10 +122,18 @@ extension BaseCollectorBrain {
         } else if collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
                   !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead),
                   let cut = deforestSpot(gameState: gameState, tankTile: tankTile) {
-            NSLog("[Brain] Builder: cut the forest at (%d, %d) near the enemy base at (%d, %d), %d trees", cut.tile.x, cut.tile.y,
-                  cut.base.x, cut.base.y, gameState.tanktrees)
+            NSLog("[Brain] Builder: cut the forest at (%d, %d) near (%d, %d), %d trees", cut.tile.x, cut.tile.y,
+                  cut.near.x, cut.near.y, gameState.tanktrees)
+            forestWar.cutTiles.insert(cut.tile)
             builderJob = .road(tile: cut.tile, before: world.tile(at: cut.tile))
             send(.BUILDERTREE, to: cut.tile, cmd: cmd)
+        } else if collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
+                  !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead),
+                  let tile = denyMineSpot(gameState: gameState, tankTile: tankTile) {
+            NSLog("[Brain] Builder: mine at (%d, %d) to deny the enemy, on %@", tile.x, tile.y,
+                  world.tile(at: tile) == .rubbleTile ? "rubble" : "cut forest")
+            forestWar.deniedTiles.insert(tile)
+            send(.BUILDERMINE, to: tile, cmd: cmd)
         } else if let forest = forestUnderWay(tankTile: tankTile), gameState.tanktrees < Int32(kMaxTrees) - 1,
                   collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
                   !failedRoads.contains(forest), builderIsSafe(at: forest),
@@ -692,6 +700,7 @@ extension BaseCollectorBrain {
     private func send(_ command: GSBuilderOperation, to tile: TilePos, cmd: GSRobotCommandState) {
         cmd.buildercommand = command
         lastBuilderJobName = builderJobName(command)
+        if TakeParameters.active.deforestTiles > 0 { forestWar.ownWork.insert(tile) }
         cmd.builderx = Int32(tile.x)
         cmd.buildery = Int32(tile.y)
     }

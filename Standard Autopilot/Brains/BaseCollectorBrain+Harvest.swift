@@ -185,36 +185,131 @@ extension BaseCollectorBrain {
         return best.map { ($0.tile, builderLeash - $0.gap) }
     }
 
-    /// Returns forest near a hostile base for the builder to cut, with that
-    /// base, or nil when there is none. With `TakeParameters.deforestTiles`,
-    /// the builder cuts the forest within that many tiles of a hostile base,
-    /// so that an enemy builder at the base has fewer trees and the forest
-    /// grows back late. It cuts whatever trees the tank has: the tank drops
-    /// the trees above its limit. The forest is unmined and within
-    /// `builderReach` of the tank, and the builder can walk to it and is
-    /// safe on it. Lone tiles and edges come first, because the grass that
-    /// they leave grows back last, and then the tiles nearest to the base.
-    func deforestSpot(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, base: TilePos)? {
+    /// The steps for which a spot where enemies took forest counts
+    /// as the forest that the enemy uses.
+    var enemyHarvestMemory: Int { 15000 }
+    /// The steps between two scans of the map for forest that enemies cut.
+    var forestScanInterval: Int { 250 }
+
+    /// Notes the forest that enemies cut, with `TakeParameters.deforestTiles`.
+    /// Every `forestScanInterval` steps the brain compares the forest of its
+    /// map with the forest of the last scan. Forest that became grass, and
+    /// that the builder of the tank did not work on, counts as an enemy
+    /// harvest. Shells that destroy forest count too.
+    func noteEnemyHarvests() {
+        guard TakeParameters.active.deforestTiles > 0, tickCount % forestScanInterval == 0 else { return }
+        let size = ForestWar.mapSize
+        var forest = [Bool](repeating: false, count: size * size)
+        for y in 0..<size {
+            for x in 0..<size where world.tile(at: TilePos(x: x, y: y)) == .forestTile { forest[y * size + x] = true }
+        }
+        if let last = forestWar.lastForest {
+            for index in 0..<(size * size) where last[index] && !forest[index] {
+                let tile = TilePos(x: index % size, y: index / size)
+                guard world.tile(at: tile) == .grassTile, !forestWar.ownWork.contains(tile) else { continue }
+                if forestWar.enemyHarvests[tile] == nil {
+                    NSLog("[Brain] Enemies took the forest at (%d, %d)", tile.x, tile.y)
+                }
+                forestWar.enemyHarvests[tile] = tickCount
+            }
+        }
+        forestWar.lastForest = forest
+    }
+
+    /// Returns forest for the builder to cut, with the hostile base or the
+    /// enemy harvest that it is near, or nil when there is none. With
+    /// `TakeParameters.deforestTiles`, the builder cuts the forest within
+    /// that many tiles of a hostile base, and within half that many tiles of
+    /// a spot where enemies took forest in the last
+    /// `enemyHarvestMemory` steps. So an enemy has to walk further for the
+    /// trees that repair its pillboxes and walls. It cuts whatever trees
+    /// the tank has: the tank drops the trees above its limit. The forest is
+    /// unmined and within `builderReach` of the tank, and the builder can
+    /// walk to it and is safe on it. Forest that the enemy uses comes first.
+    /// Then come lone tiles and edges, because the grass that they leave
+    /// grows back last, and then the tiles nearest to the base or harvest.
+    func deforestSpot(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, near: TilePos)? {
         let tiles = TakeParameters.active.deforestTiles
         guard tiles > 0, world.hasOpponents else { return nil }
         let bases = world.bases.filter { $0.ownership == .hostile && $0.pos.floatDistance(to: tankTile) <= builderReach + tiles }
-        guard !bases.isEmpty else { return nil }
+            .map { $0.pos }
+        let harvests = forestWar.enemyHarvests.filter { tickCount - $0.value <= enemyHarvestMemory }.map { $0.key }
+            .filter { $0.floatDistance(to: tankTile) <= builderReach + tiles / 2 }
+        guard !bases.isEmpty || !harvests.isEmpty else { return nil }
         let radius = Int(builderReach)
-        var best: (tile: TilePos, base: TilePos, neighbours: Int, distance: Float)?
+        var best: (tile: TilePos, near: TilePos, used: Int, neighbours: Int, distance: Float)?
         for dy in -radius...radius {
             for dx in -radius...radius {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 guard spot.floatDistance(to: tankTile) <= builderReach, world.tile(at: spot) == .forestTile,
-                      !failedRoads.contains(spot),
-                      let base = bases.min(by: { $0.pos.floatDistance(to: spot) < $1.pos.floatDistance(to: spot) }) else { continue }
-                let d = base.pos.floatDistance(to: spot)
-                guard d <= tiles else { continue }
+                      !failedRoads.contains(spot) else { continue }
+                let harvest = harvests.min { $0.floatDistance(to: spot) < $1.floatDistance(to: spot) }
+                    .flatMap { $0.floatDistance(to: spot) <= tiles / 2 ? $0 : nil }
+                let base = bases.min { $0.floatDistance(to: spot) < $1.floatDistance(to: spot) }
+                    .flatMap { $0.floatDistance(to: spot) <= tiles ? $0 : nil }
+                guard let near = harvest ?? base else { continue }
+                let used = harvest == nil ? 1 : 0
+                let d = near.floatDistance(to: spot)
                 let neighbours = forestNeighbours(of: spot)
-                if let current = best, (current.neighbours, current.distance) <= (neighbours, d) { continue }
+                if let current = best, (current.used, current.neighbours, current.distance) <= (used, neighbours, d) { continue }
                 guard world.builderCanWalk(from: gameState.tankposition, to: spot), builderIsSafe(at: spot) else { continue }
-                best = (spot, base.pos, neighbours, d)
+                best = (spot, near, used, neighbours, d)
             }
         }
-        return best.map { ($0.tile, $0.base) }
+        return best.map { ($0.tile, $0.near) }
     }
+
+    /// The pillboxes near which rubble counts as the place of an enemy wall.
+    var deniedWallReach: Float { 2.5 }
+
+    /// Returns a tile for a mine that denies the enemy, or nil when there is
+    /// none, while the builder has laid fewer than `TakeParameters.denyMines`
+    /// such mines. An enemy builder that builds a road, a wall or a pillbox
+    /// on a mine dies, and it does not see the mines of other players. So
+    /// the builder mines the grass that it left when it cut forest near a
+    /// hostile base, and the rubble of walls within `deniedWallReach` of a
+    /// hostile pillbox. The tile lies within `builderReach` of the tank, and
+    /// the builder can walk to it and is safe on it. The tank keeps 1 mine.
+    func denyMineSpot(gameState: GSRobotGameState, tankTile: TilePos) -> TilePos? {
+        let limit = Int(TakeParameters.active.denyMines)
+        guard limit > 0, forestWar.deniedTiles.count < limit, world.hasOpponents, gameState.tankmines > 1 else { return nil }
+        let cut = forestWar.cutTiles.filter { $0.floatDistance(to: tankTile) <= builderReach && world.tile(at: $0) == .grassTile }
+        let pills = world.pills.filter { $0.ownership == .hostile && $0.pos.floatDistance(to: tankTile) <= builderReach + deniedWallReach }
+        var rubble: [TilePos] = []
+        let reach = Int(deniedWallReach.rounded(.up))
+        for pill in pills {
+            for dy in -reach...reach {
+                for dx in -reach...reach {
+                    let spot = TilePos(x: pill.pos.x + dx, y: pill.pos.y + dy)
+                    if spot.floatDistance(to: pill.pos) <= deniedWallReach, spot.floatDistance(to: tankTile) <= builderReach,
+                       world.tile(at: spot) == .rubbleTile { rubble.append(spot) }
+                }
+            }
+        }
+        let candidates = (rubble + cut.sorted { ($0.x, $0.y) < ($1.x, $1.y) })
+            .filter { !forestWar.deniedTiles.contains($0) }
+            .sorted { $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile) }
+        return candidates.first { world.builderCanWalk(from: gameState.tankposition, to: $0) && builderIsSafe(at: $0) }
+    }
+}
+
+/// The forest that the brain contests with enemies: where enemy builders get
+/// trees, the forest that the builder cut near hostile bases, and the tiles
+/// that it mined to deny the enemy. Use it to keep an enemy short of trees
+/// near its bases and pillboxes.
+struct ForestWar {
+    /// The step at which an enemy builder last worked on each forest tile.
+    var enemyHarvests: [TilePos: Int] = [:]
+    /// The forest tiles near hostile bases or enemy harvests that the builder
+    /// cut.
+    var cutTiles: Set<TilePos> = []
+    /// The tiles that the builder mined to deny the enemy.
+    var deniedTiles: Set<TilePos> = []
+    /// The tiles on which the builder of the tank worked.
+    var ownWork: Set<TilePos> = []
+    /// The forest of the map at the last scan, by row, or nil before the
+    /// first scan.
+    var lastForest: [Bool]?
+    /// The width and height of a map in tiles.
+    static let mapSize = 256
 }

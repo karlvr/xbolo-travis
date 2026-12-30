@@ -394,6 +394,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         for enemy in world.enemyTanks {
             enemyTraffic[enemy.player, default: TileTraffic()].record(tilePosFromVec2f(enemy.position), onFoot: true)
         }
+        noteEnemyHarvests()
         hazards.update(gameState: gameState, opponents: world.hasOpponents)
         if let shots = wallShots, world.tile(at: shots.wall) == .rubbleTile {
             hazards.noteCleared(shots.wall)
@@ -742,6 +743,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// How often each enemy tank drives onto each tile while the tank sees
     /// it, by player.
     var enemyTraffic: [Int: TileTraffic] = [:]
+    /// The forest that the brain contests with enemies.
+    var forestWar = ForestWar()
     /// The walls and roads that enemies build near friendly pillboxes.
     var attackWatch = AttackWatch()
     /// The step of the last drive home to each friendly pillbox for signs
