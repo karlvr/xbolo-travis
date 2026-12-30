@@ -2685,6 +2685,36 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   full stock on the way the tank seldom has fewer than 24 trees. All stay
   off.
 
+- **Deforestation of the forest that enemies use, and mines that deny
+  them.** Every 250 steps the brain compares the forest on its map with the
+  last scan. Forest that became grass, and that its own builder did not
+  work on, counts as an enemy harvest (shells that destroy forest count
+  too). With `deforestTiles`, the builder now also cuts forest within half
+  that many tiles of an enemy harvest of the last 5 minutes, before the
+  forest near hostile bases. With `denyMines`, the builder lays up to that
+  many mines in a game on the grass of its cuts near hostile bases and on
+  rubble within 2.5 tiles of hostile pillboxes. An enemy builder that
+  builds on a mine dies, and it does not see the mines of other players. A
+  builder that cuts mined forest does not die. The brain saw enemy
+  builders only about 30 times a game, so it does not watch them for
+  harvests. Both rules are off by default.
+
+  64 duels of 60 minutes against the brain without the rules (the counts
+  are from the 32 games in which our tank was robot A, against the
+  opponent):
+
+  | Version | Our deaths, against theirs | Pillboxes held | Bases held | Builders lost a game |
+  |---|---|---|---|---|
+  | Cuts within 10 tiles | 859 against 740 | −0.69 ± 0.40 | −0.61 ± 0.48 | 1.38 against 0.86 |
+  | Cuts and 20 mines | 838 against 722 | −0.40 ± 0.39 | −0.49 ± 0.46 | 1.44 against 1.02 |
+
+  The builder cut about 64 forest tiles a game and laid about 8 mines. The
+  tank waited about 108 seconds a game for its builder after tree work,
+  against 17 to 18 for the opponent. The enemy's tree shortages (895 and
+  860 in 32 games, against 899 and 822 for our tank) and its repairs did
+  not change. So in these games the cuts cost time and builders, and the
+  enemy did not lack trees. The rules stay off.
+
 - **The timed harvest is on by default** (`aheadTreeReach` 5). It cut
   the waits right after a harvest from 3.4 to 1.4 seconds a game, and its
   duels were level. Seed 101 now plays a different game, which passes. 53
