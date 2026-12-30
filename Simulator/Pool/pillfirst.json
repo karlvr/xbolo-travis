@@ -202,5 +202,10 @@
 "denyMines": 0,
 "opensBaseTiles": 0,
 "openingPillsFirst": 0,
-"deforestLulls": 0
+"deforestLulls": 0,
+"staysWhileGaining": 0,
+"holdsBaseUnderFire": 0,
+"raidShells": 0,
+"contestedChanges": 0,
+"enemyClaimTiles": 0
 }

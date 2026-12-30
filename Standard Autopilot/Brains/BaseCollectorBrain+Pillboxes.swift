@@ -1736,6 +1736,8 @@ extension BaseCollectorBrain {
             return pill.pos.floatDistance(to: tankTile) + weights.pillArmourTiles * Float(pill.armorLevel)
                 + weights.pillCoverTiles * Float(covering) - unfinished - owned
                 - opens + repairCost(of: pill)
+                // A pillbox that an enemy tank weakened is worth a visit.
+                + (pill.armorLevel > agendaWeakArmour ? enemyClaimCost(at: pill.pos, from: tankTile) : 0)
         }
         // The cheapest pillbox that the tank has a way to shoot. A way costs
         // more than a plain spot, and the search for it is slow, so the brain

@@ -153,6 +153,8 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     /// The estimated fire interval of each pillbox.
     var pillHeat = PillHeatTracker()
     var pillRepairs = PillRepairWatch()
+    /// The recent changes of owner of the bases.
+    var baseContests = BaseContestWatch()
     /// The stocks of the tank on this step.
     var stocks = TankStocks()
     /// The friendly pillbox that the brain shoots to make it fire fast, and
@@ -364,6 +366,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         world.risk = posture.risk
         pillHeat.update(pills: world.pills, tick: gameState.tick)
         pillRepairs.update(pills: world.pills, tick: gameState.tick)
+        baseContests.update(bases: world.bases, tick: gameState.tick)
         world.hotPills = pillHeat.pills(firingFasterThan: hotPillInterval)
         world.inHurry = isInHurry
         if TakeParameters.active.hitCostPaths > 0 {
@@ -567,7 +570,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // Change speed when a shell will hit the tank. Under a pillbox's fire
         // the tank faces the pillbox, and a change of speed does not help. The
         // fight controller dodges in a fight.
-        if state != .fightingTank && !(state == .attackingPill && (pillAttack?.underFire ?? false)) {
+        if state != .fightingTank && !(state == .attackingPill && (pillAttack?.underFire ?? false)) && !standsForRefuel {
             applyShellDodging(cmd: cmd, gameState: gameState)
         }
 
@@ -1760,7 +1763,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         if distToBase <= stoppingDistance(speed: gameState.tankspeed) + 2.0
             && world.shellPathIsClear(from: gameState.tankposition, to: base.pos)
             && !world.lineCrossesBlockedTile(from: gameState.tankposition, to: base.pos) {
-            let steer = steering.steerToward(target: base.pos.vec2f, gameState: gameState, stopAtTarget: true)
+            let steer = steering.steerToward(target: parkingPoint(on: base), gameState: gameState, stopAtTarget: true)
             applySteeringToCmd(steer, cmd: cmd)
             return
         }
@@ -1884,6 +1887,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         // Make sure we're on the base tile: a base refuels a tank on its
         // tile only.
         if let base = refuelBase {
+            if tankTile == base.pos, standsForRefuel { holdParking(on: base, cmd: cmd, gameState: gameState) }
             if tankTile != base.pos {
                 if offBaseSince == nil {
                     NSLog("[Brain] Off the base at (%d, %d) on (%d, %d) at %.2f tiles a second", base.pos.x, base.pos.y,
@@ -1892,7 +1896,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
                 offBaseSince = offBaseSince ?? tickCount
                 // Drifted off the base, steer back
                 cmd.decelerate = false
-                let steer = steering.steerToward(target: base.pos.vec2f, gameState: gameState, stopAtTarget: true)
+                let steer = steering.steerToward(target: parkingPoint(on: base), gameState: gameState, stopAtTarget: true)
                 applySteeringToCmd(steer, cmd: cmd)
                 return
             }
@@ -2231,7 +2235,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
         unreachableTargets = unreachableTargets.filter { tickCount - $0.value < unreachableCooldown }
 
         func isReachable(_ base: BaseInfo) -> Bool {
-            return unreachableTargets[base.pos] == nil
+            return unreachableTargets[base.pos] == nil && !isContested(base)
         }
 
         // Prefer neutral bases (easy capture) to hostile bases. Among them,
@@ -2322,6 +2326,7 @@ public class BaseCollectorBrain: NSObject, GSRobotProtocol {
     func baseTargetCost(_ base: BaseInfo, from tankTile: TilePos) -> Float {
         return base.pos.floatDistance(to: tankTile)
             + TakeParameters.active.baseCoverTiles * world.armourFactor * Float(world.pillsThreatening(base.pos).count)
+            + enemyClaimCost(at: base.pos, from: tankTile)
     }
 
     /// Returns the cost in tiles of a raid from `tankTile` on the hostile

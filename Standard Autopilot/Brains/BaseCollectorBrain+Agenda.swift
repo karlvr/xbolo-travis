@@ -77,7 +77,7 @@ extension BaseCollectorBrain {
                 let nearer = world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) < cost }
                 guard canPickUp(pill, from: tankTile) else { continue }
                 entries.append(AgendaEntry(kind: .pickUp, pill: pill.number,
-                                           value: agendaDeadValue * (nearer ? 0.5 : 1), cost: cost))
+                                           value: agendaDeadValue * (nearer && !steals(at: cost) ? 0.5 : 1), cost: cost))
             } else if pill.ownership == .hostile, pill.armorLevel > 0, pill.armorLevel <= agendaWeakArmour {
                 guard Int(stocks.shells) >= pill.armorLevel + agendaShellMargin,
                       Int(stocks.armour) >= agendaMinArmour else { continue }
@@ -93,6 +93,12 @@ extension BaseCollectorBrain {
             }
         }
         return entries.filter { $0.score > 0 }.sorted { $0.score > $1.score }
+    }
+
+    /// Returns true when the tank races an enemy tank for a dead pillbox
+    /// `tiles` away: it is near enough to steal it.
+    func steals(at tiles: Float) -> Bool {
+        TakeParameters.active.enemyClaimTiles > 0 && tiles <= deadPillReach
     }
 
     /// Starts the best entry of the agenda, when the agenda is on

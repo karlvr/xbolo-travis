@@ -252,7 +252,7 @@ extension BaseCollectorBrain {
     /// tank is near them.
     private func advanceBases(tankTile: TilePos) -> [BaseInfo] {
         world.hostileBases.filter { base in
-            unreachableTargets[base.pos] == nil && world.pillsInRange(base.pos).isEmpty
+            unreachableTargets[base.pos] == nil && !isContested(base) && world.pillsInRange(base.pos).isEmpty
                 && base.pos.floatDistance(to: tankTile) <= forwardReach
                 && !world.enemyTanks.contains { distance($0.position, base.pos.vec2f) <= raidGuardTiles }
         }
@@ -319,7 +319,7 @@ extension BaseCollectorBrain {
         return world.hostileBases.filter { base in
             let armour = hostileArmour.armour(of: base.number, at: gameTick) ?? BaseArmourEstimates.maxArmour
             return armour <= limit && Float(stocks.shells) > raidShells(for: base) + 2
-                && unreachableTargets[base.pos] == nil && world.pillsInRange(base.pos).isEmpty
+                && unreachableTargets[base.pos] == nil && !isContested(base) && world.pillsInRange(base.pos).isEmpty
                 && base.pos.floatDistance(to: tankTile) <= reach
                 && !world.enemyTanks.contains { distance($0.position, base.pos.vec2f) <= raidGuardTiles }
         }.min { raidCost($0, from: tankTile) < raidCost($1, from: tankTile) }

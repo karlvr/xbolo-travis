@@ -2464,6 +2464,32 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   at the same pillbox came in 4 of 120 games. The brain also still explores
   with few shells late in a lost game, and stands still with no way to refuel.
 
+- **Refuelling under fire, and targets that nobody contests.** The user won
+  a game in 29 minutes. The tank had fewer than 10 shells for 24 of them, and
+  for 18 of those it owned a base with 60 shells or more. It left full bases
+  at once because its armour was 20 or less, and the shell dodge drove it off
+  the base. It also took one base from the user nine times.
+  - `staysWhileGaining`: the tank stays under one calm pillbox while the base
+    gives armour faster than the pillbox takes it.
+  - `holdsBaseUnderFire`: it does not dodge there. It parks on the side of
+    the pillbox, faces it, and drives back after each hit.
+  - `raidShells` 20: it refuels before a raid.
+  - `contestedChanges` 3: it leaves an enemy base that changed hands 3 times
+    in 5 minutes. `enemyClaimTiles` 30: a base or a healthy pillbox that an
+    enemy tank is nearer to costs more. A weak or dead one does not.
+  - Drill `base-under-fire` (start with 12 or 20 armour and 2 shells): never
+    20 shells before, now after 23 and 19 seconds. With 35 armour and no
+    shells: 17 seconds before, now 15.
+  - Duels against the version without these rules, 32 games each, seeds 3001:
+
+    | Rules | Pillboxes held | Covered bases held | Bases held | Deaths |
+    |---|---|---|---|---|
+    | Refuelling only | +0.19 ± 0.29 | +0.16 ± 0.23 | +0.10 ± 0.37 | 160/168 |
+    | Contest only | +0.10 ± 0.27 | +0.06 ± 0.20 | -0.02 ± 0.35 | 153/158 |
+    | All | +0.29 ± 0.30 | +0.26 ± 0.22 | -0.16 ± 0.40 | 155/162 |
+
+  - Open: the shelter walls were still rare, although one neutral pillbox
+    covered each of the user's full bases.
 - **A gap in the wall ring at pillbox 9.** Walls ring the lake round
   pillbox 9, so the builder can reach few wall sites. A rule that shot up to
   2 or 4 gaps in the ring made takes worse on each pillbox alone: 45 or 46
