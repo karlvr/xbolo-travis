@@ -1,7 +1,18 @@
 # Plan: move the brain to its own repository
 
-Status: draft, 30 December 2026. Step 1 is done. The split of step 3 has
-been tried in a scratch folder. Nothing else has been done.
+Status, 30 December 2026: steps 1, 3 and 4 are done, and this is the new
+repository. Of step 2, the tag and the old brain branches are open. Step 5, a
+submodule in the game, and step 6 are open too.
+
+What is different from the plan:
+
+- The game is linked as `game` in this repository. `Simulator/game.sh` makes
+  the link, and the project of Travis refers to the project of the game.
+- The history has 271 commits, without the files of the simulator program.
+- `GSRobotsDir` also works for the robot players of the Robots menu, so a
+  play-test does not need Travis inside the app.
+- Check: all 60 scenario runs and three 30-minute duels gave the same results as the last
+  build in the repository of the game.
 
 The robot gets the name **Travis**. “Standard Autopilot” was the name of the
 autopilot that came with the original Bolo, so that name stays in the game, on

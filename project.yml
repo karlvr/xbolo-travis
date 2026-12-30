@@ -1,0 +1,93 @@
+# XcodeGen spec for Travis. The scripts in Simulator/ generate Travis.xcodeproj
+# from it. The project refers to the project of the game through the link
+# `game`, which Simulator/game.sh makes.
+name: Travis
+options:
+  settingPresets: none
+  developmentLanguage: en
+  createIntermediateGroups: true
+  defaultConfig: Release
+  bundleIdPrefix: com.xk72
+configs:
+  Debug: debug
+  Release: release
+projectReferences:
+  XBolo:
+    path: game/XBolo.xcodeproj
+
+# These settings give the robot the same code as in the project of the game.
+settings:
+  base:
+    CLANG_ENABLE_MODULES: YES
+    CLANG_ENABLE_OBJC_ARC: YES
+    # A robot needs the same signing team as the app that loads it.
+    CODE_SIGN_IDENTITY: Apple Development
+    CODE_SIGN_STYLE: Automatic
+    CURRENT_PROJECT_VERSION: "0"
+    DEAD_CODE_STRIPPING: YES
+    DEVELOPMENT_TEAM: 9A5PCU4FSD
+    ENABLE_STRICT_OBJC_MSGSEND: YES
+    MACOSX_DEPLOYMENT_TARGET: "13.0"
+    MARKETING_VERSION: "0.0.0"
+    SDKROOT: macosx
+    SWIFT_VERSION: "5.0"
+  configs:
+    Debug:
+      DEBUG_INFORMATION_FORMAT: dwarf
+      ENABLE_TESTABILITY: YES
+      GCC_PREPROCESSOR_DEFINITIONS: ["DEBUG=1", "USE_SIMD_H=1", "$(inherited)"]
+      ONLY_ACTIVE_ARCH: YES
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+    Release:
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+      GCC_PREPROCESSOR_DEFINITIONS: ["USE_SIMD_H=1", "$(inherited)"]
+      ONLY_ACTIVE_ARCH: NO
+      SWIFT_COMPILATION_MODE: wholemodule
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+
+targets:
+  Travis:
+    type: bundle
+    platform: macOS
+    sources:
+      - Travis
+    dependencies:
+      - target: XBolo/BoloKit
+        link: false
+        embed: false
+    settings:
+      base:
+        COPY_PHASE_STRIP: NO
+        INFOPLIST_FILE: Travis/Info.plist
+        INSTALL_PATH: "$(LOCAL_LIBRARY_DIR)/Bundles"
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/../Frameworks"
+          - "@loader_path/../Frameworks"
+        PRODUCT_BUNDLE_IDENTIFIER: com.xk72.xbolo.Travis
+        PRODUCT_NAME: "$(TARGET_NAME)"
+        SKIP_INSTALL: YES
+        SWIFT_OBJC_BRIDGING_HEADER: Travis/Travis-Bridging-Header.h
+        WRAPPER_EXTENSION: xbolorobot
+      configs:
+        Release:
+          ENABLE_NS_ASSERTIONS: NO
+
+schemes:
+  # The robot and the simulator, next to each other in one folder.
+  Simulator:
+    build:
+      targets:
+        Travis: all
+        XBolo/XBolo Sim: all
+    run:
+      config: Release
+  # The robot and the game that loads it.
+  Play:
+    build:
+      targets:
+        Travis: all
+        XBolo/Mac OS X: all
+    run:
+      config: Debug

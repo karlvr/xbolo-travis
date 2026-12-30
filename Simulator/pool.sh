@@ -22,7 +22,7 @@ for entry in standard:standard pillfirst:standard raider:standard standard:forti
 	name="$params"; [ "$style" != standard ] && name="$style"
 	echo "== against $name"
 	python3 Simulator/duel.py --vary-starts --sim "$pool/xbolo-sim" \
-		--a "$a_build/Standard Autopilot.xbolorobot" --b "$pool/Standard Autopilot.xbolorobot" \
+		--a "$a_build/Travis.xbolorobot" --b "$pool/Travis.xbolorobot" \
 		--a-env "XBTAKEPARAMS=$a_params" --a-env XBSTYLE=standard \
 		--b-env "XBTAKEPARAMS=Simulator/Pool/$params.json" --b-env "XBSTYLE=$style" \
 		--seeds "$seeds" --scenario Simulator/Scenarios/everard-duel-long.json --game-type tournament \

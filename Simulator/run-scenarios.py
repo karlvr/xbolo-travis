@@ -19,15 +19,9 @@ import sys
 import tempfile
 import time
 
+from tools import build_sim, default_robot
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-
-
-def build_sim():
-    """Builds xbolo-sim with build.sh and returns its path."""
-    out = subprocess.run([os.path.join(HERE, "build.sh")], capture_output=True, text=True)
-    if out.returncode != 0:
-        sys.exit("build failed:\n" + out.stdout + out.stderr)
-    return out.stdout.strip().splitlines()[-1]
 
 
 def run_one(sim, robot, opponent_robot, game_type, scenario, seed, out_dir):
@@ -67,7 +61,7 @@ def fmt_tick(t):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--sim", help="the xbolo-sim tool (default: build it with build.sh)")
-    p.add_argument("--robot", help="the robot bundle (default: the Standard Autopilot next to the tool)")
+    p.add_argument("--robot", help="the robot bundle (default: Travis next to the tool)")
     p.add_argument("--opponent-robot", help="the robot bundle of opponents in scenarios that have them (default: the robot)")
     p.add_argument("--out", help="the folder for the runs (default: a new temporary folder)")
     p.add_argument("--dir", default=os.path.join(HERE, "Scenarios"),
@@ -81,6 +75,7 @@ def main():
     args = p.parse_args()
 
     sim = args.sim or build_sim()
+    args.robot = args.robot or default_robot(sim)
     out_dir = args.out or tempfile.mkdtemp(prefix="xbolo-scenarios-")
     os.makedirs(out_dir, exist_ok=True)
 

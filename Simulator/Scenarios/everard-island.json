@@ -1,6 +1,6 @@
 {
   "description": "Play Everard Island alone for 10 minutes: capture at least 3 of its 11 neutral bases with at most 3 deaths.",
-  "mapFile": "../../Shared/Resources/Everard Island.bmap",
+  "mapFile": "../../game/Shared/Resources/Everard Island.bmap",
   "ticks": 30000,
   "seeds": [
     1,

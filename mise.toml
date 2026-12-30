@@ -1,0 +1,3 @@
+# The tools of this repository. Xcode comes from Apple, not from mise.
+[tools]
+xcodegen = "2.49.0"           # makes Travis.xcodeproj; the same version as the game

@@ -31,8 +31,9 @@ import argparse
 import math
 import os
 
+from tools import EVERARD
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EVERARD = os.path.join(ROOT, "Shared", "Resources", "Everard Island.bmap")
 
 # Tile codes of the .bmap file.
 WALL, RIVER, SWAMP, CRATER, ROAD, FOREST, RUBBLE, GRASS, DAMAGED, BOAT = range(10)

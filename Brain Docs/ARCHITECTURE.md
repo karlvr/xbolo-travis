@@ -7,9 +7,9 @@ A brain is a robot: a `.xbolorobot` bundle whose principal class conforms to
 fields that a robot gets and sets, the conventions for positions and angles,
 and the facts about the game that a robot needs.
 
-The Standard Autopilot bundle holds the brains of this project. Its principal
-class is `BaseCollectorBrain`. `StandardAutopilot.swift` is the original
-sample robot, and the bundle does not use it.
+The Travis bundle holds the brains of this project. Its principal class is
+`BaseCollectorBrain`. Until 30 December 2026 the bundle was called Standard
+Autopilot, and older entries of the documents use that name.
 
 ## Layers
 

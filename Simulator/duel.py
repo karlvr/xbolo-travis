@@ -30,12 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gamestats  # noqa: E402
 
-
-def build_sim():
-    out = subprocess.run([os.path.join(HERE, "build.sh")], capture_output=True, text=True)
-    if out.returncode != 0:
-        raise SystemExit(out.stdout + out.stderr)
-    return out.stdout.strip().splitlines()[-1]
+from tools import build_sim, default_robot
 
 
 def robot_environment(first_env, second_env):
@@ -88,8 +83,8 @@ def run_one(sim, first, second, scenario, seed, run_dir, game_type, keep_trace, 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--sim", help="the xbolo-sim tool (default: build it with build.sh)")
-    p.add_argument("--a", help="the bundle of robot A (default: the Standard Autopilot next to the tool)")
-    p.add_argument("--b", help="the bundle of robot B (default: the Standard Autopilot next to the tool)")
+    p.add_argument("--a", help="the bundle of robot A (default: Travis next to the tool)")
+    p.add_argument("--b", help="the bundle of robot B (default: Travis next to the tool)")
     p.add_argument("--scenario", default=os.path.join(HERE, "Scenarios", "everard-duel.json"),
                    help="the scenario to play (default: Scenarios/everard-duel.json)")
     p.add_argument("--a-env", action="append", default=[], metavar="NAME=VALUE",
@@ -108,6 +103,8 @@ def main():
     args = p.parse_args()
 
     sim = args.sim or build_sim()
+    args.a = args.a or default_robot(sim)
+    args.b = args.b or default_robot(sim)
     out_dir = args.out or tempfile.mkdtemp(prefix="xbolo-duels-")
     seeds = range(args.first_seed, args.first_seed + args.seeds)
     jobs = [(seed, "ab") for seed in seeds] + [(seed, "ba") for seed in seeds]

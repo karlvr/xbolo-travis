@@ -41,6 +41,8 @@ import shutil
 import subprocess
 import tempfile
 
+from tools import build_sim, default_robot
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 LAYOUTS = ("grass", "cover", "road", "mixed")
@@ -55,13 +57,6 @@ VARIED_ARMOUR = (15, 40)
 VARIED_SHELLS = (8, 40)
 MOVING_SHARE = 0.5
 GRASS_SPEED = 2.34375
-
-
-def build_sim():
-    out = subprocess.run([os.path.join(HERE, "build.sh")], capture_output=True, text=True)
-    if out.returncode != 0:
-        raise SystemExit(out.stdout + out.stderr)
-    return out.stdout.strip().splitlines()[-1]
 
 
 # MARK: - Maps
@@ -486,8 +481,8 @@ def fight_report(out_dir):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--sim", help="the xbolo-sim tool (default: build it with build.sh)")
-    p.add_argument("--a", help="the bundle of robot A (default: the Standard Autopilot next to the tool)")
-    p.add_argument("--b", help="the bundle of robot B (default: the Standard Autopilot next to the tool)")
+    p.add_argument("--a", help="the bundle of robot A (default: Travis next to the tool)")
+    p.add_argument("--b", help="the bundle of robot B (default: Travis next to the tool)")
     p.add_argument("--a-params", help="the fight parameters (JSON) of A, for a robot built for tuning")
     p.add_argument("--b-params", help="the fight parameters (JSON) of B, for a robot built for tuning")
     p.add_argument("--a-net", help="the fight network (JSON) of A, for a robot built for tuning")
@@ -512,6 +507,8 @@ def main():
 
     args.keep_traces = args.keep_traces or args.report
     sim = args.sim or build_sim()
+    args.a = args.a or default_robot(sim)
+    args.b = args.b or default_robot(sim)
     layouts = LAYOUTS if args.layout == "all" else (args.layout,)
     temporary = args.out is None
     out_dir = args.out or tempfile.mkdtemp(prefix="xbolo-arena-")

@@ -33,8 +33,9 @@ import struct
 import subprocess
 import tempfile
 
+from tools import EVERARD
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EVERARD = os.path.join(ROOT, "Shared", "Resources", "Everard Island.bmap")
 PILL_RANGE = 8.5
 TICKS = 30000
 PLAYER = 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Searches for an opponent that beats the Standard Autopilot in duels.
+"""Searches for an opponent that beats Travis in duels.
 
 The opponent is the robot of a tuning build (Simulator/build-tuning.sh) with
 a play style and a set of take parameters. The search changes only these
@@ -112,7 +112,7 @@ def play(args, candidate, first_seed, seeds, tag):
     params_path = os.path.join(work, "params.json")
     with open(params_path, "w") as f:
         json.dump(candidate["params"], f)
-    robot = os.path.join(args.build, "Standard Autopilot.xbolorobot")
+    robot = os.path.join(args.build, "Travis.xbolorobot")
     command = [
         sys.executable, os.path.join(HERE, "duel.py"), "--vary-starts",
         "--sim", os.path.join(args.build, "xbolo-sim"), "--a", robot, "--b", robot,

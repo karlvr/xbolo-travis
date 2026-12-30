@@ -35,22 +35,16 @@ import subprocess
 import sys
 import tempfile
 
+from tools import build_sim, default_robot, EVERARD
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-EVERARD = os.path.join(ROOT, "Shared", "Resources", "Everard Island.bmap")
 BARRAGE = os.path.join(HERE, "Maps", "Training Barrage.map")
 # The positions of the 4 pillboxes of the first player on Training Barrage.
 # They are the given protection and do not count as targets.
 BARRAGE_PROTECTION = {(125, 72), (142, 73), (144, 103), (126, 105)}
 BARRAGE_MINUTES = (10, 20, 30)
 TICKS_PER_MINUTE = 3000
-
-
-def build_sim():
-    out = subprocess.run([os.path.join(HERE, "build.sh")], capture_output=True, text=True)
-    if out.returncode != 0:
-        raise SystemExit(out.stdout + out.stderr)
-    return out.stdout.strip().splitlines()[-1]
 
 
 def minutes(ticks):
@@ -282,7 +276,7 @@ def print_report(report):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--sim", help="the xbolo-sim tool (default: build it with build.sh)")
-    p.add_argument("--robot", help="the robot bundle (default: the Standard Autopilot next to the tool)")
+    p.add_argument("--robot", help="the robot bundle (default: Travis next to the tool)")
     p.add_argument("--opponent", action="append", default=[], help="an opponent robot bundle; repeat for more")
     p.add_argument("--parts", default="speed,takes,robust,barrage", help="the parts to run (default: speed,takes,robust,barrage)")
     p.add_argument("--seeds", type=int, default=24, help="the seeds of the speed part (default 24)")
@@ -292,13 +286,14 @@ def main():
     args = p.parse_args()
 
     sim = args.sim or build_sim()
+    args.robot = args.robot or default_robot(sim)
     out_dir = args.out or tempfile.mkdtemp(prefix="xbolo-benchmark-")
     os.makedirs(out_dir, exist_ok=True)
     parts = set(args.parts.split(","))
     if args.opponent:
         parts.add("opponents")
     commit = subprocess.run(["git", "-C", ROOT, "describe", "--always", "--dirty"], capture_output=True, text=True).stdout.strip()
-    report = {"robot": args.robot or "Standard Autopilot next to the tool", "commit": commit,
+    report = {"robot": args.robot, "commit": commit,
               "date": datetime.date.today().isoformat()}
     if "speed" in parts:
         report["speed"] = speed(sim, args.robot, out_dir, args.jobs, range(1, args.seeds + 1))

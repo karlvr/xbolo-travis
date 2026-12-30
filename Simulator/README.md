@@ -1,62 +1,23 @@
-# XBolo Sim
+# Tools for Travis
 
-`xbolo-sim` runs one XBolo game without a window and much faster than real
-time. One robot plays on a map, alone or against opponent robots. The server,
-the client and the robot run on one thread, one tick at a time, and talk
-through local socket pairs, so the tool does not open network ports. A seed
-gives the same game every time.
-
-The engine keeps the client in a global structure, so each opponent runs in
-its own `xbolo-sim` process. On each tick the first process tells each
-opponent to take its step, in order, and relays the tank updates between the
-clients, because the server does not relay them in local mode.
+The scripts and drills in this folder test, measure and tune Travis. They run
+`xbolo-sim`, the simulator of the game, which plays a game without a window
+and much faster than real time. The simulator belongs to the game: its options
+and its output files are in `game/Simulator/README.md`.
 
 ## Build
 
-```bash
-Simulator/build.sh
-```
-
-The script generates the Xcode project, builds `xbolo-sim` and the Standard
-Autopilot robot in the Release configuration, and prints the path of the tool.
-
-## Run
-
-```bash
-xbolo-sim --map "Shared/Resources/Everard Island.bmap" --seed 1 --ticks 30000 --out runs/everard-1
-```
-
-| Option | Meaning |
+| Script | Purpose |
 |---|---|
-| `--map FILE` | The map to play (`.bmap`). |
-| `--robot PATH` | The robot bundle. The default is `Standard Autopilot.xbolorobot` next to the tool. |
-| `--seed N` | The random seed. The default is 1. |
-| `--ticks N` | The number of game ticks, 50 per second. The default is 30000 (10 minutes). |
-| `--out DIR` | The folder for the output files. Without it, the tool prints only the summary. |
-| `--trace-every N` | Write every Nth tick to the trace. The default is 1. |
-| `--frames N` | Write a picture of the 40 × 40 tiles around the tank every N ticks to `frames/`. |
-| `--name NAME` | The player name. The default is Robot. |
-| `--dump-tiles X,Y,R` | At the end, print the tiles that the player saw within R tiles of (X, Y), in the characters of text maps. |
-| `--opponents N` | Play against N opponent robots. The default is the scenario's `opponents`, or 0. The map needs a start for each robot. |
-| `--opponent-robot PATH` | The opponents' robot bundle. The default is the first robot's bundle. |
-| `--game-type TYPE` | `open`, `tournament` or `strict`. The default is the scenario's `gameType`, or `open`. |
-| `--hidden-mines` | Hide the mines of other players. `duel.py` has the same option. |
-| `--vary-starts` | Move each start of the map by up to 3 sea or river tiles in each direction, by the seed. Without it, the opening of a game depends almost only on the start square, and Everard Island has only 16 starts. `duel.py` and `ffa.py` have the same option. |
+| `build.sh [FOLDER]` | Builds `xbolo-sim` and `Travis.xbolorobot` next to each other, and prints the path of the tool. |
+| `build-tuning.sh [FOLDER]` | The same, with a robot that reads its constants from JSON files. |
+| `build-play.sh [FOLDER]` | Builds the game and Travis, and prints the command that starts the game with Travis. |
+| `game.sh` | Links the folder of the game as `game`. The build scripts run it. |
 
-The simulator hosts a domination game with a base control time of about 11
-days, so the game does not end when the robot owns every base. When a
-domination game ends, the server stops cooling pillboxes and refilling
-bases.
+The first build makes the link `game`, which the Everard Island scenarios need.
 
-The game type sets the stocks of a tank at each spawn:
-
-| Game type | Armour | Shells | Mines | Trees |
-|---|---|---|---|---|
-| `open` | 40 | 40 | 40 | 40 |
-| `tournament` | 40 | 2 for each neutral base | 0 | 0 |
-| `strict` | 40 | 0 | 0 | 0 |
-
-Most people play tournament games.
+`xbolo-sim` without `--robot` plays the Standard Autopilot of the game, which
+only drives forward. The scripts here use Travis when you do not name a robot.
 
 ## Scenarios
 
@@ -122,7 +83,8 @@ The scenarios test one skill each, except for these:
   that the robot was not tuned for. Run them with `--dir Simulator/Islands`.
 
 ```bash
-xbolo-sim --scenario Simulator/Scenarios/corridor-turns.json --out runs/corridor
+build/release/Build/Products/Release/xbolo-sim --robot build/release/Build/Products/Release/Travis.xbolorobot \
+    --scenario Simulator/Scenarios/corridor-turns.json --out runs/corridor
 ```
 
 With `--scenario`, the tool checks the expectations and prints one `RESULT`
@@ -204,7 +166,7 @@ traces take about 1.6 GB. `--keep-traces` keeps them.
 
 ## Decisions and branch trials
 
-With the environment variable `XBDECISIONS=1`, the Standard Autopilot
+With the environment variable `XBDECISIONS=1`, Travis
 records each goal that it chooses, and the simulator writes the record to
 `events.jsonl` as a `decision` event. A record holds the chosen goal and
 the rule of the scan that chose it, the other goals (neutral and enemy
@@ -383,7 +345,7 @@ fixed robot, and a new generation plays new fights.
 ```bash
 Simulator/build-tuning.sh /tmp/xbolo-tuning
 Simulator/tune-fight.py --sim /tmp/xbolo-tuning/Build/Products/Release/xbolo-sim \
-    --robot "/tmp/xbolo-tuning/Build/Products/Release/Standard Autopilot.xbolorobot" \
+    --robot "/tmp/xbolo-tuning/Build/Products/Release/Travis.xbolorobot" \
     --opponent "path/to/old.xbolorobot" --out /tmp/tune
 ```
 
@@ -403,7 +365,7 @@ check writes the scorecard of the network against the fixed opponents to
 network from before the terrain inputs does not fit the robot.
 
 ```bash
-R="/tmp/xbolo-tuning/Build/Products/Release/Standard Autopilot.xbolorobot"
+R="/tmp/xbolo-tuning/Build/Products/Release/Travis.xbolorobot"
 Simulator/train-fighter.py --sim /tmp/xbolo-tuning/Build/Products/Release/xbolo-sim --robot "$R" \
     --params tuned.json --opponent "$R" --opponent "$R::tuned.json" \
     --opponent "$R::tuned.json::brake.json" --out /tmp/train
@@ -490,10 +452,10 @@ target's builder often does not get home in any case, so compare the
 builders still on the landing tile with those of a robot without the trap.
 
 ```bash
-Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --games 24
-Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --builders --ticks 3000
-Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --workers --ticks 3000
-Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --trap --ticks 9000
+Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Travis.xbolorobot" --games 24
+Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Travis.xbolorobot" --builders --ticks 3000
+Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Travis.xbolorobot" --workers --ticks 3000
+Simulator/range.py --sim path/to/xbolo-sim --robot "path/to/Travis.xbolorobot" --trap --ticks 9000
 ```
 
 ## Take range
@@ -512,7 +474,7 @@ tuning, `--carry` gives the tank pillboxes at the start, and `--keep` keeps
 the traces and logs.
 
 ```bash
-Simulator/take-range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --seeds 24
+Simulator/take-range.py --sim path/to/xbolo-sim --robot "path/to/Travis.xbolorobot" --seeds 24
 ```
 
 ## Everard take range
@@ -532,7 +494,7 @@ the pillboxes furthest from the target in the tank at the start, and
 `--params` and `--keep` work as in the take range.
 
 ```bash
-Simulator/everard-range.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" --seeds 6
+Simulator/everard-range.py --sim path/to/xbolo-sim --robot "path/to/Travis.xbolorobot" --seeds 6
 ```
 
 ## Attack lanes
@@ -564,9 +526,9 @@ gives the take parameters (`takeNet` 1 for the pass controller,
 strategy of `train-fighter.py`.
 
 ```bash
-Simulator/take-pass-arena.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" \
+Simulator/take-pass-arena.py --sim path/to/xbolo-sim --robot "path/to/Travis.xbolorobot" \
     --params pass.json --episodes 192
-Simulator/train-take-pass.py --sim path/to/xbolo-sim --robot "path/to/Standard Autopilot.xbolorobot" \
+Simulator/train-take-pass.py --sim path/to/xbolo-sim --robot "path/to/Travis.xbolorobot" \
     --params pass.json --out /tmp/take-pass --generations 100
 ```
 
@@ -585,46 +547,6 @@ planned path, and the ticks for each tile.
 Simulator/run-scenarios.py --out /tmp/drive --only road-straight diagonal-grass corridor-turns
 Simulator/drive-report.py /tmp/drive/*
 ```
-
-## Output
-
-- `summary.json`: the bases and pillboxes at the end, the captures of each
-  and their ticks, deaths, kills, distance, ticks alive, obstructed and
-  stalled, the game type, the speed of the run and a hash of the trace. Two
-  runs with the same seed give the same hash. `movingTicks` gives the ticks
-  in which the tank moved on each class of terrain: `fast` (road, base, or
-  water in a boat), `grass`, `forest` and `slow` (river, swamp, crater and
-  rubble). `slowTiles` gives the 20 tiles of forest or slow terrain with the
-  most ticks of movement, where roads save the most time.
-- `trace.jsonl`: one line per tick with the position, angle (`a`), heading
-  (`h`), speed (`v`), turn rate (`w`), stocks, boat, obstruction, life and the
-  keys of the robot (`A`ccelerate, `B`rake, `L`eft, `R`ight, gun `U`p and
-  `D`own, `F`ire, `M`ine), and the class of terrain under the tank (`tc`: 0
-  fast, 1 grass, 2 forest, 3 slow) and the gun range in tiles (`gr`). When the robot gives debug information, each line
-  also has its state (`s`) and goal tile (`tx`, `ty`). While the builder is
-  out of the tank, each line also has its status (`bs`: 1 goes to its tile,
-  2 works, 3 waits, 4 walks back, 5 parachutes) and its position (`bx`,
-  `by`).
-- `events.jsonl`: the join, the state of each base and pill at the start and at
-  each change, messages, deaths, spawns and each new path of the robot. A
-  `pillstate` event records each change of a pillbox's armour and fire
-  interval. A player does not see the interval, so it is there only to test
-  a robot's estimates. A `hit` event records each fall of the tank's
-  armour, with the armour lost and the distances to the nearest enemy tank
-  (`tank`) and to the nearest live pillbox that is not the player's
-  (`pill`), or -1 when there is none. They show what likely fired. A
-  `tile` event records each change of a tile, such as a wall that the
-  builder builds or that shells damage, and a `pillshells` event each new
-  shell of a pillbox in flight.
-- `map.png`: the tiles that the player knows around the trail and the bases,
-  with the trail (blue at the start, red at the end), deaths, captures and the
-  last planned path.
-- `frames/`: with `--frames`, pictures around the tank with the recent trail,
-  the planned path (white) and the goal (yellow ring).
-- `robot.log`: what the robot writes with `NSLog`.
-- `opponent-N.log` and `opponent-N.json`: the log of opponent N, and its
-  deaths, kills and the armour that it lost. The engine does not count
-  kills, so they are 0.
 
 ## Results
 

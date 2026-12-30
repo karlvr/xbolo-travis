@@ -14,7 +14,7 @@ Usage:
   Simulator/thief.py --sim PATH --thief ROBOT --seeds 64 NAME=ROBOT [NAME=ROBOT ...]
                      [--map FILE] [--ticks 90000] [--out DIR]
 
-ROBOT is the path of a "Standard Autopilot.xbolorobot" bundle. The thief must
+ROBOT is the path of a "Travis.xbolorobot" bundle. The thief must
 be a build that has the play style. With --out, finished games are not played
 again.
 """
@@ -26,8 +26,9 @@ import statistics
 import subprocess
 import tempfile
 
+from tools import EVERARD
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EVERARD = os.path.join(ROOT, "Shared", "Resources", "Everard Island.bmap")
 COLUMNS = ["captures", "stolen", "pills held", "pills at end", "deaths", "thief deaths", "bases"]
 OWN = ("friendly", "carried")
 

@@ -1,6 +1,6 @@
 {
   "description": "Play Everard Island against one opponent robot for 50 minutes in a tournament game, long enough for the pillboxes to decide the game: capture at least 3 bases and 2 pillboxes with at most 15 deaths.",
-  "mapFile": "../../Shared/Resources/Everard Island.bmap",
+  "mapFile": "../../game/Shared/Resources/Everard Island.bmap",
   "ticks": 150000,
   "gameType": "tournament",
   "opponents": 1,

@@ -30,14 +30,9 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import gamestats  # noqa: E402
+
+from tools import build_sim, default_robot
 OPPONENTS = 3
-
-
-def build_sim():
-    out = subprocess.run([os.path.join(HERE, "build.sh")], capture_output=True, text=True)
-    if out.returncode != 0:
-        raise SystemExit(out.stdout + out.stderr)
-    return out.stdout.strip().splitlines()[-1]
 
 
 def run_one(sim, first, others, scenario, seed, run_dir, game_type, keep_trace, vary_starts=False):
@@ -75,8 +70,8 @@ def run_one(sim, first, others, scenario, seed, run_dir, game_type, keep_trace, 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--sim", help="the xbolo-sim tool (default: build it with build.sh)")
-    p.add_argument("--a", help="the bundle of robot A (default: the Standard Autopilot next to the tool)")
-    p.add_argument("--b", help="the bundle of robot B, the baseline (default: the Standard Autopilot next to the tool)")
+    p.add_argument("--a", help="the bundle of robot A (default: Travis next to the tool)")
+    p.add_argument("--b", help="the bundle of robot B, the baseline (default: Travis next to the tool)")
     p.add_argument("--scenario", default=os.path.join(HERE, "Scenarios", "everard-duel.json"),
                    help="the scenario to play; its map needs 4 starts (default: Scenarios/everard-duel.json)")
     p.add_argument("--seeds", type=int, default=64, help="the number of seeds (default 64)")
@@ -90,6 +85,8 @@ def main():
     args = p.parse_args()
 
     sim = args.sim or build_sim()
+    args.a = args.a or default_robot(sim)
+    args.b = args.b or default_robot(sim)
     out_dir = args.out or tempfile.mkdtemp(prefix="xbolo-ffa-")
     seeds = range(args.first_seed, args.first_seed + args.seeds)
     jobs = [(seed, first) for seed in seeds for first in ("a", "b")]

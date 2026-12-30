@@ -3,7 +3,7 @@
 ## Done
 
 1. **Foundation.** World model, A* paths, steering, aiming, shell dodging and
-   stuck detection, in `Standard Autopilot/Foundation`.
+   stuck detection, in `Travis/Foundation`.
 2. **Base Collector brain.** Captures bases, explores, refuels and keeps out
    of danger.
 3. **Simulator.** `xbolo-sim`, scenarios and random islands, to test each
