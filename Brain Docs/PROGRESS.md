@@ -2751,6 +2751,16 @@ pillboxes, and it knows which bases and pillboxes it has not seen.
   full stock on the way the tank seldom has fewer than 24 trees. All stay
   off.
 
+- **Deforestation in lulls, deny mines and the tree check before every
+  pillbox attack are on by default** (`deforestTiles` 10, `denyMines` 20,
+  `deforestLulls` 1, `treesBeforeAllPills` 1), by the choice of the user.
+  Their duels were level. The pool opponents keep all four at 0. 54 of 59
+  scenario runs pass, against 56 with the four rules off: seed 2 of
+  everard-duel fails with 6 deaths against a limit of 5, and seed 2 of
+  everard-duel-50 with 17 against 15. Both versions lose pill-behind-forest,
+  pill-pair-defended and pill-pair-spike. To turn the rules off in a tuning
+  build, use `{"treesBeforeAllPills":0,"deforestTiles":0,"denyMines":0,"deforestLulls":0}`.
+
 - **Deforestation and deny mines only in lulls.** With `deforestLulls`,
   the builder cuts the forest of the enemy and lays deny mines only while
   the tank waits anyway, at less than 1 tile a second: on a refuel, while a
