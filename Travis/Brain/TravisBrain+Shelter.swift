@@ -65,7 +65,7 @@ extension TravisBrain {
         let bases = world.friendlyBases.filter { base in
             let stock = stocksOf(base, at: gameTick)
             return world.pillsThreatening(base.pos).count == 1 && base.pos.floatDistance(to: tankTile) <= shelterReach
-                && !isDeadly(base) && unreachableTargets[base.pos] == nil
+                && !isDeadly(base) && route.unreachable[base.pos] == nil
                 && stock.shells >= shelterBaseStock && stock.armour >= shelterBaseStock
         }.sorted { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
         for base in bases.prefix(3) {
@@ -134,9 +134,9 @@ extension TravisBrain {
               plan.pill, plan.walls.count, base.pos.x, base.pos.y, stocks.armour, stocks.shells, stocks.trees)
         noteRule("shelter")
         shelterWork.plan = plan
-        refuelBase = base
-        currentPath = nil
-        replanCounter = replanInterval
+        refuel.base = base
+        route.path = nil
+        route.replanCounter = replanInterval
         state = .retreatingToRefuel
         return true
     }
@@ -146,7 +146,7 @@ extension TravisBrain {
     /// tank goes on to the base, or gives the base up.
     func handleShelter(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         guard let plan = shelterWork.plan else { return false }
-        guard refuelBase?.number == plan.base, let base = refuelBase, world.base(at: base.pos)?.ownership == .friendly,
+        guard refuel.base?.number == plan.base, let base = refuel.base, world.base(at: base.pos)?.ownership == .friendly,
               world.pill(number: plan.pill).map({ $0.ownership == .hostile && $0.armorLevel > 0 }) ?? false else {
             shelterWork.plan = nil
             return false
@@ -168,17 +168,17 @@ extension TravisBrain {
         if failed {
             NSLog("[Brain] No shelter at the base at (%d, %d): %d orders, %d trees, builder state %d", base.pos.x, base.pos.y,
                   plan.orders, gameState.tanktrees, gameState.builderstate)
-            deadlyBases[base.number] = tickCount + calmRefuelPause
+            refuel.deadlyBases[base.number] = tickCount + calmRefuelPause
             shelterWork.plan = nil
             state = .scanning
             cmd.decelerate = true
             return true
         }
         guard tankTile == plan.stage || plan.orders > 0 else {
-            if replanCounter >= replanInterval || currentPath == nil {
+            if route.replanCounter >= replanInterval || route.path == nil {
                 planPathToTarget(from: tankTile, to: plan.stage)
             }
-            if let path = currentPath, !path.isEmpty {
+            if let path = route.path, !path.isEmpty {
                 applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.exactPath), cmd: cmd)
             }
             return true

@@ -51,6 +51,21 @@ struct WallShots {
     }
 }
 
+/// The work on the way of the tank: the walls that it shoots, and the tiles where
+/// the builder could not work.
+struct GroundWork {
+    /// The shells that the tank sent at the wall that it shoots now.
+    var wallShots: WallShots?
+    /// The step at which the tank last pressed against a wall on its path
+    /// that it shoots.
+    var wallPressTick = Int.min / 2
+    /// The river tile on which the brain last did not lay a road, for the
+    /// log.
+    var lastSkippedRoad: TilePos?
+    /// The tiles where the builder could not build a road or get trees.
+    var failedRoads: Set<TilePos> = []
+}
+
 extension TravisBrain {
 
     // MARK: - Walls
@@ -87,7 +102,7 @@ extension TravisBrain {
                 if clear && dist <= wallStopDistance {
                     // A tank that presses against the wall that it shoots
                     // is not stuck. Without a clear shot it is.
-                    wallPressTick = tickCount
+                    groundWork.wallPressTick = tickCount
                 }
                 if clear && dist <= wallStopDistance && gameState.tankspeed < 0.3 {
                     shoot(wall: wall, cmd: cmd, gameState: gameState)
@@ -133,15 +148,15 @@ extension TravisBrain {
     /// the shell. Call this only when the gun points at the wall.
     func countedShot(at wall: TilePos, gameState: GSRobotGameState) -> Bool {
         guard TakeParameters.active.countWallShells > 0 else { return true }
-        if wallShots?.wall != wall {
+        if groundWork.wallShots?.wall != wall {
             NSLog("[Brain] Shooting the wall at (%d, %d) in state %@", wall.x, wall.y, "\(state)")
-            wallShots = WallShots(wall: wall, whole: world.tile(at: wall) == .wallTile)
+            groundWork.wallShots = WallShots(wall: wall, whole: world.tile(at: wall) == .wallTile)
         }
         let step = Int(gameState.tick)
-        guard wallShots!.mayFire(at: step) else { return false }
+        guard groundWork.wallShots!.mayFire(at: step) else { return false }
         if gameState.gunready {
             let flight = (distance(gameState.tankposition, wall.vec2f) - 0.5) / kShellVelocity
-            wallShots!.recordShot(at: step, flightSteps: Int(flight * Float(kTicksPerSec)) + 3)
+            groundWork.wallShots!.recordShot(at: step, flightSteps: Int(flight * Float(kTicksPerSec)) + 3)
         }
         return true
     }
@@ -182,7 +197,7 @@ extension TravisBrain {
         // A slow tank on a river tile drains its shells and mines: the road
         // goes on its own tile too.
         let drains = world.tile(at: tankTile) == .riverTile && gameState.tankspeed <= kRubbleMaxSpeed
-            && TakeParameters.active.roadUnderTank > 0 && !failedRoads.contains(tankTile)
+            && TakeParameters.active.roadUnderTank > 0 && !groundWork.failedRoads.contains(tankTile)
         guard let index = ahead.firstIndex(where: { ($0 != tankTile || drains) && wanted($0) }),
               distance(ahead[index].vec2f, position) <= roadAheadDistance else { return false }
         let tile = ahead[index]
@@ -208,7 +223,7 @@ extension TravisBrain {
             : gameState.builderstate != 1 ? "the builder is out"
             : gameState.tanktrees < trees ? "too few trees"
             : cmd.buildercommand != .BUILDERNILL ? "the builder has another order"
-            : failedRoads.contains(tile) ? "a failed road"
+            : groundWork.failedRoads.contains(tile) ? "a failed road"
             : !roadIsSafe(at: tile, from: position, gameState: gameState) ? "the builder is not safe"
             : !world.builderCanWalk(from: position, to: tile) ? "the builder cannot walk there"
             : nil
@@ -218,7 +233,7 @@ extension TravisBrain {
         if reason == "too few trees", !rubble, params.bridgePaths > 0, gameState.builderstate == 1,
            cmd.buildercommand == .BUILDERNILL, builderJob == nil,
            let forest = world.nearestForest(to: tankTile, within: Int(builderReach)),
-           !failedRoads.contains(forest), builderIsSafe(at: forest), world.builderCanWalk(from: position, to: forest) {
+           !groundWork.failedRoads.contains(forest), builderIsSafe(at: forest), world.builderCanWalk(from: position, to: forest) {
             NSLog("[Brain] Builder: trees at (%d, %d) for the river road at (%d, %d)", forest.x, forest.y, tile.x, tile.y)
             builderJob = .road(tile: forest, before: world.tile(at: forest))
             cmd.buildercommand = .BUILDERTREE
@@ -228,8 +243,8 @@ extension TravisBrain {
             return true
         }
         if let reason {
-            if !rubble, tile != lastSkippedRoad {
-                lastSkippedRoad = tile
+            if !rubble, tile != groundWork.lastSkippedRoad {
+                groundWork.lastSkippedRoad = tile
                 NSLog("[Brain] No road on the river at (%d, %d): %@", tile.x, tile.y, reason)
             }
             return false
@@ -291,8 +306,8 @@ extension TravisBrain {
         guard dist <= mineShotMaxDistance, world.shellPathIsClear(from: position, to: mine) else { return false }
         // Too near for a shot: the blast would hurt the tank too.
         if dist < mineShotMinDistance { return false }
-        if mine != lastShotMine {
-            lastShotMine = mine
+        if mine != mineWork.lastShot {
+            mineWork.lastShot = mine
             NSLog("[Brain] Shooting the mine at (%d, %d) on the path", mine.x, mine.y)
         }
         cmd.decelerate = true

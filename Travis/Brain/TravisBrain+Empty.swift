@@ -43,9 +43,9 @@ extension TravisBrain {
         logRefuelChoice(raids ? "Too few shells for a raid — refuelling at" : "Too few shells to defend itself — refuelling at",
                         base: base)
         noteRule("emptyRefuel")
-        refuelBase = base
-        currentPath = nil
-        replanCounter = replanInterval
+        refuel.base = base
+        route.path = nil
+        route.replanCounter = replanInterval
         state = .retreatingToRefuel
         return true
     }
@@ -60,14 +60,14 @@ extension TravisBrain {
             && !world.pillsThreatening(base.pos).isEmpty {
             NSLog("[Brain] The tank died near the covered base at (%d, %d) — not refuelling there for %.0f minutes",
                   base.pos.x, base.pos.y, minutes)
-            deadlyBases[base.number] = tickCount + Int(minutes * 60) * kTicksPerSec
+            refuel.deadlyBases[base.number] = tickCount + Int(minutes * 60) * kTicksPerSec
         }
     }
 
     /// Returns true when the tank died near `base` lately, under the fire of a
     /// pillbox that covers it.
     func isDeadly(_ base: BaseInfo) -> Bool {
-        (deadlyBases[base.number] ?? 0) > tickCount
+        (refuel.deadlyBases[base.number] ?? 0) > tickCount
     }
 
     /// The armour that a tank needs to refuel under the fire of a pillbox, and
@@ -102,7 +102,7 @@ extension TravisBrain {
             let threats = world.pillsThreatening(base.pos)
             return threats.count == 1 && pillHeat.fireInterval(of: threats[0].number) >= PillHeatTracker.calmInterval
                 && base.pos != tankTile && base.pos.floatDistance(to: tankTile) <= reach && !isDeadly(base)
-                && unreachableTargets[base.pos] == nil && stocksOf(base, at: gameTick).shells >= calmRefuelBaseShells
+                && route.unreachable[base.pos] == nil && stocksOf(base, at: gameTick).shells >= calmRefuelBaseShells
         }.min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
     }
 
@@ -170,7 +170,7 @@ extension TravisBrain {
     /// a tank that does not move, and a dodge takes the tank off the base.
     var standsForRefuel: Bool {
         guard TakeParameters.active.holdsBaseUnderFire > 0, state == .refueling, fightOrFlight.threat == nil,
-              let base = refuelBase else { return false }
+              let base = refuel.base else { return false }
         return !world.pillsThreatening(base.pos).isEmpty
     }
 
@@ -181,7 +181,7 @@ extension TravisBrain {
         guard TakeParameters.active.calmRefuelTiles > 0, !world.pillsThreatening(base.pos).isEmpty else { return false }
         if stocks.shells < calmRefuelStopShells, gainsUnderFire(at: base) { return false }
         if stocks.armour <= calmRefuelStopArmour {
-            deadlyBases[base.number] = max(deadlyBases[base.number] ?? 0, tickCount + calmRefuelPause)
+            refuel.deadlyBases[base.number] = max(refuel.deadlyBases[base.number] ?? 0, tickCount + calmRefuelPause)
         } else if stocks.shells < calmRefuelStopShells {
             return false
         }

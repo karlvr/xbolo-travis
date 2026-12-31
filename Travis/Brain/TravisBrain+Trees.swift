@@ -136,7 +136,7 @@ extension TravisBrain {
         case .attackingPill:
             return !(pillAttack?.underFire ?? false)
         case .navigatingToBase:
-            return targetBase?.ownership == .hostile
+            return baseAttack.target?.ownership == .hostile
         case .scanning, .attackingBase, .retreatingToRefuel, .refueling, .escaping, .fightingTank, .buildingBoat,
              .angeringPill, .fetchingBuilder, .repairingPill, .spiking, .landingWork, .gettingTrees, .defending, .shootingBuilder:
             return false
@@ -223,7 +223,7 @@ extension TravisBrain {
         guard tickCount >= treeSupply.tripBlockedUntil, gameState.builderstate == 1, gameState.tankhasboat == 0,
               world.pillsThreatening(tankTile).isEmpty else { return false }
         let candidates = world.forestTiles(near: tankTile, within: treeTripReach)
-            .filter { !failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }
+            .filter { !groundWork.failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }
             .prefix(treeTripCandidates)
             .map { (tile: $0, maxCost: treeTripMaxCost) }
         let farCandidates = isIdle ? distantForest(from: tankTile).map { (tile: $0, maxCost: idleTreeTripMaxCost) } : []
@@ -232,7 +232,7 @@ extension TravisBrain {
             // A tile of grass costs 4/3 in a path.
             let drive = target.floatDistance(to: tankTile) * 4 / 3
             stopCandidates = world.forestTiles(near: target, within: treeStopReach)
-                .filter { tile in !failedRoads.contains(tile) && world.pillsThreatening(tile).isEmpty
+                .filter { tile in !groundWork.failedRoads.contains(tile) && world.pillsThreatening(tile).isEmpty
                     && builderIsSafe(at: tile, from: tile.vec2f) && !candidates.contains { $0.tile == tile } }
                 .sorted { $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile) }
                 .prefix(treeTripCandidates)
@@ -240,7 +240,7 @@ extension TravisBrain {
         }
         var cheapest: Float = .infinity
         for (forest, maxCost) in candidates + stopCandidates + farCandidates {
-            guard planPathToTarget(from: tankTile, to: forest), let path = currentPath else { continue }
+            guard planPathToTarget(from: tankTile, to: forest), let path = route.path else { continue }
             cheapest = min(cheapest, path.totalCost)
             guard path.totalCost <= maxCost else { continue }
             NSLog("[Brain] Going for trees at (%d, %d), has %d, needs %d", forest.x, forest.y, gameState.tanktrees, needed)
@@ -251,7 +251,7 @@ extension TravisBrain {
         }
         NSLog("[Brain] No trip for trees: %d forest tiles near, %d near the target, cheapest path %.0f",
               candidates.count, stopCandidates.count, cheapest)
-        currentPath = nil
+        route.path = nil
         treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
         return false
     }
@@ -263,7 +263,7 @@ extension TravisBrain {
         var found: [TilePos] = []
         for tile in world.forestTiles(near: tankTile, within: idleTreeTripReach) {
             guard found.count < idleTreeTripCandidates else { break }
-            if !failedRoads.contains(tile), found.allSatisfy({ $0.floatDistance(to: tile) >= idleTreeTripSpacing }),
+            if !groundWork.failedRoads.contains(tile), found.allSatisfy({ $0.floatDistance(to: tile) >= idleTreeTripSpacing }),
                builderIsSafe(at: tile, from: tile.vec2f) {
                 found.append(tile)
             }
@@ -287,18 +287,18 @@ extension TravisBrain {
             finishTreeTrip(gameState: gameState)
             return
         }
-        if world.tile(at: trip.forest) != .forestTile || failedRoads.contains(trip.forest)
+        if world.tile(at: trip.forest) != .forestTile || groundWork.failedRoads.contains(trip.forest)
             || !builderIsSafe(at: trip.forest, from: trip.forest.vec2f) {
             // The builder took the trees of this tile, or cannot take them.
             guard let next = world.forestTiles(near: tankTile, within: treeTripReach)
-                .first(where: { !failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }) else {
+                .first(where: { !groundWork.failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }) else {
                 finishTreeTrip(gameState: gameState)
                 return
             }
             trip.forest = next
             treeSupply.trip = trip
-            currentPath = nil
-            replanCounter = replanInterval
+            route.path = nil
+            route.replanCounter = replanInterval
         }
         if distance(trip.forest.vec2f, gameState.tankposition) <= treeTripStopDistance {
             cmd.decelerate = true
@@ -308,17 +308,17 @@ extension TravisBrain {
                 cmd.builderx = Int32(trip.forest.x)
                 cmd.buildery = Int32(trip.forest.y)
             } else if gameState.builderstate == 1 {
-                failedRoads.insert(trip.forest)
+                groundWork.failedRoads.insert(trip.forest)
             }
             return
         }
-        if replanCounter >= replanInterval || currentPath == nil {
+        if route.replanCounter >= replanInterval || route.path == nil {
             if !planPathToTarget(from: tankTile, to: trip.forest) {
-                failedRoads.insert(trip.forest)
+                groundWork.failedRoads.insert(trip.forest)
                 return
             }
         }
-        if let path = currentPath, !path.isEmpty {
+        if let path = route.path, !path.isEmpty {
             applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance), cmd: cmd)
         } else {
             cmd.decelerate = true
@@ -334,8 +334,8 @@ extension TravisBrain {
             treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
         }
         treeSupply.trip = nil
-        currentPath = nil
-        replanCounter = replanInterval
+        route.path = nil
+        route.replanCounter = replanInterval
         state = trip.resumesPillAttack && pillAttack != nil ? .attackingPill : .scanning
     }
 }

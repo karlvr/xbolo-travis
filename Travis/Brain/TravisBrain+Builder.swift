@@ -158,7 +158,7 @@ extension TravisBrain {
             // The builder cuts or mines the forest of the enemy.
         } else if let forest = forestUnderWay(tankTile: tankTile), gameState.tanktrees < Int32(kMaxTrees) - 1,
                   collectsTrees, !goesOnWater(gameState: gameState, tankTile: tankTile),
-                  !failedRoads.contains(forest), builderIsSafe(at: forest),
+                  !groundWork.failedRoads.contains(forest), builderIsSafe(at: forest),
                   treesNearRange || !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead) {
             // Forest on the way slows the tank: a tree from it costs nothing
             // and clears the way.
@@ -178,7 +178,7 @@ extension TravisBrain {
             send(.BUILDERTREE, to: forest, cmd: cmd)
         } else if let tile = routeMineSpot(gameState: gameState) {
             NSLog("[Brain] Builder: mine at (%d, %d) on a route of enemy tanks", tile.x, tile.y)
-            routeMinesLaid.insert(tile)
+            mineWork.onRoutes.insert(tile)
             send(.BUILDERMINE, to: tile, cmd: cmd)
         }
     }
@@ -190,12 +190,12 @@ extension TravisBrain {
     /// `passingTreeReach` that the builder may cut and is safe on, without a
     /// time.
     func passingHarvestForest(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, spare: Float?)? {
-        if TakeParameters.active.aheadTreeReach > 0, currentPath?.waypoints.isEmpty == false {
+        if TakeParameters.active.aheadTreeReach > 0, route.path?.waypoints.isEmpty == false {
             return aheadHarvestForest(gameState: gameState, tankTile: tankTile).map { ($0.tile, $0.spare) }
         }
         guard let forest = world.nearestForest(to: tankTile, within: Int(passingTreeReach.rounded(.up))),
               distance(forest.vec2f, gameState.tankposition) <= passingTreeReach,
-              !failedRoads.contains(forest), mayHarvest(forest), builderIsSafe(at: forest) else { return nil }
+              !groundWork.failedRoads.contains(forest), mayHarvest(forest), builderIsSafe(at: forest) else { return nil }
         return (forest, nil)
     }
 
@@ -212,13 +212,13 @@ extension TravisBrain {
     /// players.
     func routeMineSpot(gameState: GSRobotGameState) -> TilePos? {
         let limit = Int(TakeParameters.active.routeMines)
-        guard limit > 0, routeMinesLaid.count < limit, world.hasOpponents, gameState.tankmines > 0,
+        guard limit > 0, mineWork.onRoutes.count < limit, world.hasOpponents, gameState.tankmines > 0,
               !enemyTraffic.isEmpty else { return nil }
         let position = gameState.tankposition
         let minable: [GSTileType] = [.grassTile, .roadTile, .swampTile, .rubbleTile, .forestTile]
         var best: (tile: TilePos, count: Int)?
         for (tile, _) in enemyTraffic.values.flatMap({ $0.counts }) {
-            guard best?.tile != tile, !routeMinesLaid.contains(tile), traffic.count(at: tile) == 0,
+            guard best?.tile != tile, !mineWork.onRoutes.contains(tile), traffic.count(at: tile) == 0,
                   distance(position, tile.vec2f) <= builderReach, minable.contains(world.tile(at: tile)) else { continue }
             let count = enemyTraffic.values.reduce(0) { $0 + $1.count(at: tile) }
             guard count >= routeMineCrossings, count > best?.count ?? 0,
@@ -260,7 +260,7 @@ extension TravisBrain {
         if gameState.tanktrees < treeBudget,
            let forest = roadSpot(from: position, forestOnly: true)
             ?? world.nearestForest(to: tankTile, within: Int(builderReach)),
-           !failedRoads.contains(forest), builderIsSafe(at: forest),
+           !groundWork.failedRoads.contains(forest), builderIsSafe(at: forest),
            world.builderCanWalk(from: position, to: forest) {
             NSLog("[Brain] Builder: trees at (%d, %d) while a pillbox cools", forest.x, forest.y)
             builderJob = .road(tile: forest, before: world.tile(at: forest))
@@ -311,11 +311,11 @@ extension TravisBrain {
             send(.BUILDERPILL, to: damaged.pos, cmd: cmd)
         } else if layCoverMine(cmd: cmd, gameState: gameState) {
             // The builder mines the rubble of a wall that was cover.
-        } else if moat.shot == nil, let dig = moatSpot(around: base, gameState: gameState) {
+        } else if fortWork.moat.shot == nil, let dig = moatSpot(around: base, gameState: gameState) {
             NSLog("[Brain] Builder: mine at (%d, %d) for the moat of the base at (%d, %d)", dig.x, dig.y,
                   base.pos.x, base.pos.y)
-            moat.mined.insert(dig)
-            moat.ordered[dig] = tickCount
+            fortWork.moat.mined.insert(dig)
+            fortWork.moat.ordered[dig] = tickCount
             send(.BUILDERMINE, to: dig, cmd: cmd)
         } else if let mine = fortMineSpot(around: base, gameState: gameState) {
             NSLog("[Brain] Builder: mine at (%d, %d) round the base at (%d, %d)", mine.x, mine.y, base.pos.x, base.pos.y)
@@ -370,7 +370,7 @@ extension TravisBrain {
                 let forest = kind == .forestTile && TakeParameters.active.forestMines > 0
                 guard forest || [.roadTile, .grassTile, .swampTile, .rubbleTile, .craterTile].contains(kind),
                       world.base(at: tile) == nil, !world.pills.contains(where: { $0.pos == tile }),
-                      traffic.count(at: tile) == 0, !failedRoads.contains(tile), !moat.mined.contains(tile) else { continue }
+                      traffic.count(at: tile) == 0, !groundWork.failedRoads.contains(tile), !fortWork.moat.mined.contains(tile) else { continue }
                 // The firing ring of a guard pillbox, where the tank of an
                 // attacker can back away, and the tiles for its walls.
                 let ring = guards.contains { pill in
@@ -479,7 +479,7 @@ extension TravisBrain {
     /// next two tiles of its path is water. The builder cannot walk on water.
     func goesOnWater(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         if gameState.tankhasboat != 0 || world.isWaterTile(at: tankTile) { return true }
-        guard let waypoints = currentPath?.waypoints, !waypoints.isEmpty else { return false }
+        guard let waypoints = route.path?.waypoints, !waypoints.isEmpty else { return false }
         let here = waypoints.firstIndex(of: tankTile)
             ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
         return waypoints[(here + 1)..<min(here + 3, waypoints.count)].contains { world.isWaterTile(at: $0) }
@@ -539,7 +539,7 @@ extension TravisBrain {
     /// path, or nil.
     func forestUnderWay(tankTile: TilePos) -> TilePos? {
         if world.tile(at: tankTile) == .forestTile { return tankTile }
-        guard let waypoints = currentPath?.waypoints, !waypoints.isEmpty else { return nil }
+        guard let waypoints = route.path?.waypoints, !waypoints.isEmpty else { return nil }
         let here = waypoints.firstIndex(of: tankTile)
             ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
         return waypoints[min(here + 1, waypoints.count)..<min(here + 3, waypoints.count)]
@@ -555,7 +555,7 @@ extension TravisBrain {
     /// not. A builder that leaves the tank there must follow it into the
     /// fire.
     func pathEntersPillRange(tankTile: TilePos, within: Int) -> Bool {
-        guard world.pillsThreatening(tankTile).isEmpty, let waypoints = currentPath?.waypoints, !waypoints.isEmpty else { return false }
+        guard world.pillsThreatening(tankTile).isEmpty, let waypoints = route.path?.waypoints, !waypoints.isEmpty else { return false }
         let here = waypoints.firstIndex(of: tankTile)
             ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
         return waypoints[min(here + 1, waypoints.count)..<min(here + 1 + within, waypoints.count)]
@@ -586,7 +586,7 @@ extension TravisBrain {
     /// waypoint 4 tiles further on. A drive back to a builder behind the tank
     /// costs the same way twice.
     private func builderIsAlongPath(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        guard let waypoints = currentPath?.waypoints, !waypoints.isEmpty else { return false }
+        guard let waypoints = route.path?.waypoints, !waypoints.isEmpty else { return false }
         let here = waypoints.firstIndex(of: tankTile)
             ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
         let ahead = waypoints[min(here + 4, waypoints.count - 1)].vec2f
@@ -663,7 +663,7 @@ extension TravisBrain {
         guard blocked || idle || landed else { return }
         // One drive to meet a landed builder: a failed one does not repeat.
         builderWatch.landed = false
-        guard planPathToTarget(from: tankTile, to: builderTile), let path = currentPath else {
+        guard planPathToTarget(from: tankTile, to: builderTile), let path = route.path else {
             // Try again later, and do not wait for the builder meanwhile.
             pauseBuilderFetch()
             return
@@ -690,7 +690,7 @@ extension TravisBrain {
                 builderWatch.waitPausedUntil = tickCount + builderWaitPause
             }
             builderWatch.outSince = gameState.builderstate == 2 ? tickCount : nil
-            currentPath = nil
+            route.path = nil
             state = .scanning
             return
         }
@@ -709,14 +709,14 @@ extension TravisBrain {
             applySteeringToCmd(steering.steerToward(target: builder, gameState: gameState, stopAtTarget: true), cmd: cmd)
             return
         }
-        if replanCounter >= replanInterval || currentPath == nil {
+        if route.replanCounter >= replanInterval || route.path == nil {
             if !planPathToTarget(from: tankTile, to: builderTile) {
                 pauseBuilderFetch()
                 state = .scanning
                 return
             }
         }
-        if let path = currentPath, !path.isEmpty {
+        if let path = route.path, !path.isEmpty {
             applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance), cmd: cmd)
         }
     }
@@ -780,12 +780,12 @@ extension TravisBrain {
             // placement failed.
             if gameState.tankpillcount >= pillCount {
                 NSLog("[Brain] Builder: pillbox at (%d, %d) was not placed", spot.x, spot.y)
-                failedPlacements.insert(spot)
+                fortWork.failedPlacements.insert(spot)
             }
         case .road(let tile, let before):
             if world.tile(at: tile) == before {
                 NSLog("[Brain] Builder: no change at (%d, %d)", tile.x, tile.y)
-                failedRoads.insert(tile)
+                groundWork.failedRoads.insert(tile)
             }
         }
     }
@@ -816,7 +816,7 @@ extension TravisBrain {
                   !forestOnly || world.tile(at: tile) == .forestTile,
                   let saving = world.roadSaving(at: tile) else { continue }
             let total = Float(count) * saving
-            guard total > bestSaving, !failedRoads.contains(tile), builderIsSafe(at: tile),
+            guard total > bestSaving, !groundWork.failedRoads.contains(tile), builderIsSafe(at: tile),
                   world.builderCanWalk(from: position, to: tile) else { continue }
             best = tile
             bestSaving = total
@@ -855,7 +855,7 @@ extension TravisBrain {
                 // the way and the new pillbox falls at once.
                 guard nearEnemyPillDistance.contains(walk), walk < bestWalk, world.canPlacePill(at: spot),
                       world.pillsThreatening(spot).isEmpty, world.pillsThreatening(tankTile).isEmpty || walk < 1.5,
-                      !failedPlacements.contains(spot), world.builderCanWalk(from: tank, to: spot),
+                      !fortWork.failedPlacements.contains(spot), world.builderCanWalk(from: tank, to: spot),
                       world.pillKeepsWayOpen(at: spot, around: tankTile) else { continue }
                 best = spot
                 bestWalk = walk
@@ -915,7 +915,7 @@ extension TravisBrain {
             for dx in -2...2 {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 let walk = distance(spot.vec2f, tank)
-                guard nearEnemyPillDistance.contains(walk), world.canPlacePill(at: spot), !failedPlacements.contains(spot),
+                guard nearEnemyPillDistance.contains(walk), world.canPlacePill(at: spot), !fortWork.failedPlacements.contains(spot),
                       distance(enemy.position, spot.vec2f) <= nearEnemyPillReach,
                       world.pillsThreatening(spot).isEmpty,
                       world.pillCanShoot(from: spot, at: enemy.position),

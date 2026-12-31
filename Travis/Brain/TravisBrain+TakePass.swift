@@ -189,7 +189,7 @@ extension TravisBrain {
             return true
         }
         let tankTile = TilePos(x: Int(tank.x), y: Int(tank.y))
-        if attack.passWait == nil || replanCounter >= replanInterval || currentPath == nil {
+        if attack.passWait == nil || route.replanCounter >= replanInterval || route.path == nil {
             guard let wait = takeLaneWait(for: pill, near: tank),
                   planPathToTarget(from: tankTile, to: wait) else {
                 attack.passWait = nil
@@ -200,7 +200,7 @@ extension TravisBrain {
             }
             attack.passWait = wait
         }
-        guard let path = currentPath, !path.isEmpty else { return false }
+        guard let path = route.path, !path.isEmpty else { return false }
         followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
         return true
     }

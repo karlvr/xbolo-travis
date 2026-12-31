@@ -57,8 +57,8 @@ extension TravisBrain {
         boat.neededUntil = 0
         boat.site = site
         boat.startTick = tickCount
-        currentPath = nil
-        replanCounter = replanInterval
+        route.path = nil
+        route.replanCounter = replanInterval
         state = .buildingBoat
     }
 
@@ -84,10 +84,10 @@ extension TravisBrain {
             return
         }
         if tankTile != site.stand {
-            if replanCounter >= replanInterval || currentPath == nil {
+            if route.replanCounter >= replanInterval || route.path == nil {
                 planPathToTarget(from: tankTile, to: site.stand, breakWalls: true, allowBoats: false)
             }
-            if let path = currentPath, !path.isEmpty {
+            if let path = route.path, !path.isEmpty {
                 followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
             } else {
                 cmd.decelerate = true

@@ -63,7 +63,7 @@ extension TravisBrain {
         exploration.target = nil
         exploration.isRevisit = false
         exploration.failCount = 0
-        currentPath = nil
+        route.path = nil
     }
 
     /// True when the brain has a reason to explore for the targets that the

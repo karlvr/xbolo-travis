@@ -77,7 +77,7 @@ extension TravisBrain {
         let dead = world.pills.filter { $0.armorLevel == 0 }
         var entries: [AgendaEntry] = []
         for pill in world.pills {
-            guard unreachableTargets[pill.pos] == nil, (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount,
+            guard route.unreachable[pill.pos] == nil, (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount,
                   (agendaMemory.pausedUntil[pill.number] ?? 0) <= tickCount else { continue }
             let cost = pill.pos.floatDistance(to: tankTile)
             if pill.armorLevel == 0 {
@@ -128,8 +128,8 @@ extension TravisBrain {
             case .repair:
                 repairs.lastTrips[pill.number] = tickCount
                 repairs.trip = (pill.number, tickCount)
-                currentPath = nil
-                replanCounter = replanInterval
+                route.path = nil
+                route.replanCounter = replanInterval
                 state = .repairingPill
             }
             return true

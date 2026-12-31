@@ -20,6 +20,24 @@ enum RefuelDecision {
     case moveTo(BaseInfo)
 }
 
+/// The refuel of the tank: the base for it, and what the brain remembers of the
+/// last refuels.
+struct RefuelMemory {
+    var base: BaseInfo?
+    /// The step at which the tank left the base where it refuels, or nil.
+    var offBaseSince: Int?
+    /// The step of the last refuel for a pillbox before another base.
+    var lastForPill = -Int.max / 2
+    /// The base and step of the last fill-up on a base under the tank.
+    var lastTopUp: (base: Int, tick: Int)?
+    /// The covered bases near which the tank died, by number, with the step
+    /// until which it does not refuel there.
+    var deadlyBases: [Int: Int] = [:]
+    /// The step at which the tank began to wait for a hot pillbox on its way
+    /// to calm down, or nil while it does not wait.
+    var calmCrossingTick: Int?
+}
+
 extension TravisBrain {
 
     /// The stocks that the brain assumes for a friendly base whose stocks it

@@ -86,7 +86,7 @@ extension TravisBrain {
             for dx in -radius...radius {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 let d = spot.floatDistance(to: tankTile)
-                guard d <= builderReach, world.tile(at: spot) == .forestTile, !failedRoads.contains(spot),
+                guard d <= builderReach, world.tile(at: spot) == .forestTile, !groundWork.failedRoads.contains(spot),
                       mayHarvest(spot) else { continue }
                 let rank = harvestRank(spot)
                 if let current = best, (current.rank, current.distance) <= (rank, d) { continue }
@@ -137,7 +137,7 @@ extension TravisBrain {
     /// the leash.
     func aheadHarvestForest(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, spare: Float)? {
         let reach = TakeParameters.active.aheadTreeReach
-        guard reach > 0, let waypoints = currentPath?.waypoints, !waypoints.isEmpty else { return nil }
+        guard reach > 0, let waypoints = route.path?.waypoints, !waypoints.isEmpty else { return nil }
         let here = waypoints.firstIndex(of: tankTile)
             ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
         var route: [(position: Vec2f, seconds: Float)] = [(gameState.tankposition, 0)]
@@ -161,7 +161,7 @@ extension TravisBrain {
             for dx in -radius...radius {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 guard distance(spot.vec2f, gameState.tankposition) <= reach, world.tile(at: spot) == .forestTile,
-                      !failedRoads.contains(spot), mayHarvest(spot) else { continue }
+                      !groundWork.failedRoads.contains(spot), mayHarvest(spot) else { continue }
                 let rank = harvestRank(spot)
                 if let current = best, current.rank < rank { continue }
                 // The builder walks to the forest, and stays there for its work.
@@ -242,7 +242,7 @@ extension TravisBrain {
             for dx in -radius...radius {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 guard spot.floatDistance(to: tankTile) <= builderReach, world.tile(at: spot) == .forestTile,
-                      !failedRoads.contains(spot) else { continue }
+                      !groundWork.failedRoads.contains(spot) else { continue }
                 let harvest = harvests.min { $0.floatDistance(to: spot) < $1.floatDistance(to: spot) }
                     .flatMap { $0.floatDistance(to: spot) <= tiles / 2 ? $0 : nil }
                 let base = bases.min { $0.floatDistance(to: spot) < $1.floatDistance(to: spot) }

@@ -33,6 +33,17 @@ struct Defence {
     var startTick = 0
 }
 
+/// The mines that the brain laid and shot at.
+struct MineWork {
+    /// The tiles that the builder mined on the routes of enemy tanks.
+    var onRoutes: Set<TilePos> = []
+    /// The tiles next to each enemy base, by its number, where the builder
+    /// laid a mine (`TakeParameters.mineEnemyBases`).
+    var atEnemyBases: [Int: Set<TilePos>] = [:]
+    /// The last mine on a path that the tank shot at, for the log.
+    var lastShot: TilePos?
+}
+
 extension TravisBrain {
 
     /// The distance in tiles from a friendly base or pillbox within which a
@@ -197,7 +208,7 @@ extension TravisBrain {
         }
         guard gameState.tankarmor >= defendMinArmour, gameState.tankshells > Int32(kLowShellsThreshold),
               let threat = threatenedAsset(gameState: gameState, tankTile: tankTile),
-              !(state == .refueling && threat.defence.stand == refuelBase?.pos),
+              !(state == .refueling && threat.defence.stand == refuel.base?.pos),
               planPathToTarget(from: tankTile, to: threat.defence.stand) else { return }
         let what: String
         switch threat.defence.asset {
@@ -275,14 +286,14 @@ extension TravisBrain {
                                cmd: cmd)
             return
         }
-        if replanCounter >= replanInterval || currentPath == nil {
+        if route.replanCounter >= replanInterval || route.path == nil {
             guard planPathToTarget(from: tankTile, to: current.stand) else {
                 NSLog("[Brain] No path to (%d, %d) for the defence", current.stand.x, current.stand.y)
                 endDefence()
                 return
             }
         }
-        if let path = currentPath, !path.isEmpty {
+        if let path = route.path, !path.isEmpty {
             applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.exactPath), cmd: cmd)
         } else {
             cmd.decelerate = true
@@ -292,7 +303,7 @@ extension TravisBrain {
     /// Ends the defence and lets the brain choose its goal again.
     private func endDefence() {
         defence = nil
-        currentPath = nil
+        route.path = nil
         state = .scanning
     }
 }

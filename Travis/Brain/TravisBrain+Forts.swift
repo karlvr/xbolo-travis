@@ -9,6 +9,21 @@
 import Foundation
 import BoloKit
 
+/// The work on the forts of the player: the places for pillboxes, and the moat.
+struct FortWork {
+    /// The moat work round fort bases: the mined tiles that the tank shoots
+    /// to craters, and the number of tiles dug.
+    var moat = MoatWork()
+    /// The wall that the tank shoots to rubble so that the builder can put a
+    /// pillbox there, or nil.
+    var wallWork: PillWallWork?
+    /// The tiles where the builder could not put a pillbox down.
+    var failedPlacements: Set<TilePos> = []
+    /// The friendly pillbox that the brain shoots to make it fire fast, and
+    /// the step count at which it started.
+    var angryPill: (pill: Int, startTick: Int)?
+}
+
 extension TravisBrain {
 
     // MARK: - Forts
@@ -116,7 +131,7 @@ extension TravisBrain {
     /// tank.
     func pillSpot(around base: BaseInfo, fort: BaseInfo?) -> PillSpot? {
         let maxPills = pillLimit(around: base, fort: fort)
-        let excluded = failedPlacements.union(failedRoads)
+        let excluded = fortWork.failedPlacements.union(groundWork.failedRoads)
         let cost: (TilePos) -> Float = { Float(min(self.traffic.count(at: $0), self.busyTileMaxCrossings)) * self.busyTileCost }
         if let spot = world.pillPlacementSpot(around: base, maxPills: maxPills, excluding: excluded, allowing: possiblePillWork,
                                               isAllowed: { self.builderIsSafe(at: $0, from: base.pos.vec2f) && !self.world.pillBlocksPassage(at: $0) },
@@ -155,7 +170,7 @@ extension TravisBrain {
     func shootPillWall(on base: BaseInfo, cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
         guard canPlacePill, tankTile == base.pos, gameState.builderstate == 1,
               let spot = pillSpot(around: base, fort: fortBase(near: tankTile)) else {
-            pillWallWork = nil
+            fortWork.wallWork = nil
             return
         }
         // The walls that make room in a maze come first, then a wall on the
@@ -166,21 +181,21 @@ extension TravisBrain {
         } else if spot.preparation == .shootWall, buildsForts {
             wall = spot.tile
         } else {
-            pillWallWork = nil
+            fortWork.wallWork = nil
             return
         }
-        if let work = pillWallWork, work.tile == wall {
+        if let work = fortWork.wallWork, work.tile == wall {
             if tickCount - work.startTick > pillWallTimeout {
                 NSLog("[Brain] The wall at (%d, %d) did not fall — giving up the tile (%d, %d)", wall.x, wall.y,
                       spot.tile.x, spot.tile.y)
-                failedPlacements.insert(spot.tile)
-                pillWallWork = nil
+                fortWork.failedPlacements.insert(spot.tile)
+                fortWork.wallWork = nil
                 return
             }
         } else {
             NSLog("[Brain] Shooting the wall at (%d, %d) for a pillbox at (%d, %d) at the base at (%d, %d)", wall.x, wall.y,
                   spot.tile.x, spot.tile.y, base.pos.x, base.pos.y)
-            pillWallWork = PillWallWork(tile: wall, startTick: tickCount)
+            fortWork.wallWork = PillWallWork(tile: wall, startTick: tickCount)
         }
         shoot(wall: wall, cmd: cmd, gameState: gameState)
     }
@@ -270,15 +285,15 @@ extension TravisBrain {
         }
         guard let pill = candidates.min(by: { distance(tank, $0.pos.vec2f) < distance(tank, $1.pos.vec2f) }) else { return }
         NSLog("[Brain] Enemy tank near friendly pillbox %d at (%d, %d) — making it angry", pill.number, pill.pos.x, pill.pos.y)
-        angryPill = (pill.number, tickCount)
-        currentPath = nil
+        fortWork.angryPill = (pill.number, tickCount)
+        route.path = nil
         state = .angeringPill
     }
 
     /// Stands and shoots the friendly pillbox until it fires fast, the enemy
     /// tank leaves its range, or the time is over.
     func handleAngeringPill(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let anger = angryPill, let pill = world.pill(number: anger.pill), pill.ownership == .friendly else {
+        guard let anger = fortWork.angryPill, let pill = world.pill(number: anger.pill), pill.ownership == .friendly else {
             endAngeringPill()
             return
         }
@@ -339,8 +354,8 @@ extension TravisBrain {
     }
 
     private func endAngeringPill() {
-        angryPill = nil
-        replanCounter = replanInterval
+        fortWork.angryPill = nil
+        route.replanCounter = replanInterval
         state = .scanning
     }
 }
@@ -386,7 +401,7 @@ extension TravisBrain {
     /// tank's way, and the tank can shoot it from the base.
     func moatSpot(around base: BaseInfo, gameState: GSRobotGameState) -> TilePos? {
         let limit = Int(TakeParameters.active.fortMoat)
-        guard limit > 0, moat.dug + moat.mined.count < limit, world.hasOpponents,
+        guard limit > 0, fortWork.moat.dug + fortWork.moat.mined.count < limit, world.hasOpponents,
               gameState.tankmines >= Int32(kMaxMines / 2), gameState.tankshells >= Int32(kMaxShells / 2),
               gameState.builderstate == 1,
               world.pills.filter({ $0.ownership == .friendly && $0.armorLevel > 0
@@ -399,19 +414,19 @@ extension TravisBrain {
                 let d = tile.floatDistance(to: base.pos)
                 guard d >= 3, d <= 5, [.grassTile, .swampTile, .rubbleTile].contains(world.tile(at: tile)),
                       world.base(at: tile) == nil, !world.pills.contains(where: { $0.pos == tile }),
-                      traffic.count(at: tile) == 0, !failedRoads.contains(tile), !moat.mined.contains(tile),
+                      traffic.count(at: tile) == 0, !groundWork.failedRoads.contains(tile), !fortWork.moat.mined.contains(tile),
                       // Next to water, or next to a moat mine: one shot sets
                       // off a row of mines that touch, and the water floods
                       // all of the craters.
                       [(0, 1), (1, 0), (0, -1), (-1, 0)].contains(where: { offset in
                           let side = TilePos(x: tile.x + offset.0, y: tile.y + offset.1)
-                          return [.riverTile, .seaTile].contains(world.tile(at: side)) || moat.mined.contains(side)
+                          return [.riverTile, .seaTile].contains(world.tile(at: side)) || fortWork.moat.mined.contains(side)
                       }),
                       // A mine of the fort that touches the row would go off
                       // with it.
                       !(-1...1).contains(where: { oy in (-1...1).contains { ox in
                           let near = TilePos(x: tile.x + ox, y: tile.y + oy)
-                          return BuilderHazards.isMined(world.tile(at: near)) && !moat.mined.contains(near)
+                          return BuilderHazards.isMined(world.tile(at: near)) && !fortWork.moat.mined.contains(near)
                       } }),
                       world.shellPathIsClear(from: base.pos.vec2f, to: tile),
                       builderIsSafe(at: tile), world.builderCanWalk(from: position, to: tile) else { continue }
@@ -425,51 +440,51 @@ extension TravisBrain {
     /// builder in the tank, away from the blast. A mine that is gone counts
     /// as dug when a crater or river is left.
     func shootMoatMine(near base: BaseInfo, cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        for tile in moat.mined where !BuilderHazards.isMined(world.tile(at: tile)) {
-            if let order = moat.ordered[tile] {
+        for tile in fortWork.moat.mined where !BuilderHazards.isMined(world.tile(at: tile)) {
+            if let order = fortWork.moat.ordered[tile] {
                 // The builder may still be on its way: it fails only after a
                 // while.
                 guard tickCount - order > moatMineTimeout, gameState.builderstate == 1 else { continue }
                 NSLog("[Brain] The builder did not mine (%d, %d) for the moat", tile.x, tile.y)
-                moat.ordered[tile] = nil
-                moat.mined.remove(tile)
-                failedRoads.insert(tile)
+                fortWork.moat.ordered[tile] = nil
+                fortWork.moat.mined.remove(tile)
+                groundWork.failedRoads.insert(tile)
                 continue
             }
-            moat.mined.remove(tile)
+            fortWork.moat.mined.remove(tile)
             if [.craterTile, .riverTile].contains(world.tile(at: tile)) {
-                moat.dug += 1
+                fortWork.moat.dug += 1
                 NSLog("[Brain] Dug (%d, %d) for the moat of the base at (%d, %d): %d tiles", tile.x, tile.y,
-                      base.pos.x, base.pos.y, moat.dug)
+                      base.pos.x, base.pos.y, fortWork.moat.dug)
             }
-            if moat.shot?.tile == tile { moat.shot = nil }
+            if fortWork.moat.shot?.tile == tile { fortWork.moat.shot = nil }
         }
-        for tile in moat.mined where BuilderHazards.isMined(world.tile(at: tile)) { moat.ordered[tile] = nil }
+        for tile in fortWork.moat.mined where BuilderHazards.isMined(world.tile(at: tile)) { fortWork.moat.ordered[tile] = nil }
         // The tank shoots only when no mine of the row waits for the builder,
         // and the builder is in the tank. The time for a shot counts only
         // the steps in which the tank can fire.
-        guard moat.ordered.isEmpty, tankTile == base.pos, gameState.builderstate == 1,
-              gameState.tankshells > Int32(kLowShellsThreshold), cmd.fire == false, pillWallWork == nil else {
-            if let shot = moat.shot { moat.shot = (shot.tile, shot.startTick + 1) }
+        guard fortWork.moat.ordered.isEmpty, tankTile == base.pos, gameState.builderstate == 1,
+              gameState.tankshells > Int32(kLowShellsThreshold), cmd.fire == false, fortWork.wallWork == nil else {
+            if let shot = fortWork.moat.shot { fortWork.moat.shot = (shot.tile, shot.startTick + 1) }
             return
         }
-        if let shot = moat.shot, tickCount - shot.startTick > moatShotTimeout {
+        if let shot = fortWork.moat.shot, tickCount - shot.startTick > moatShotTimeout {
             NSLog("[Brain] The moat mine at (%d, %d) did not go off — giving up the tile", shot.tile.x, shot.tile.y)
-            moat.mined.remove(shot.tile)
-            failedRoads.insert(shot.tile)
-            moat.shot = nil
+            fortWork.moat.mined.remove(shot.tile)
+            groundWork.failedRoads.insert(shot.tile)
+            fortWork.moat.shot = nil
             return
         }
         // The tank shoots when the row is long enough, or when no tile is
         // left to add to it.
-        if moat.shot == nil, moat.mined.count < Self.moatRowLength,
+        if fortWork.moat.shot == nil, fortWork.moat.mined.count < Self.moatRowLength,
            moatSpot(around: base, gameState: gameState) != nil { return }
-        guard let tile = moat.shot?.tile ?? moat.mined.min(by: {
+        guard let tile = fortWork.moat.shot?.tile ?? fortWork.moat.mined.min(by: {
             $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile)
         }) else { return }
-        if moat.shot == nil {
+        if fortWork.moat.shot == nil {
             NSLog("[Brain] Shooting the moat mine at (%d, %d)", tile.x, tile.y)
-            moat.shot = (tile, tickCount)
+            fortWork.moat.shot = (tile, tickCount)
         }
         cmd.decelerate = true
         // A shell sets off a mine only when it lands on the tile: the gun

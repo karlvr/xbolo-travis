@@ -44,7 +44,7 @@ extension TravisBrain {
     /// and no hostile pillbox covers it.
     func treeStockForests(near tankTile: TilePos, within maxTiles: Float) -> [TilePos] {
         Array(world.forestTiles(near: tankTile, within: Int(maxTiles))
-            .filter { !failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) && isClearOfPills(around: $0) }
+            .filter { !groundWork.failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) && isClearOfPills(around: $0) }
             .prefix(treeTripCandidates))
     }
 
@@ -55,7 +55,7 @@ extension TravisBrain {
     func startTreeStockTrip(to forests: [TilePos], tankTile: TilePos, maxCost: Float, wantedTrees: Int32,
                             gameState: GSRobotGameState) -> Bool {
         for forest in forests {
-            guard planPathToTarget(from: tankTile, to: forest), let path = currentPath, path.totalCost <= maxCost,
+            guard planPathToTarget(from: tankTile, to: forest), let path = route.path, path.totalCost <= maxCost,
                   path.waypoints.allSatisfy({ world.pillsThreatening($0).isEmpty })
             else { continue }
             NSLog("[Brain] Stocking trees at (%d, %d): has %d, keeps %d", forest.x, forest.y,
@@ -65,7 +65,7 @@ extension TravisBrain {
             state = .gettingTrees
             return true
         }
-        currentPath = nil
+        route.path = nil
         return false
     }
 

@@ -178,7 +178,7 @@ extension TravisBrain {
             cmd.decelerate = true
             return
         }
-        if replanCounter >= replanInterval || currentPath == nil {
+        if route.replanCounter >= replanInterval || route.path == nil {
             guard planPathToTarget(from: tankTile, to: plan.stand, breakWalls: false) else {
                 spikes.failedSpots[plan.spot] = tickCount + spikeRetrySteps
                 endSpike()
@@ -187,7 +187,7 @@ extension TravisBrain {
         }
         if tankTile.floatDistance(to: plan.stand) <= 1 {
             cmd.decelerate = true
-        } else if let path = currentPath, !path.isEmpty {
+        } else if let path = route.path, !path.isEmpty {
             applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.exactPath),
                                cmd: cmd)
         }
@@ -196,7 +196,7 @@ extension TravisBrain {
     /// Ends the spike and goes back to scanning.
     func endSpike() {
         spikes.plan = nil
-        currentPath = nil
+        route.path = nil
         state = .scanning
     }
 }

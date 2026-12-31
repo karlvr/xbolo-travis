@@ -19,11 +19,11 @@ extension TravisBrain {
     var currentGoal: GoalKey? {
         switch state {
         case .navigatingToBase, .attackingBase:
-            guard let base = targetBase else { return nil }
+            guard let base = baseAttack.target else { return nil }
             return GoalKey(kind: base.ownership == .neutral ? "neutralBase"
                            : (base.ownership == .hostile ? "enemyBase" : "friendlyBase"), target: base.number)
         case .retreatingToRefuel, .refueling:
-            return GoalKey(kind: "refuel", target: refuelBase?.number)
+            return GoalKey(kind: "refuel", target: refuel.base?.number)
         case .attackingPill:
             return GoalKey(kind: "pill", target: pillAttack?.pill)
         case .fightingTank:
@@ -47,7 +47,7 @@ extension TravisBrain {
         case .spiking:
             return GoalKey(kind: "spike", target: spikes.plan?.target)
         case .angeringPill:
-            return GoalKey(kind: "angerPill", target: angryPill?.pill)
+            return GoalKey(kind: "angerPill", target: fortWork.angryPill?.pill)
         case .fetchingBuilder:
             return GoalKey(kind: "fetchBuilder", target: nil)
         case .landingWork:
@@ -135,7 +135,7 @@ extension TravisBrain {
             var entry = place(base.pos)
             entry["id"] = base.number
             entry["cost"] = rounded(baseTargetCost(base, from: tankTile))
-            entry["blocked"] = unreachableTargets[base.pos] != nil
+            entry["blocked"] = route.unreachable[base.pos] != nil
             return entry
         }
         let enemy: [[String: Any]] = world.hostileBases.map { base in
@@ -145,7 +145,7 @@ extension TravisBrain {
             entry["armour"] = rounded(armour)
             entry["cost"] = rounded(hostileTargetCost(base, from: tankTile))
             entry["covered"] = !world.pillsInRange(base.pos).isEmpty
-            entry["blocked"] = unreachableTargets[base.pos] != nil
+            entry["blocked"] = route.unreachable[base.pos] != nil
             return entry
         }
         let pills: [[String: Any]] = world.pills.filter { $0.ownership == .hostile }.map { pill in
@@ -162,7 +162,7 @@ extension TravisBrain {
             entry["covering"] = covering
             entry["interval"] = rounded(pillHeat.fireInterval(of: pill.number))
             entry["cost"] = rounded(cost)
-            entry["blocked"] = unreachableTargets[pill.pos] != nil
+            entry["blocked"] = route.unreachable[pill.pos] != nil
             return entry
         }
         let refuel: [[String: Any]] = rankedRefuelBases(near: tankTile).prefix(5).map { ranked in
@@ -220,7 +220,7 @@ extension TravisBrain {
                 NSLog("[Brain] Forced goal: no base %d to take", forced.target)
                 return
             }
-            targetBase = base
+            baseAttack.target = base
             planPathToTarget(from: tankTile, to: base.pos, breakWalls: true)
             state = .navigatingToBase
         case "pill":
@@ -234,9 +234,9 @@ extension TravisBrain {
                 NSLog("[Brain] Forced goal: no friendly base %d", forced.target)
                 return
             }
-            refuelBase = base
-            currentPath = nil
-            replanCounter = replanInterval
+            refuel.base = base
+            route.path = nil
+            route.replanCounter = replanInterval
             state = tankTile == base.pos ? .refueling : .retreatingToRefuel
         case "trees":
             let forests = treeStockForests(near: tankTile, within: forcedTreeTripTiles)

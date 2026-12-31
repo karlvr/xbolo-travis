@@ -110,7 +110,7 @@ extension TravisBrain {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 let walk = distance(spot.vec2f, tank)
                 guard nearEnemyPillDistance.contains(walk), walk < bestWalk, world.canPlacePill(at: spot),
-                      !failedPlacements.contains(spot), world.pillsThreatening(spot).isEmpty,
+                      !fortWork.failedPlacements.contains(spot), world.pillsThreatening(spot).isEmpty,
                       !world.routeCrossesFireLine(from: tank, to: spot.vec2f),
                       world.builderCanWalk(from: tank, to: spot),
                       world.pillKeepsWayOpen(at: spot, around: tankTile) else { continue }

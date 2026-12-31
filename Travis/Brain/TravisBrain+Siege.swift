@@ -11,7 +11,7 @@ extension TravisBrain {
         guard TakeParameters.active.besiegePills > 0, world.hasOpponents,
               let number = pillMemory.lastAttacked, let pill = world.pill(number: number),
               pill.ownership == .hostile, pill.owner >= 0, pill.armorLevel > 0,
-              unreachableTargets[pill.pos] == nil, (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount else { return nil }
+              route.unreachable[pill.pos] == nil, (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount else { return nil }
         return pill
     }
 }

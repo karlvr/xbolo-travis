@@ -88,13 +88,13 @@ extension TravisBrain {
         let reach = Int(min(Float(treeTripReach) + detour, direct + detour).rounded(.up))
         let candidates = world.forestTiles(near: tankTile, within: reach)
             .filter { tile in
-                added(tile) <= detour && !failedRoads.contains(tile) && world.pillsThreatening(tile).isEmpty
+                added(tile) <= detour && !groundWork.failedRoads.contains(tile) && world.pillsThreatening(tile).isEmpty
                     && builderIsSafe(at: tile, from: tile.vec2f)
             }
             .sorted { added($0) < added($1) }
             .prefix(treeTripCandidates)
         for forest in candidates {
-            guard planPathToTarget(from: tankTile, to: forest), let path = currentPath,
+            guard planPathToTarget(from: tankTile, to: forest), let path = route.path,
                   path.totalCost <= treeTripMaxCost else { continue }
             NSLog("[Brain] Trees at (%d, %d) on the way to pillbox %d: %.1f tiles more, has %d trees", forest.x, forest.y,
                   pill.number, added(forest), gameState.tanktrees)
@@ -103,8 +103,8 @@ extension TravisBrain {
             state = .gettingTrees
             return true
         }
-        currentPath = nil
-        replanCounter = replanInterval
+        route.path = nil
+        route.replanCounter = replanInterval
         return false
     }
 
@@ -172,11 +172,11 @@ extension TravisBrain {
         let position = gameState.tankposition
         let minable: [GSTileType] = [.grassTile, .roadTile, .swampTile, .rubbleTile, .forestTile]
         // The base of a raid in progress becomes the player's own.
-        let raided = state == .navigatingToBase || state == .attackingBase ? targetBase?.pos : nil
+        let raided = state == .navigatingToBase || state == .attackingBase ? baseAttack.target?.pos : nil
         var best: (tile: TilePos, distance: Float)?
         for base in world.hostileBases where base.pos != raided
             && distance(position, base.pos.vec2f) <= builderReach
-            && (enemyBaseMines[base.number]?.count ?? 0) < limit
+            && (mineWork.atEnemyBases[base.number]?.count ?? 0) < limit
             && world.pillsThreatening(base.pos).isEmpty {
             for dy in -1...1 {
                 for dx in -1...1 where dx != 0 || dy != 0 {
@@ -197,6 +197,6 @@ extension TravisBrain {
         guard let base = world.hostileBases.first(where: {
             abs($0.pos.x - tile.x) <= 1 && abs($0.pos.y - tile.y) <= 1
         }) else { return }
-        enemyBaseMines[base.number, default: []].insert(tile)
+        mineWork.atEnemyBases[base.number, default: []].insert(tile)
     }
 }

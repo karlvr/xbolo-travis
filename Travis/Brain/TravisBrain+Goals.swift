@@ -82,8 +82,8 @@ extension TravisBrain {
 
     /// Sends the tank to refuel, or to put pillboxes down, at `base`.
     func startRefuel(at base: BaseInfo, tankTile: TilePos) {
-        refuelBase = base
-        replanCounter = replanInterval
+        refuel.base = base
+        route.replanCounter = replanInterval
         state = tankTile == base.pos ? .refueling : .retreatingToRefuel
     }
 
@@ -154,8 +154,8 @@ extension TravisBrain {
         repairs.lastTrips[pill.number] = tickCount
         noteRule("repairTrip")
         repairs.trip = (pill.number, tickCount)
-        currentPath = nil
-        replanCounter = replanInterval
+        route.path = nil
+        route.replanCounter = replanInterval
         state = .repairingPill
         return true
     }
@@ -173,8 +173,8 @@ extension TravisBrain {
               plan.target ?? -1, plan.target.flatMap { world.pill(number: $0)?.owner } ?? -1, plan.spot.x, plan.spot.y, plan.base.x, plan.base.y)
         noteRule("spike")
         spikes.plan = plan
-        currentPath = nil
-        replanCounter = replanInterval
+        route.path = nil
+        route.replanCounter = replanInterval
         state = .spiking
         return true
     }
@@ -188,11 +188,11 @@ extension TravisBrain {
     }
 
     private func startSiegeRefuelGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = besiegedPill(tankTile: scan.tankTile), tickCount - lastRatioRefuel > ratioRefuelPause,
+        guard let pill = besiegedPill(tankTile: scan.tankTile), tickCount - refuel.lastForPill > ratioRefuelPause,
               let base = usefulRefuelBase(near: scan.tankTile) else { return false }
         NSLog("[Brain] Refuelling for the siege of pillbox %d: %d armour and %d shells", pill.number,
               stocks.armour, stocks.shells)
-        lastRatioRefuel = tickCount
+        refuel.lastForPill = tickCount
         noteRule("siegeRefuel")
         startRefuel(at: base, tankTile: scan.tankTile)
         return true
@@ -242,10 +242,10 @@ extension TravisBrain {
 
     private func startRatioRefuelGoal(_ scan: GoalScan) -> Bool {
         guard pillComesBeforeBase(scan), !readyToAttackPills, TakeParameters.active.ratioRefuel > 0,
-              tickCount - lastRatioRefuel > ratioRefuelPause,
+              tickCount - refuel.lastForPill > ratioRefuelPause,
               let base = usefulRefuelBase(near: scan.tankTile) else { return false }
         NSLog("[Brain] Refuelling for a pillbox before another base: %d armour and %d shells", stocks.armour, stocks.shells)
-        lastRatioRefuel = tickCount
+        refuel.lastForPill = tickCount
         noteRule("ratioRefuel")
         startRefuel(at: base, tankTile: scan.tankTile)
         return true
@@ -298,7 +298,7 @@ extension TravisBrain {
 
     private func startBaseGoal(_ scan: GoalScan) -> Bool {
         guard let target = scan.target else { return false }
-        targetBase = target
+        baseAttack.target = target
         NSLog("[Brain] Target: %@ base at (%d, %d)", "\(target.ownership)", target.pos.x, target.pos.y)
         noteRule("targetBase")
         planPathToTarget(from: scan.tankTile, to: target.pos, breakWalls: true)
@@ -309,7 +309,7 @@ extension TravisBrain {
     /// Builds a boat for a neutral base that the tank cannot reach on foot.
     /// The base may be on another island.
     private func startBoatForBaseGoal(_ scan: GoalScan) -> Bool {
-        guard world.neutralBases.contains(where: { unreachableTargets[$0.pos] != nil }),
+        guard world.neutralBases.contains(where: { route.unreachable[$0.pos] != nil }),
               startBoatTrip(scan) else { return false }
         noteRule("boatForBase")
         return true

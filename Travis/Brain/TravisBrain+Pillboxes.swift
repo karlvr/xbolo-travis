@@ -373,13 +373,13 @@ extension TravisBrain {
                                                         stopAtTarget: slowAround), cmd: cmd)
                 return
             }
-            if replanCounter >= replanInterval || currentPath == nil {
+            if route.replanCounter >= replanInterval || route.path == nil {
                 if !planPathToTarget(from: tankTile, to: pill.pos, breakWalls: true) {
                     abandonPillAttack(pill, reason: "no path to the dead pillbox")
                     return
                 }
             }
-            if let path = currentPath, !path.isEmpty {
+            if let path = route.path, !path.isEmpty {
                 followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
             }
             return
@@ -456,8 +456,8 @@ extension TravisBrain {
                     attack.wallsPlanned = false
                     attack.wantsWalls = true
                     attack.endedWithBurst = false
-                    currentPath = nil
-                    replanCounter = replanInterval
+                    route.path = nil
+                    route.replanCounter = replanInterval
                     return
                 }
                 if attack.endedWithBurst, !otherPillFires, canReturnAfterBurst(gameState: gameState) {
@@ -473,8 +473,8 @@ extension TravisBrain {
                     attack.take = nil
                     attack.spot = nil
                     attack.wallsPlanned = false
-                    currentPath = nil
-                    replanCounter = replanInterval
+                    route.path = nil
+                    route.replanCounter = replanInterval
                     return
                 }
                 if !otherPillFires, attack.returns < finishReturnsLimit,
@@ -694,7 +694,7 @@ extension TravisBrain {
                   gameState.tanktrees)
             pillMemory.retryAfter[pill.pos] = tickCount + treeTripRetrySteps
             pillAttack = nil
-            currentPath = nil
+            route.path = nil
             state = .scanning
             return
         }
@@ -755,8 +755,8 @@ extension TravisBrain {
             attack.spot = take.spot
             attack.wallsPlanTick = tickCount
             attack.phase = .buildingWalls(startTick: tickCount)
-            currentPath = nil
-            replanCounter = replanInterval
+            route.path = nil
+            route.replanCounter = replanInterval
             return
         }
 
@@ -773,7 +773,7 @@ extension TravisBrain {
         if let take = attack.take {
             setGunRange(distance(take.spot.vec2f, pill.pos.vec2f) + 0.5, cmd: cmd, gameState: gameState)
         }
-        if attack.spot == nil || replanCounter >= replanInterval || currentPath == nil {
+        if attack.spot == nil || route.replanCounter >= replanInterval || route.path == nil {
             // Without a new spot, the last spot of an attack on the pillbox
             // that fired at it stays: walls or cover can change the ring.
             let found = attack.take.map { CoveredSpot(tile: $0.spot, coverShells: 0) } ?? attackSpot(for: pill, near: tankTile)
@@ -801,7 +801,7 @@ extension TravisBrain {
         if let spot = attack.spot, paveSpot(spot, pill: pill, cmd: cmd, gameState: gameState, tankTile: tankTile) {
             return
         }
-        if let path = currentPath, !path.isEmpty {
+        if let path = route.path, !path.isEmpty {
             followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
         } else {
             cmd.decelerate = true
@@ -826,7 +826,7 @@ extension TravisBrain {
         // With `paveLane`, the slow and river tiles of the path in the range
         // of the pillbox get road too: the tank drives them in and out.
         let lane = TakeParameters.active.paveLane > 0
-            ? (currentPath?.waypoints ?? []).filter { $0 != spot && $0.floatDistance(to: pill.pos) <= WorldModel.pillRange + 1 }
+            ? (route.path?.waypoints ?? []).filter { $0 != spot && $0.floatDistance(to: pill.pos) <= WorldModel.pillRange + 1 }
             : []
         let spotTiles = (Array(Set(behind)) + [spot]).filter { tile in
             let forest = TakeParameters.active.forestSpots > 0 && tile == spot && world.isForestTile(at: tile)
@@ -837,7 +837,7 @@ extension TravisBrain {
             (world.isSlowRoadSite(tile) || world.tile(at: tile) == .riverTile) && !spotTiles.contains(tile)
                 && tankTile.floatDistance(to: tile) <= laneRoadReach
         }
-        let tiles = (spotTiles + laneTiles).filter { !failedRoads.contains($0) }
+        let tiles = (spotTiles + laneTiles).filter { !groundWork.failedRoads.contains($0) }
             .sorted { $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile) }
         if gameState.builderstate == 2,
            tiles.contains(where: { gameState.buildertargetx == Int32($0.x) && gameState.buildertargety == Int32($0.y) }) {
@@ -852,7 +852,7 @@ extension TravisBrain {
               target == spot ? "on the firing spot" : behind.contains(target) ? "behind the firing spot" : "on the way in",
               target.x, target.y, pill.number)
         pillMemory.laneRoadTries[target, default: 0] += 1
-        if pillMemory.laneRoadTries[target, default: 0] >= laneRoadMaxTries { failedRoads.insert(target) }
+        if pillMemory.laneRoadTries[target, default: 0] >= laneRoadMaxTries { groundWork.failedRoads.insert(target) }
         builderJob = .road(tile: target, before: world.tile(at: target))
         cmd.buildercommand = forest ? .BUILDERTREE : .BUILDERROAD
         cmd.builderx = Int32(target.x)
@@ -1301,8 +1301,8 @@ extension TravisBrain {
         }
         attack.endedWithBurst = false
         attack.phase = .approaching
-        currentPath = nil
-        replanCounter = replanInterval
+        route.path = nil
+        route.replanCounter = replanInterval
     }
 
     // MARK: - Walls
@@ -1440,12 +1440,12 @@ extension TravisBrain {
         let missingWalls = take.allWalls.filter { !world.isShellBlock(at: $0) }
         // A road that the builder did not build once is left out.
         // A forest firing spot is cleared first: the builder takes its trees.
-        let forestSpot = world.isForestTile(at: take.spot) && !failedRoads.contains(take.spot) ? [take.spot] : []
+        let forestSpot = world.isForestTile(at: take.spot) && !groundWork.failedRoads.contains(take.spot) ? [take.spot] : []
         // The lane roads and the causeway go out from the staging tile
         // together: a lane road past the water needs the causeway first.
         let roadsLeft = forestSpot + (take.roads.filter {
-                (world.isSlowRoadSite($0) || world.tile(at: $0) == .riverTile) && !failedRoads.contains($0) }
-            + take.causeway.filter { world.tile(at: $0) == .riverTile && !failedRoads.contains($0) })
+                (world.isSlowRoadSite($0) || world.tile(at: $0) == .riverTile) && !groundWork.failedRoads.contains($0) }
+            + take.causeway.filter { world.tile(at: $0) == .riverTile && !groundWork.failedRoads.contains($0) })
             .sorted { $0.floatDistance(to: take.staging) < $1.floatDistance(to: take.staging) }
         let missing = roadsLeft + missingWalls
         let built = take.allWalls.count - missingWalls.count
@@ -1495,8 +1495,8 @@ extension TravisBrain {
                 }
             }
             attack.phase = .approaching
-            currentPath = nil
-            replanCounter = replanInterval
+            route.path = nil
+            route.replanCounter = replanInterval
             return
         }
         // Wait out of range, on the line from the pillbox through the firing
@@ -1508,8 +1508,8 @@ extension TravisBrain {
             NSLog("[Brain] Waiting nearer to the work at (%d, %d) for pillbox %d: (%d, %d)", next.x, next.y, pill.number,
                   nearer.x, nearer.y)
             attack.take?.staging = nearer
-            currentPath = nil
-            replanCounter = replanInterval
+            route.path = nil
+            route.replanCounter = replanInterval
         }
         let staging = attack.take?.staging ?? take.staging
         // A fast tank brakes in time to stop at the staging tile, which can
@@ -1538,7 +1538,7 @@ extension TravisBrain {
             if take.lane, tankTile.distance(to: staging) > 3 && tickCount - attack.wallsPlanTick < wallDriveTimeout {
                 attack.phase = .buildingWalls(startTick: tickCount)
             }
-            if replanCounter >= replanInterval || currentPath == nil {
+            if route.replanCounter >= replanInterval || route.path == nil {
                 if !planPathToTarget(from: tankTile, to: staging, breakWalls: false) {
                     attack.take = nil
                     attack.spot = nil
@@ -1546,7 +1546,7 @@ extension TravisBrain {
                     return
                 }
             }
-            if let path = currentPath, !path.isEmpty {
+            if let path = route.path, !path.isEmpty {
                 applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.exactPath), cmd: cmd)
             }
             return
@@ -1621,13 +1621,13 @@ extension TravisBrain {
             attack.spot = nil
             attack.wallsPlanned = true
             attack.phase = .approaching
-            currentPath = nil
+            route.path = nil
             return
         }
         if roadsLeft.first == wall {
             let trees = forestSpot.first == wall
             NSLog("[Brain] Builder: %@ at (%d, %d) for pillbox %d", trees ? "trees" : "road", wall.x, wall.y, pill.number)
-            if tries >= laneRoadMaxTries { failedRoads.insert(wall) }
+            if tries >= laneRoadMaxTries { groundWork.failedRoads.insert(wall) }
             cmd.buildercommand = trees ? .BUILDERTREE : .BUILDERROAD
             cmd.builderx = Int32(wall.x)
             cmd.buildery = Int32(wall.y)
@@ -1703,10 +1703,10 @@ extension TravisBrain {
     /// reach it or a tile to shoot it from.
     func abandonPillAttack(_ pill: PillInfo, reason: String = "no way to attack it") {
         NSLog("[Brain] Abandoning pillbox %d at (%d, %d): %@", pill.number, pill.pos.x, pill.pos.y, reason)
-        unreachableTargets[pill.pos] = tickCount
+        route.unreachable[pill.pos] = tickCount
         pillMemory.retryAfter[pill.pos] = tickCount + pillRetrySteps
         pillAttack = nil
-        currentPath = nil
+        route.path = nil
         state = .scanning
     }
 
@@ -1725,7 +1725,7 @@ extension TravisBrain {
     /// and those bases are not safe until it does.
     func pickTargetPill(tankTile: TilePos, gameState: GSRobotGameState, includeLive: Bool, relaxed: Bool = false,
                         where isWanted: (PillInfo) -> Bool = { _ in true }) -> PillInfo? {
-        unreachableTargets = unreachableTargets.filter { tickCount - $0.value < unreachableCooldown }
+        route.unreachable = route.unreachable.filter { tickCount - $0.value < unreachableCooldown }
         let hasRefuelBase = world.nearestSafeFriendlyBase(to: tankTile) != nil
         let readyToFight = readyToAttackPills
         let refuelBases = world.friendlyBases.filter {
@@ -1733,7 +1733,7 @@ extension TravisBrain {
         }.count
         let minInterval = refuelBases >= 2 ? pillAttackMinIntervalManyBases : pillAttackMinInterval
         let candidates = world.pills.filter { pill in
-            guard pill.ownership == .hostile, unreachableTargets[pill.pos] == nil,
+            guard pill.ownership == .hostile, route.unreachable[pill.pos] == nil,
                   (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount, isWanted(pill) else { return false }
             if pill.armorLevel == 0 { return true }
             let interval = pillHeat.fireInterval(of: pill.number)
@@ -1879,8 +1879,8 @@ extension TravisBrain {
             attack.take = plan
             attack.wallsPlanTick = tickCount
             attack.phase = .buildingWalls(startTick: tickCount)
-            currentPath = nil
-            replanCounter = replanInterval
+            route.path = nil
+            route.replanCounter = replanInterval
         }
         guard let take = attack.take, take.spot == dead.pos else { return false }
         if case .buildingWalls(let startTick) = attack.phase {
@@ -1904,7 +1904,7 @@ extension TravisBrain {
             // player's until another tank takes it: the tank goes back for it
             // from anywhere.
             pill.armorLevel == 0 && (pill.pos.floatDistance(to: tankTile) <= deadPillReach || pill.ownership == .friendly)
-                && unreachableTargets[pill.pos] == nil
+                && route.unreachable[pill.pos] == nil
         }
         return candidates.sorted { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
             .first { canPickUp($0, from: tankTile) }

@@ -180,7 +180,7 @@ extension TravisBrain {
               !mustFight ? "enough armour" : (fightOrFlight.isAsStrong ? "as strong as the enemy" : "the flight costs more than the armour lasts"))
         fight.player = enemy.tank.player
         fight.clearTick = gameState.tick
-        currentPath = nil
+        route.path = nil
         noteRule(mustFight ? "mustFight" : "fight")
         state = .fightingTank
     }
