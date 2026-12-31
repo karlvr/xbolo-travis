@@ -336,9 +336,7 @@ extension TravisBrain {
         if let base = homeDeliveryBase(tankTile: tankTile) {
             NSLog("[Brain] Taking %d pillboxes to the home base at (%d, %d)", stocks.pills, base.pos.x, base.pos.y)
             noteRule("homeDelivery")
-            refuelBase = base
-            replanCounter = replanInterval
-            state = tankTile == base.pos ? .refueling : .retreatingToRefuel
+            startRefuel(at: base, tankTile: tankTile)
             return true
         }
         if let target, target.ownership == .neutral, target.pos.floatDistance(to: tankTile) <= nearBaseTiles { return false }
@@ -419,8 +417,6 @@ extension TravisBrain {
         phasePlan.refuelDrives[base.number] = drives
         NSLog("[Brain] Refuelling for a pillbox to cover the home: %d armour and %d shells", stocks.armour, stocks.shells)
         noteRule("secureRefuel")
-        refuelBase = base
-        replanCounter = replanInterval
-        state = tankTile == base.pos ? .refueling : .retreatingToRefuel
+        startRefuel(at: base, tankTile: tankTile)
     }
 }
