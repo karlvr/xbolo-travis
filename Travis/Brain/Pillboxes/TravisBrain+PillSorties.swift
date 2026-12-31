@@ -106,8 +106,7 @@ extension TravisBrain {
     /// True when the tank is on an attack that finishes a weak pillbox. It
     /// then does not break off to refuel.
     var finishesWeakPill: Bool {
-        guard state == .attackingPill, let attack = pillAttack else { return false }
-        return attack.finishing
+        state.pillAttack?.finishing ?? false
     }
 
     /// Returns true when a sortie without walls ends after a burst: the
@@ -146,9 +145,8 @@ extension TravisBrain {
         } else if let safe = world.nearestSafeTile(from: tankTile) {
             NSLog("[Brain] Too deep in the range of pillbox %d — escaping", pill.number)
             attack.phase = .approaching
-            escapeTarget = safe
             planPathToTarget(from: tankTile, to: safe)
-            state = .escaping
+            state = .escaping(to: safe)
         } else {
             attack.phase = .ceasing(PillAttack.Cease(tick: gameState.tick, distance: dist, armour: gameState.tankarmor))
         }

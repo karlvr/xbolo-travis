@@ -129,7 +129,7 @@ extension TravisBrain {
         if let spot = nearEnemyPillSpot(gameState: gameState, tankTile: tankTile) {
             let enemyDistance = world.enemyTanks.map { distance($0.position, gameState.tankposition) }.min() ?? 0
             NSLog("[Brain] Builder: pillbox at (%d, %d), enemy tank near at %.1f tiles, %@, %d trees", spot.x, spot.y,
-                  enemyDistance, "\(state)", gameState.tanktrees)
+                  enemyDistance, "\(state.kind)", gameState.tanktrees)
             builderJob = .pill(spot: spot, pillCount: gameState.tankpillcount)
             send(.BUILDERPILL, to: spot, cmd: cmd)
         } else if let spot = fieldPillSpot(gameState: gameState, tankTile: tankTile) {
@@ -139,7 +139,7 @@ extension TravisBrain {
             send(.BUILDERPILL, to: spot, cmd: cmd)
         } else if let base = world.base(at: tankTile), base.ownership == .friendly {
             useBuilderOnBase(base, cmd: cmd, gameState: gameState, tankTile: tankTile)
-        } else if buildsForts, state != .angeringPill, let damaged = world.pills.first(where: { pill in
+        } else if buildsForts, state.kind != .angeringPill, let damaged = world.pills.first(where: { pill in
             pill.ownership == .friendly && pill.armorLevel < pillRepairBelow && !isRetrieving(pill.number)
                 && distance(pill.pos.vec2f, gameState.tankposition) <= builderReach
                 && builderIsSafe(at: pill.pos) && world.builderCanWalk(from: gameState.tankposition, to: pill.pos)
@@ -241,14 +241,14 @@ extension TravisBrain {
 
     var collectsTrees: Bool {
         if isDrivingState { return true }
-        guard Parameters.trees.treesInAttacks, state == .attackingPill, let attack = pillAttack,
+        guard Parameters.trees.treesInAttacks, let attack = state.pillAttack,
               case .approaching = attack.phase else { return false }
         return attack.take == nil
     }
 
     /// True when the tank waits out of the range of a pillbox for it to cool.
     var isCoolingPill: Bool {
-        guard state == .attackingPill, let attack = pillAttack, case .cooling = attack.phase else { return false }
+        guard let attack = state.pillAttack, case .cooling = attack.phase else { return false }
         return Parameters.sorties.coolingWork
     }
 
@@ -464,7 +464,7 @@ extension TravisBrain {
         case .fightingTank, .escaping, .angeringPill, .defending, .shootingBuilder:
             return false
         case .attackingPill:
-            return !(pillAttack?.underFire ?? false)
+            return !state.isUnderPillFire
         case .retreatingToRefuel:
             // A retreat waits only for a builder that can walk to the tank.
             // The tank fetches the others after the refuel.
@@ -500,7 +500,7 @@ extension TravisBrain {
             cmd.decelerate = true
             return
         }
-        guard state != .fetchingBuilder, keepsBuilder(gameState) else {
+        guard state.kind != .fetchingBuilder, keepsBuilder(gameState) else {
             builderWaitSince = nil
             return
         }
@@ -651,15 +651,15 @@ extension TravisBrain {
         }
         // Within 0.75 tiles of the tank, the builder walks in freely.
         let builderDistance = distance(gameState.builderposition, gameState.tankposition)
-        guard state != .fetchingBuilder, builderDistance > 0.75, world.pillsThreatening(builderTile).isEmpty else { return }
+        guard state.kind != .fetchingBuilder, builderDistance > 0.75, world.pillsThreatening(builderTile).isEmpty else { return }
         let blocked = keepsBuilder(gameState) && builderWatch.blockedSince.map { tickCount - $0 >= builderBlockedTicks } == true
             && !shouldRetreat(gameState: gameState)
-        let idle = (state == .scanning || state == .exploring) && tickCount - since >= builderStuckTicks
+        let idle = (state.kind == .scanning || state.kind == .exploring) && tickCount - since >= builderStuckTicks
             && builderDistance > 1.5 && !shouldRetreat(gameState: gameState)
         // An enemy tank can shoot a builder that walks across the map: the
         // tank meets it, unless a pillbox fires at the tank.
         let landed = builderWatch.landed && builderDistance > 1.5 && Parameters.builder.fetchLandedBuilder
-            && world.pillsThreatening(tankTile).isEmpty && state != .attackingPill
+            && world.pillsThreatening(tankTile).isEmpty && state.kind != .attackingPill
         guard blocked || idle || landed else { return }
         // One drive to meet a landed builder: a failed one does not repeat.
         builderWatch.landed = false
@@ -732,7 +732,7 @@ extension TravisBrain {
         if Parameters.trees.deforestLulls, !isInLull(gameState) { return false }
         if let cut = deforestSpot(gameState: gameState, tankTile: tankTile), fitsInLull(to: cut.tile, gameState: gameState) {
             NSLog("[Brain] Builder: cut the forest at (%d, %d) near (%d, %d), %d trees, %@", cut.tile.x, cut.tile.y,
-                  cut.near.x, cut.near.y, gameState.tanktrees, "\(state)")
+                  cut.near.x, cut.near.y, gameState.tanktrees, "\(state.kind)")
             forestWar.cutTiles.insert(cut.tile)
             builderJob = .road(tile: cut.tile, before: world.tile(at: cut.tile))
             send(.BUILDERTREE, to: cut.tile, cmd: cmd)

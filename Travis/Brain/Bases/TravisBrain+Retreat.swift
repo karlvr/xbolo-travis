@@ -62,7 +62,7 @@ extension TravisBrain {
 
     func transitionToRetreat(tankTile: TilePos) {
         noteRule("retreat")
-        state = .retreatingToRefuel
+        state = .retreatingToRefuel(to: nil)
         refuel.calmCrossingTick = nil
         if let threat = fightOrFlight.threat, fightOrFlight.isHunted {
             NSLog("[Brain] Retreating at %.0f armour from the tank of player %d, %.1f tiles away, with about %.0f armour, "
@@ -70,8 +70,8 @@ extension TravisBrain {
                   fightOrFlight.armour, threat.player, threat.distance, threat.armour, threat.chaseRate,
                   fightOrFlight.retreatArmour, fightOrFlight.profileRetreatArmour)
         }
-        refuel.base = refuelBaseCandidate(near: tankTile)
-        if let base = refuel.base {
+        if let base = refuelBaseCandidate(near: tankTile) {
+            state = .retreatingToRefuel(to: base)
             logRefuelChoice("Refuelling at", base: base)
         }
         route.restart() // Force immediate replan
@@ -95,10 +95,10 @@ extension TravisBrain {
     }
 
     func handleRetreating(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let base = refuel.base else {
+        guard let base = state.refuelBase else {
             // No friendly base known - scan for one
             if let fb = refuelBaseCandidate(near: tankTile) {
-                refuel.base = fb
+                state = .retreatingToRefuel(to: fb)
             } else {
                 // No friendly base at all - just keep fighting
                 state = .scanning
@@ -119,7 +119,7 @@ extension TravisBrain {
         // Check if we've arrived
         // A base refuels a tank on its tile.
         if tankTile == base.pos && gameState.tankspeed < 1.0 {
-            state = .refueling
+            state = .refueling(at: base)
             return
         }
 
@@ -139,7 +139,7 @@ extension TravisBrain {
            pillDeliveryBase(tankTile: tankTile)?.number != base.number,
            let better = betterBase(than: base, near: tankTile) {
             logRefuelChoice("Changing the refuel base to", base: better)
-            refuel.base = better
+            state = .retreatingToRefuel(to: better)
             route.restart()
             return
         }
@@ -158,7 +158,7 @@ extension TravisBrain {
            let other = rankedRefuelBases(near: tankTile, excluding: [base.number]).first?.base {
             NSLog("[Brain] No path to the base at (%d, %d) — refuelling at (%d, %d)",
                   base.pos.x, base.pos.y, other.pos.x, other.pos.y)
-            refuel.base = other
+            state = .retreatingToRefuel(to: other)
             // Plan to the other base now. When no path leads there either, the
             // next try waits for the replan interval, so that two blocked
             // bases do not cost a full search in each step.

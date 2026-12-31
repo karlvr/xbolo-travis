@@ -196,7 +196,7 @@ extension TravisBrain {
         case .scanning, .exploring, .navigatingToBase, .attackingBase, .gettingTrees, .buildingBoat:
             break
         case .attackingPill:
-            guard !(pillAttack?.underFire ?? false), !isOnSiege else { return }
+            guard !state.isUnderPillFire, !isOnSiege else { return }
         case .refueling:
             guard gameState.tankarmor >= fightMinArmour else { return }
         case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .repairingPill, .spiking, .landingWork, .defending:
@@ -208,7 +208,7 @@ extension TravisBrain {
         }
         guard gameState.tankarmor >= defendMinArmour, gameState.tankshells > Int32(kLowShellsThreshold),
               let threat = threatenedAsset(gameState: gameState, tankTile: tankTile),
-              !(state == .refueling && threat.defence.stand == refuel.base?.pos),
+              !(state.kind == .refueling && threat.defence.stand == state.refuelBase?.pos),
               planPathToTarget(from: tankTile, to: threat.defence.stand) else { return }
         let what: String
         switch threat.defence.asset {
@@ -224,8 +224,7 @@ extension TravisBrain {
                   threat.enemy.player,
                   distance(threat.enemy.position, threat.defence.anchor.vec2f))
         }
-        defence = threat.defence
-        state = .defending
+        state = .defending(threat.defence)
     }
 
     /// True when the asset of `defence` is still the player's: the base is
@@ -247,7 +246,7 @@ extension TravisBrain {
     /// is lost, or when no enemy tank has been near it for `defendHoldTicks`
     /// steps.
     func handleDefending(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard var current = defence, stillHolds(current) else {
+        guard case .defending(var current) = state, stillHolds(current) else {
             NSLog("[Brain] The defended base or pillbox is lost")
             endDefence()
             return
@@ -257,7 +256,7 @@ extension TravisBrain {
             current.threatTick = tickCount
             // An enemy in sight turns a drive home into a defence.
             current.isSign = false
-            defence = current
+            state = .defending(current)
         }
         if current.isSign {
             // A drive home for signs of an attack ends near the pillbox: the
@@ -302,7 +301,6 @@ extension TravisBrain {
 
     /// Ends the defence and lets the brain choose its goal again.
     private func endDefence() {
-        defence = nil
         route.path = nil
         state = .scanning
     }

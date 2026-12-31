@@ -16,16 +16,21 @@ struct ChunkPos: Hashable {
     let cy: Int
 }
 
-/// The exploration of the map: the place that the tank drives to now, and what
-/// the brain remembers of the places that it saw or could not reach.
+/// A place that the tank drives to in order to see the map there.
+struct ExplorePlace {
+    let tile: TilePos
+    /// True when the tank has not seen the place for a long time. Otherwise it
+    /// is a place with unknown tiles.
+    let isRevisit: Bool
+}
+
+/// What the brain remembers of the places that it saw or could not reach.
 struct Exploration {
     /// When the tank saw each part of the map, and the chunks where it could
     /// not reach a place to explore.
     var memory = ExplorationMemory()
-    var target: TilePos?
-    /// True when the explore target is a place that the tank has not seen for
-    /// a long time, and not a place with unknown tiles.
-    var isRevisit = false
+    /// The place that the tank drove to when another goal took over, or nil.
+    var interrupted: ExplorePlace?
     var failCount = 0
     /// True when a round of exploration with a boat found no place left to
     /// reach. Then the brain stops its search for the unseen bases and
@@ -71,9 +76,8 @@ extension TravisBrain {
     }
 
     func transitionToExploring(tankTile: TilePos) {
-        state = .exploring
-        exploration.target = nil
-        exploration.isRevisit = false
+        state = .exploring(nil)
+        exploration.interrupted = nil
         exploration.failCount = 0
         route.path = nil
     }
@@ -164,47 +168,43 @@ extension TravisBrain {
     /// Returns true when the tank no longer needs to go to `target`. A place
     /// that the tank explores for unknown tiles is done when it shows few of
     /// them now. A place that the tank revisits is done when it is in view.
-    func exploreTargetIsDone(_ target: TilePos) -> Bool {
-        if exploration.isRevisit {
-            return (exploration.memory.ticksSinceSeen(target, at: tickCount) ?? Int.max) < Route.planInterval
+    func exploreTargetIsDone(_ target: ExplorePlace) -> Bool {
+        if target.isRevisit {
+            return (exploration.memory.ticksSinceSeen(target.tile, at: tickCount) ?? Int.max) < Route.planInterval
         }
-        return world.unknownTileCounter().unknown(around: target, radius: viewRadius) < minExploreGain
+        return world.unknownTileCounter().unknown(around: target.tile, radius: viewRadius) < minExploreGain
     }
 
     func handleExploring(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
         if needsShellsFirst(tankTile: tankTile) {
             NSLog("[Brain] Out of shells — refuelling before exploring")
-            exploration.target = nil
             state = .scanning
+            exploration.interrupted = nil
             return
         }
         // Check if a base target has appeared while exploring
         if let target = pickTargetBase(tankTile: tankTile) {
-            baseAttack.target = target
             planPathToTarget(from: tankTile, to: target.pos, breakWalls: true)
-            state = .navigatingToBase
+            state = .navigatingToBase(target)
             return
         }
 
         // Check if we can already see the explore target chunk (no need to walk right up to it)
-        if let target = exploration.target {
-            if exploreTargetIsDone(target) {
-                // We can see it from here — pick a new target
-                exploration.target = nil
-                exploration.failCount = 0
-            }
+        if let place = state.explorePlace, exploreTargetIsDone(place) {
+            // We can see it from here — pick a new target
+            state = .exploring(nil)
+            exploration.failCount = 0
         }
 
-        if exploration.target == nil {
+        if state.explorePlace == nil {
             if hasUnseenTargetsToFind, let target = pickExploreTarget(tankTile: tankTile) {
-                exploration.target = target
-                exploration.isRevisit = false
+                state = .exploring(ExplorePlace(tile: target, isRevisit: false))
                 exploration.failCount = 0
                 NSLog("[Brain] Explore target: (%d, %d)", target.x, target.y)
                 if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploration.byBoat) {
                     // Can't reach this place — note its chunk and try another
                     exploration.memory.noteFailure(of: chunkFor(target), at: tickCount)
-                    exploration.target = nil
+                    state = .exploring(nil)
                     return
                 }
             } else if hasUnseenTargetsToFind {
@@ -222,8 +222,7 @@ extension TravisBrain {
                 state = .scanning
                 return
             } else if mayRevisit(tankTile: tankTile), let target = pickRevisitTarget(tankTile: tankTile) {
-                exploration.target = target
-                exploration.isRevisit = true
+                state = .exploring(ExplorePlace(tile: target, isRevisit: true))
                 exploration.failCount = 0
                 // The brain chooses its goal again each second, so the same
                 // revisit starts again and again: it logs only a new place.
@@ -234,8 +233,7 @@ extension TravisBrain {
                 }
                 if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploration.byBoat) {
                     exploration.memory.noteFailure(of: chunkFor(target), at: tickCount)
-                    exploration.target = nil
-                    exploration.isRevisit = false
+                    state = .exploring(nil)
                     return
                 }
             } else {
@@ -246,20 +244,18 @@ extension TravisBrain {
 
         // A visit to a place that the tank has not seen for a long time has
         // the lowest priority: the brain chooses its goal again each second.
-        if exploration.isRevisit && route.planIsOld {
-            exploration.target = nil
-            exploration.isRevisit = false
+        if state.explorePlace?.isRevisit ?? false, route.planIsOld {
             state = .scanning
+            exploration.interrupted = nil
             return
         }
 
         // Replan periodically
-        if route.planIsOld, let target = exploration.target {
+        if route.planIsOld, let target = state.explorePlace?.tile {
             // Also re-check for bases each replan
             if let base = pickTargetBase(tankTile: tankTile) {
-                baseAttack.target = base
                 planPathToTarget(from: tankTile, to: base.pos, breakWalls: true)
-                state = .navigatingToBase
+                state = .navigatingToBase(base)
                 return
             }
             if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploration.byBoat) {
@@ -277,11 +273,10 @@ extension TravisBrain {
             if exploration.failCount >= maxExploreFailures {
                 // Mark this chunk as explored (even though we couldn't reach it)
                 // so we don't keep trying
-                if let target = exploration.target {
-                    exploration.memory.noteFailure(of: chunkFor(target), at: tickCount)
+                if let place = state.explorePlace {
+                    exploration.memory.noteFailure(of: chunkFor(place.tile), at: tickCount)
                 }
-                exploration.target = nil
-                exploration.isRevisit = false
+                state = .exploring(nil)
                 exploration.failCount = 0
             }
         }

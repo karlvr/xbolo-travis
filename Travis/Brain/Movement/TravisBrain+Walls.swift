@@ -149,7 +149,7 @@ extension TravisBrain {
     func countedShot(at wall: TilePos, gameState: GSRobotGameState) -> Bool {
         guard Parameters.walls.countWallShells else { return true }
         if groundWork.wallShots?.wall != wall {
-            NSLog("[Brain] Shooting the wall at (%d, %d) in state %@", wall.x, wall.y, "\(state)")
+            NSLog("[Brain] Shooting the wall at (%d, %d) in state %@", wall.x, wall.y, "\(state.kind)")
             groundWork.wallShots = WallShots(wall: wall, whole: world.tile(at: wall) == .wallTile)
         }
         let step = Int(gameState.tick)
@@ -277,7 +277,7 @@ extension TravisBrain {
     /// then use the trees that the brain keeps for later, as a last shell
     /// may go on a wall in the way to a base.
     func isUrgentCrossing(gameState: GSRobotGameState) -> Bool {
-        state == .retreatingToRefuel || state == .escaping
+        state.kind == .retreatingToRefuel || state.kind == .escaping
             || gameState.tankarmor <= Int32(kMaxArmor / 3) || gameState.tankshells <= Int32(kLowShellsThreshold)
     }
 
@@ -332,6 +332,6 @@ extension TravisBrain {
         lastSlowTile = tankTile
         let nearest = path.waypoints.min { $0.distance(to: tankTile) < $1.distance(to: tankTile) }
         NSLog("[Brain] Off the path on slow ground at (%d, %d) in the state %@, the nearest waypoint (%d, %d)",
-              tankTile.x, tankTile.y, "\(state)", nearest?.x ?? -1, nearest?.y ?? -1)
+              tankTile.x, tankTile.y, "\(state.kind)", nearest?.x ?? -1, nearest?.y ?? -1)
     }
 }

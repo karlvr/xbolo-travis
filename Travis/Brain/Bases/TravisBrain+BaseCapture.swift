@@ -18,9 +18,11 @@ struct CaptureTry {
     var obstructedSince: Int32?
 }
 
-/// The capture of a base: the target, and the shots and drives at it.
+/// The capture of a base: the shots and drives at it.
 struct BaseAttack {
-    var target: BaseInfo?
+    /// The base of the last drive or attack, while the tank does something
+    /// else.
+    var lastTarget: BaseInfo?
     /// The attempt to drive onto the hostile base that the brain attacks, or
     /// nil while the tank shoots it.
     var captureTry: CaptureTry?
@@ -51,10 +53,7 @@ extension TravisBrain {
     var captureTimeLimit: Int32 { 250 }
 
     func handleNavigating(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let target = baseAttack.target else {
-            state = .scanning
-            return
-        }
+        guard let target = state.targetBase else { return }
 
         // Check if target base ownership changed (someone else captured it)
         if world.base(at: target.pos)?.ownership == .friendly {
@@ -87,7 +86,7 @@ extension TravisBrain {
             }
 
             if target.ownership == .hostile {
-                state = .attackingBase
+                state = .attackingBase(target)
                 return
             } else {
                 // Neutral base — drive directly onto it to capture.
@@ -107,7 +106,7 @@ extension TravisBrain {
             // tank switches only when the drive to the other base is shorter.
             if let better = pickTargetBase(tankTile: tankTile), better.pos != target.pos,
                isBetterDrive(to: better, than: target, from: tankTile) {
-                baseAttack.target = better
+                state = .navigatingToBase(better)
                 planPathToTarget(from: tankTile, to: better.pos, breakWalls: true)
                 return
             }
@@ -125,10 +124,8 @@ extension TravisBrain {
             cmd.decelerate = true
             if route.failCount >= Route.maxFailures {
                 // Can't reach this target — blacklist it temporarily and pick a new one
-                if let target = baseAttack.target {
-                    NSLog("[Brain] Blacklisting unreachable base at (%d, %d)", target.pos.x, target.pos.y)
-                    route.unreachable[target.pos] = tickCount
-                }
+                NSLog("[Brain] Blacklisting unreachable base at (%d, %d)", target.pos.x, target.pos.y)
+                route.unreachable[target.pos] = tickCount
                 route.failCount = 0
                 state = .scanning
             }
@@ -136,10 +133,7 @@ extension TravisBrain {
     }
 
     func handleAttacking(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let target = baseAttack.target else {
-            state = .scanning
-            return
-        }
+        guard let target = state.targetBase else { return }
 
         // A tank that carries pillboxes does not attack a base.
         if !posture.attacksBases && world.base(at: target.pos)?.ownership == .hostile {

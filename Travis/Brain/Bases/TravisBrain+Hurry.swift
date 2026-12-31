@@ -8,8 +8,8 @@ extension TravisBrain {
     var isInHurry: Bool {
         guard Parameters.paths.hurries else { return false }
         switch state {
-        case .attackingPill:
-            return pillAttack.flatMap { world.pill(number: $0.pill) }.map { $0.armorLevel == 0 } ?? false
+        case .attackingPill(let attack):
+            return world.pill(number: attack.pill).map { $0.armorLevel == 0 } ?? false
         case .retreatingToRefuel:
             return fightOrFlight.threat != nil
         default:

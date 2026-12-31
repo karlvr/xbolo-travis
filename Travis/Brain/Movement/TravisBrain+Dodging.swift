@@ -61,9 +61,8 @@ extension TravisBrain {
     }
 
     func handleEscaping(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let target = escapeTarget,
+        guard case .escaping(let target) = state,
               !world.pillsThreatening(tankTile).isEmpty || world.isOnFireLine(gameState.tankposition) else {
-            escapeTarget = nil
             state = .scanning
             cmd.decelerate = true
             return
@@ -72,7 +71,7 @@ extension TravisBrain {
         // clearance.
         if world.isOnFireLine(target.vec2f, margin: WorldModel.fireLineClearance),
            let next = world.nearestSafeTile(from: tankTile), next != target {
-            escapeTarget = next
+            state = .escaping(to: next)
             route.planSoon()
             return handleEscaping(cmd: cmd, gameState: gameState, tankTile: tankTile)
         }

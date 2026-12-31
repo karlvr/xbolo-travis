@@ -62,7 +62,8 @@ own, in a folder for its subject:
 
 | Place | Contents |
 |---|---|
-| `TravisBrain.swift` | The state of the brain, and the order of the work in one step. |
+| `TravisBrain.swift` | The memory of the brain, and the order of the work in one step. |
+| `BrainState.swift` | The states, each with the data of its work. |
 | `TravisBrain+Step.swift` | The phases of a step. |
 | `TravisBrain+Status.swift` | The goal tile, whether the tank tries to move, and the values for debugging. |
 | `Goals/` | The choice of the next goal, the phases of the game, the agenda of damaged pillboxes, and the decision records. |
@@ -83,6 +84,13 @@ important rule first. The first rule that starts a goal ends the choice. To
 add a goal, write a method that starts it and returns true when it did, and
 put it in the list at its rank. The agenda and the phase of the game come
 before the list.
+
+**The state** (`BrainState`) says what the tank does now and carries the data of
+that work: `attackingPill` has the attack, `gettingTrees` has the trip, with the
+attack that goes on after it. So a state cannot lack its data, and the data
+goes away with the state. Compare `state.kind` to find out which state it is.
+What another goal interrupts, such as an exploration, has a memory of its own
+(`noteInterrupted`).
 
 **The memory of an activity** is one value type next to the code of the
 activity, such as `Route`, `BoatWork` or `PillMemory`. Put a new variable in

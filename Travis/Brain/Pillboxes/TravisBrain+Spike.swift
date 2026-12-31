@@ -20,11 +20,8 @@ struct SpikePlan {
     let startTick: Int
 }
 
-/// The spikes: the one that the tank sets out to place, those that stand, and
-/// the tiles that failed.
+/// The spikes that stand, and the tiles that failed.
 struct SpikeMemory {
-    /// The spike that the tank sets out to place, or nil.
-    var plan: SpikePlan?
     /// The tiles of the spikes that the tank placed. The tank makes these
     /// pillboxes angry when an enemy tank is in their range.
     var spots: Set<TilePos> = []
@@ -133,10 +130,7 @@ extension TravisBrain {
     /// pillbox down. The spike ends when the pillbox stands, when the target
     /// pillbox or the base is gone, or when the time is over.
     func handleSpiking(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let plan = spikes.plan else {
-            state = .scanning
-            return
-        }
+        guard case .spiking(let plan) = state else { return }
         if world.pills.contains(where: { $0.pos == plan.spot && $0.ownership == .friendly }) {
             if let target = plan.target {
                 NSLog("[Brain] Spike at (%d, %d) stands: it shoots through pillbox %d at the base at (%d, %d)",
@@ -193,7 +187,6 @@ extension TravisBrain {
 
     /// Ends the spike and goes back to scanning.
     func endSpike() {
-        spikes.plan = nil
         route.path = nil
         state = .scanning
     }

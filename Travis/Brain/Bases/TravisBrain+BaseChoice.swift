@@ -155,13 +155,14 @@ extension TravisBrain {
     /// drives to a pillbox that it attacks without walls yet. A base near the
     /// way costs little, and it refuels the tank.
     func considerBaseOnTheWay(tankTile: TilePos) {
-        let near = world.neutralBases.first { $0.pos.floatDistance(to: tankTile) <= baseOnTheWayTiles && $0.pos != baseAttack.target?.pos }
+        let last = (state.targetBase ?? baseAttack.lastTarget)?.pos
+        let near = world.neutralBases.first { $0.pos.floatDistance(to: tankTile) <= baseOnTheWayTiles && $0.pos != last }
         if let near, near.pos != baseAttack.lastPassed {
             // A log line for each neutral base that the tank passes, so that
             // a base left behind can be explained.
             baseAttack.lastPassed = near.pos
             NSLog("[Brain] Passing the neutral base at (%d, %d) in the state %@, threatened by %d pillboxes",
-                  near.pos.x, near.pos.y, "\(state)", world.pillsThreatening(near.pos).count)
+                  near.pos.x, near.pos.y, "\(state.kind)", world.pillsThreatening(near.pos).count)
         }
         switch state {
         case .exploring, .gettingTrees, .navigatingToBase:
@@ -169,19 +170,26 @@ extension TravisBrain {
         case .retreatingToRefuel where fightOrFlight.threat == nil:
             break
         case .attackingPill:
-            guard let attack = pillAttack, case .approaching = attack.phase, attack.take == nil,
+            guard let attack = state.pillAttack, case .approaching = attack.phase, attack.take == nil,
                   world.pillsThreatening(tankTile).isEmpty else { return }
         default:
             return
         }
         guard let base = world.neutralBases.first(where: {
-            $0.pos.floatDistance(to: tankTile) <= baseOnTheWayTiles && $0.pos != baseAttack.target?.pos
+            $0.pos.floatDistance(to: tankTile) <= baseOnTheWayTiles && $0.pos != last
                 && world.pillsThreatening($0.pos).isEmpty
                 && route.unreachable[$0.pos] == nil
         }) else { return }
         NSLog("[Brain] Neutral base at (%d, %d) on the way", base.pos.x, base.pos.y)
-        baseAttack.target = base
-        guard planPathToTarget(from: tankTile, to: base.pos) else { return }
-        state = .navigatingToBase
+        guard planPathToTarget(from: tankTile, to: base.pos) else {
+            // The tank does not try the same base again on the next step.
+            if case .navigatingToBase = state {
+                state = .navigatingToBase(base)
+            } else {
+                baseAttack.lastTarget = base
+            }
+            return
+        }
+        state = .navigatingToBase(base)
     }
 }

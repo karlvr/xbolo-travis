@@ -43,9 +43,8 @@ extension TravisBrain {
         logRefuelChoice(raids ? "Too few shells for a raid — refuelling at" : "Too few shells to defend itself — refuelling at",
                         base: base)
         noteRule("emptyRefuel")
-        refuel.base = base
         route.restart()
-        state = .retreatingToRefuel
+        state = .retreatingToRefuel(to: base)
         return true
     }
 
@@ -167,8 +166,8 @@ extension TravisBrain {
     /// still for it (`Parameters.refuel.holdsBaseUnderFire`): a base refuels only
     /// a tank that does not move, and a dodge takes the tank off the base.
     var standsForRefuel: Bool {
-        guard Parameters.refuel.holdsBaseUnderFire, state == .refueling, fightOrFlight.threat == nil,
-              let base = refuel.base else { return false }
+        guard Parameters.refuel.holdsBaseUnderFire, fightOrFlight.threat == nil,
+              case .refueling(let base) = state else { return false }
         return !world.pillsThreatening(base.pos).isEmpty
     }
 

@@ -82,9 +82,8 @@ extension TravisBrain {
 
     /// Sends the tank to refuel, or to put pillboxes down, at `base`.
     func startRefuel(at base: BaseInfo, tankTile: TilePos) {
-        refuel.base = base
         route.planSoon()
-        state = tankTile == base.pos ? .refueling : .retreatingToRefuel
+        state = tankTile == base.pos ? .refueling(at: base) : .retreatingToRefuel(to: base)
     }
 
     // MARK: - Supplies
@@ -131,8 +130,7 @@ extension TravisBrain {
               pill.number, scan.gameState.tankarmor, scan.gameState.tankshells, pill.armorLevel)
         pillMemory.wallReturns[pill.number, default: 0] += 1
         noteRule("wallReturn")
-        startPillAttack(pill)
-        pillAttack?.wantsWalls = true
+        startPillAttack(pill, wantsWalls: true)
         return true
     }
 
@@ -153,9 +151,8 @@ extension TravisBrain {
         NSLog("[Brain] Driving to repair pillbox %d (armour %d)", pill.number, pill.armorLevel)
         repairs.lastTrips[pill.number] = tickCount
         noteRule("repairTrip")
-        repairs.trip = (pill.number, tickCount)
         route.restart()
-        state = .repairingPill
+        state = .repairingPill(number: pill.number, startTick: tickCount)
         return true
     }
 
@@ -171,9 +168,8 @@ extension TravisBrain {
         NSLog("[Brain] Spike for pillbox %d of player %d: a pillbox at (%d, %d) shoots through it at the base at (%d, %d)",
               plan.target ?? -1, plan.target.flatMap { world.pill(number: $0)?.owner } ?? -1, plan.spot.x, plan.spot.y, plan.base.x, plan.base.y)
         noteRule("spike")
-        spikes.plan = plan
         route.restart()
-        state = .spiking
+        state = .spiking(plan)
         return true
     }
 
@@ -296,11 +292,10 @@ extension TravisBrain {
 
     private func startBaseGoal(_ scan: GoalScan) -> Bool {
         guard let target = scan.target else { return false }
-        baseAttack.target = target
         NSLog("[Brain] Target: %@ base at (%d, %d)", "\(target.ownership)", target.pos.x, target.pos.y)
         noteRule("targetBase")
         planPathToTarget(from: scan.tankTile, to: target.pos, breakWalls: true)
-        state = .navigatingToBase
+        state = .navigatingToBase(target)
         return true
     }
 
@@ -454,8 +449,7 @@ extension TravisBrain {
                       stocks.armour, stocks.shells)
                 refuel.lastTopUp = (base.number, tickCount)
                 noteRule("topUp")
-                refuel.base = base
-                state = .refueling
+                state = .refueling(at: base)
                 return
             }
         }

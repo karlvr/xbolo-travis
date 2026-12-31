@@ -19,9 +19,6 @@ struct FortWork {
     var wallWork: PillWallWork?
     /// The tiles where the builder could not put a pillbox down.
     var failedPlacements: Set<TilePos> = []
-    /// The friendly pillbox that the brain shoots to make it fire fast, and
-    /// the step count at which it started.
-    var angryPill: (pill: Int, startTick: Int)?
 }
 
 extension TravisBrain {
@@ -265,7 +262,7 @@ extension TravisBrain {
         switch state {
         case .angeringPill, .escaping, .buildingBoat:
             return
-        case .attackingPill where pillAttack?.underFire ?? false:
+        case .attackingPill where state.isUnderPillFire:
             return
         default:
             break
@@ -285,22 +282,21 @@ extension TravisBrain {
         }
         guard let pill = candidates.min(by: { distance(tank, $0.pos.vec2f) < distance(tank, $1.pos.vec2f) }) else { return }
         NSLog("[Brain] Enemy tank near friendly pillbox %d at (%d, %d) — making it angry", pill.number, pill.pos.x, pill.pos.y)
-        fortWork.angryPill = (pill.number, tickCount)
         route.path = nil
-        state = .angeringPill
+        state = .angeringPill(number: pill.number, startTick: tickCount)
     }
 
     /// Stands and shoots the friendly pillbox until it fires fast, the enemy
     /// tank leaves its range, or the time is over.
     func handleAngeringPill(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let anger = fortWork.angryPill, let pill = world.pill(number: anger.pill), pill.ownership == .friendly else {
+        guard case .angeringPill(let number, let startTick) = state, let pill = world.pill(number: number), pill.ownership == .friendly else {
             endAngeringPill()
             return
         }
         let enemyNear = world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) <= WorldModel.pillRange + 1 }
         let onFireLine = world.isOnFireLine(gameState.tankposition)
         if pillHeat.fireInterval(of: pill.number) <= angryInterval || !enemyNear || pill.armorLevel < angryMinArmour
-            || tickCount - anger.startTick > angryTimeout || gameState.tankshells <= Int32(kLowShellsThreshold) || onFireLine {
+            || tickCount - startTick > angryTimeout || gameState.tankshells <= Int32(kLowShellsThreshold) || onFireLine {
             if onFireLine {
                 NSLog("[Brain] The tank is on the fire line of pillbox %d — stop making it angry", pill.number)
             }
@@ -330,8 +326,8 @@ extension TravisBrain {
         switch state {
         case .refueling, .scanning, .angeringPill, .gettingTrees, .buildingBoat, .shootingBuilder:
             return true
-        case .defending:
-            return defence.map { tilePosFromVec2f(lastTankPosition) == $0.stand } ?? false
+        case .defending(let defence):
+            return tilePosFromVec2f(lastTankPosition) == defence.stand
         case .navigatingToBase, .attackingBase, .retreatingToRefuel, .exploring, .escaping, .attackingPill,
              .fightingTank, .fetchingBuilder, .repairingPill, .spiking, .landingWork:
             return false
@@ -345,16 +341,14 @@ extension TravisBrain {
     func considerLeavingFireLine(gameState: GSRobotGameState, tankTile: TilePos) {
         guard isWaitingState, gameState.tankhasboat == 0, gameState.tankspeed < 1.0,
               world.isOnFireLine(gameState.tankposition),
-              !(state == .refueling && shouldRetreat(gameState: gameState)),
+              !(state.kind == .refueling && shouldRetreat(gameState: gameState)),
               let safe = world.nearestSafeTile(from: tankTile) else { return }
         NSLog("[Brain] The tank waits on the fire line of a friendly pillbox — moving to (%d, %d)", safe.x, safe.y)
-        escapeTarget = safe
         planPathToTarget(from: tankTile, to: safe)
-        state = .escaping
+        state = .escaping(to: safe)
     }
 
     private func endAngeringPill() {
-        fortWork.angryPill = nil
         route.planSoon()
         state = .scanning
     }

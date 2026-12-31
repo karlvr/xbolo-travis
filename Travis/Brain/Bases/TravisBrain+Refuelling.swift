@@ -86,7 +86,7 @@ extension TravisBrain {
 
         // Make sure we're on the base tile: a base refuels a tank on its
         // tile only.
-        if let base = refuel.base {
+        if let base = state.refuelBase {
             if tankTile == base.pos, standsForRefuel { holdParking(on: base, cmd: cmd, gameState: gameState) }
             if tankTile != base.pos {
                 if refuel.offBaseSince == nil {
@@ -139,16 +139,15 @@ extension TravisBrain {
                     return
                 case .moveTo(let other):
                     logRefuelChoice("The base at (\(base.pos.x), \(base.pos.y)) has nothing more to give — refuelling at", base: other)
-                    refuel.base = other
                     route.restart()
-                    state = .retreatingToRefuel
+                    state = .retreatingToRefuel(to: other)
                     return
                 }
             }
         }
 
         // Shoot the wall that the builder needs for the next pillbox.
-        if let base = refuel.base {
+        if let base = state.refuelBase {
             shootPillWall(on: base, cmd: cmd, gameState: gameState, tankTile: tankTile)
             shootMoatMine(near: base, cmd: cmd, gameState: gameState, tankTile: tankTile)
         }
@@ -161,7 +160,7 @@ extension TravisBrain {
             && gameState.tankmines >= Int32(kMaxMines / 2)
 
         // Stay while the builder can put a carried pillbox down here.
-        let placing = refuel.base.map { isPlacingPill(on: $0, tankTile: tankTile) } ?? false
+        let placing = state.refuelBase.map { isPlacingPill(on: $0, tankTile: tankTile) } ?? false
             || phasePlan.placementWait != nil
         if fullyStocked && !placing {
             state = .scanning
@@ -182,13 +181,12 @@ extension TravisBrain {
                 cmd.decelerate = true
                 return
             }
-            refuel.base = base
             if tankTile == base.pos {
                 // Already parked on the base, which refuels the tank. Stay in
                 // this state, so that the brain sees a new target at once.
                 cmd.decelerate = true
             } else {
-                state = .retreatingToRefuel
+                state = .retreatingToRefuel(to: base)
                 route.planSoon()
             }
         } else if stocks.shells <= Int32(kLowShellsThreshold) || coveredBaseNeedsStock,
@@ -197,18 +195,16 @@ extension TravisBrain {
             // fire of one calm pillbox. The same holds when a pillbox covers
             // a friendly base and the tank lacks what it needs to take it: the
             // tank refuels there, and then takes the pillbox.
-            refuel.base = base
             if tankTile == base.pos {
                 cmd.decelerate = true
             } else {
                 NSLog("[Brain] No safe base — refuelling under a calm pillbox at (%d, %d)", base.pos.x, base.pos.y)
-                state = .retreatingToRefuel
+                state = .retreatingToRefuel(to: base)
                 route.planSoon()
             }
         } else if !world.pillsThreatening(tankTile).isEmpty, let safe = world.nearestSafeTile(from: tankTile) {
-            escapeTarget = safe
             planPathToTarget(from: tankTile, to: safe)
-            state = .escaping
+            state = .escaping(to: safe)
         } else {
             cmd.decelerate = true
         }

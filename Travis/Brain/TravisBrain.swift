@@ -10,28 +10,6 @@ import BoloKit
 
 // MARK: - Brain State Machine
 
-/// The goal that the brain works on now.
-enum BrainState {
-    case scanning              // Looking for a target base
-    case navigatingToBase      // Driving toward a target base
-    case attackingBase         // Shooting at a hostile base
-    case retreatingToRefuel   // Heading back to a friendly base
-    case refueling            // Sitting on a friendly base restocking
-    case exploring             // No known targets — exploring unexplored map areas
-    case escaping              // Nothing to do — leaving the range of hostile pillboxes
-    case attackingPill         // Shooting a pillbox to armour 0, then picking it up
-    case fightingTank          // Shooting an enemy tank that is near
-    case buildingBoat          // Building a boat on a river, to reach other islands
-    case angeringPill          // Shooting a friendly pillbox so that it fires fast at an enemy tank
-    case fetchingBuilder       // Driving to the builder, which cannot walk back to the tank
-    case landingWork           // Opening a way to the landing tile of the own builder, or walling in that of an enemy builder
-    case repairingPill         // Driving near a badly damaged friendly pillbox, so that the builder repairs it
-    case spiking               // Driving near a spike tile, so that the builder puts a pillbox there
-    case gettingTrees          // Driving to forest and sending the builder for trees that a goal needs
-    case defending             // Driving to a defended base or a friendly pillbox that an enemy tank threatens, and fighting from there
-    case shootingBuilder       // Standing and shooting an enemy builder that is out of its tank
-}
-
 /// The stocks of the tank on this step, for the decisions that do not get the
 /// game state.
 struct TankStocks {
@@ -74,15 +52,15 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     /// shells in that state.
     var fightController: FightController = NeuralFightController.fromEnvironment() ?? ClassicalFightController()
 
-    // State
+    /// What the tank does now, with the data of that work.
     var state: BrainState = .scanning {
         didSet {
-            if state != oldValue {
-                NSLog("[Brain] %@ → %@", "\(oldValue)", "\(state)")
-                // An attempt to drive onto a base ends with the attack.
-                baseAttack.captureTry = nil
-                hiding.spot = nil
-            }
+            guard state.kind != oldValue.kind else { return }
+            NSLog("[Brain] %@ → %@", "\(oldValue.kind)", "\(state.kind)")
+            // An attempt to drive onto a base ends with the attack.
+            baseAttack.captureTry = nil
+            hiding.spot = nil
+            noteInterrupted(oldValue)
         }
     }
     /// The capture of a base.
@@ -107,12 +85,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     var exploration = Exploration()
     /// The step count of the last spawn of the tank.
     var lastSpawnTick = 0
-    /// The tile that the brain drives to while it escapes pillbox range.
-    var escapeTarget: TilePos?
     /// A turning dodge that the tank holds, and the tick at which it started.
     var heldDodge: (dodge: ShellDodger.Dodge, start: Int32)?
-    /// The pillbox attack in progress, if any.
-    var pillAttack: PillAttack?
     /// The estimated fire interval of each pillbox.
     var pillHeat = PillHeatTracker()
     var pillRepairs = PillRepairWatch()
@@ -135,8 +109,6 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     }
     /// The kind of the last job that the brain gave the builder, for the log.
     var lastBuilderJobName = "none"
-    /// What the tank defends in the state `defending`.
-    var defence: Defence?
     /// The shots at enemy builders.
     var builderHunt = BuilderHunt()
     /// The boat that the brain builds or needs.
@@ -181,8 +153,6 @@ public class TravisBrain: NSObject, GSRobotProtocol {
 
     /// The most friendly bases at one time in this game.
     var peakBases = 0
-    /// The work at a landing tile in the state `landingWork`.
-    var landingWork: LandingWork?
     /// The trips for trees, and the forest near the paths.
     var treeSupply = TreeSupply()
     /// How often the tank drove onto each tile on foot in this game.
@@ -298,28 +268,36 @@ public class TravisBrain: NSObject, GSRobotProtocol {
 
     // MARK: - State Reset
 
+    /// Remembers the work of the state that the brain left, for the goals that
+    /// come back to it or that give it up later.
+    private func noteInterrupted(_ left: BrainState) {
+        switch left {
+        case .navigatingToBase(let base), .attackingBase(let base):
+            baseAttack.lastTarget = base
+        case .exploring(let place):
+            exploration.interrupted = place
+        case .landingWork(let work):
+            landings.interrupted = work
+        default:
+            break
+        }
+    }
+
     /// Forgets the current goal and the work for it. The brain keeps what it
     /// learned about the map and the other players.
     func resetBrainState() {
         state = .scanning
         shelterWork.plan = nil
         shelterWork.getsTrees = false
-        baseAttack.target = nil
+        baseAttack.lastTarget = nil
         route.reset()
-        refuel.base = nil
         progress.reset()
-        exploration.target = nil
-        escapeTarget = nil
-        pillAttack = nil
         baseAttack.captureTry = nil
-        fight.player = nil
         hiding.spot = nil
-        fortWork.angryPill = nil
-        treeSupply.trip = nil
         boat.neededUntil = 0
         exploration.failCount = 0
         // Keep the exploration memory: a place that the tank could not reach
         // stays so after a respawn.
-        exploration.isRevisit = false
+        exploration.interrupted = nil
     }
 }

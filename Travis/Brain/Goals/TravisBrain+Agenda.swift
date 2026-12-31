@@ -127,9 +127,8 @@ extension TravisBrain {
                 startPillAttack(pill)
             case .repair:
                 repairs.lastTrips[pill.number] = tickCount
-                repairs.trip = (pill.number, tickCount)
                 route.restart()
-                state = .repairingPill
+                state = .repairingPill(number: pill.number, startTick: tickCount)
             }
             return true
         }

@@ -222,9 +222,8 @@ extension TravisBrain {
                route.unreachable[base.pos] == nil, tickCount - forward.step <= forwardBaseSteps,
                stocks.shells > Int32(kLowShellsThreshold) {
                 noteRule("forwardRaid")
-                baseAttack.target = base
                 planPathToTarget(from: tankTile, to: base.pos, breakWalls: true)
-                state = .navigatingToBase
+                state = .navigatingToBase(base)
                 return true
             }
             spikes.forwardBase = nil
@@ -233,9 +232,8 @@ extension TravisBrain {
         NSLog("[Brain] Forward: a pillbox at (%d, %d) for the enemy base at (%d, %d)", plan.spot.x, plan.spot.y,
               plan.base.x, plan.base.y)
         noteRule("forwardPill")
-        spikes.plan = plan
         route.restart()
-        state = .spiking
+        state = .spiking(plan)
         return true
     }
 
@@ -350,9 +348,8 @@ extension TravisBrain {
             NSLog("[Brain] Quick raid on the enemy base at (%d, %d): about %.0f armour, no enemy tank near", raid.pos.x,
                   raid.pos.y, hostileArmour.armour(of: raid.number, at: gameTick) ?? BaseArmourEstimates.maxArmour)
             noteRule("cheapRaid")
-            baseAttack.target = raid
             planPathToTarget(from: tankTile, to: raid.pos, breakWalls: true)
-            state = .navigatingToBase
+            state = .navigatingToBase(raid)
             return true
         }
         if let pill {

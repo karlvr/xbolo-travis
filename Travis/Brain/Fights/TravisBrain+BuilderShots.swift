@@ -19,15 +19,13 @@ struct BuilderShot {
     /// The state that the brain goes back to when the shot ends. `refueling`,
     /// `defending`, `gettingTrees` and `buildingBoat` go on where they were.
     /// Other goals start again from `scanning`.
-    let resumeState: BrainState
+    let resumes: BrainState
     /// The last position at which the tank saw the builder.
     var lastSeen: Vec2f?
 }
 
-/// The shots at enemy builders.
+/// What the brain remembers of the shots at enemy builders.
 struct BuilderHunt {
-    /// The enemy builder that the tank shoots in the state `shootingBuilder`.
-    var shot: BuilderShot?
     /// For each player, the step count until which the tank does not shoot
     /// the builder of that player again, after a shot that failed.
     var pausedUntil: [Int: Int] = [:]
@@ -91,7 +89,7 @@ extension TravisBrain {
         let tank = gameState.tankposition
         // The tank hunts only from travel: a refuelling tank or a defender
         // stays where it is.
-        let hunt = [.scanning, .navigatingToBase, .exploring].contains(state) ? Parameters.fights.huntBuilders : 0
+        let hunt = [.scanning, .navigatingToBase, .exploring].contains(state.kind) ? Parameters.fights.huntBuilders : 0
         return world.enemyBuilders
             .filter { builder in
                 let dist = distance(tank, builder.position)
@@ -134,9 +132,9 @@ extension TravisBrain {
         case .scanning, .navigatingToBase, .exploring:
             break
         case .refueling:
-            guard tankTile == refuel.base?.pos else { return }
-        case .defending:
-            guard tankTile == defence?.stand else { return }
+            guard tankTile == state.refuelBase?.pos else { return }
+        case .defending(let defence):
+            guard tankTile == defence.stand else { return }
         case .gettingTrees, .buildingBoat:
             guard !isMovingState else { return }
         case .attackingBase, .retreatingToRefuel, .escaping, .attackingPill, .fightingTank, .angeringPill,
@@ -159,12 +157,11 @@ extension TravisBrain {
         default:
             resume = .scanning
         }
-        builderHunt.shot = BuilderShot(player: target.player, startTick: tickCount, lastFireTick: tickCount,
-                                  resumeState: resume)
-        state = .shootingBuilder
+        state = .shootingBuilder(BuilderShot(player: target.player, startTick: tickCount, lastFireTick: tickCount,
+                                             resumes: resume))
     }
 
-    /// Shoots the builder of `builderHunt.shot`. The tank stands, turns to the
+    /// Shoots the enemy builder of the current shot. The tank stands, turns to the
     /// point where a shell meets the builder, and sets the gun range to that
     /// point. A shell kills a builder within half a tile of the point where it
     /// explodes. A shell that hits the tile of a builder at work on forest or
@@ -173,10 +170,7 @@ extension TravisBrain {
     /// of sight, when it is out of reach, after `builderShotIdleTicks` steps
     /// without a shell, or after `builderShotTicks` steps.
     func handleShootingBuilder(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let shot = builderHunt.shot else {
-            endBuilderShot(pause: 0)
-            return
-        }
+        guard case .shootingBuilder(var shot) = state else { return }
         guard let builder = world.enemyBuilders.first(where: { $0.player == shot.player }), !builder.isParachute else {
             NSLog("[Brain] The builder of player %d is gone", shot.player)
             // A builder that goes back into its tank goes out of sight at the
@@ -190,7 +184,8 @@ extension TravisBrain {
             endBuilderShot(pause: 0)
             return
         }
-        builderHunt.shot?.lastSeen = builder.position
+        shot.lastSeen = builder.position
+        state = .shootingBuilder(shot)
         let tank = OwnTank(gameState: gameState)
         let builderTile = tilePosFromVec2f(builder.position)
         let dist = distance(tank.position, builder.position)
@@ -201,7 +196,7 @@ extension TravisBrain {
         }
         // With `huntBuilders`, the tank drives toward a builder that is too
         // far or behind cover, out of the range of hostile pillboxes.
-        let hunt = shot.resumeState == .scanning ? Parameters.fights.huntBuilders : 0
+        let hunt = shot.resumes.kind == .scanning ? Parameters.fights.huntBuilders : 0
         if hunt > 0, dist <= hunt + 2, world.pillsThreatening(builderTile).isEmpty,
            dist > builderShotFireDistance - 1 || !world.shellPathIsClear(from: tank.position, to: builderTile) {
             if !world.pillsThreatening(tankTile).isEmpty {
@@ -217,7 +212,8 @@ extension TravisBrain {
             }
             if let path = route.path, !path.isEmpty {
                 followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
-                builderHunt.shot?.lastFireTick = tickCount
+                shot.lastFireTick = tickCount
+                state = .shootingBuilder(shot)
                 return
             }
         }
@@ -275,7 +271,8 @@ extension TravisBrain {
                                                              y: tank.position.y - sinf(angle) * tank.gunRange),
                             gameState: gameState) {
             cmd.fire = true
-            builderHunt.shot?.lastFireTick = tickCount
+            shot.lastFireTick = tickCount
+            state = .shootingBuilder(shot)
         }
     }
 
@@ -298,23 +295,9 @@ extension TravisBrain {
     /// Ends the shot at a builder and goes back to the goal before it. The
     /// tank does not shoot the builder of the same player for `pause` steps.
     private func endBuilderShot(pause: Int) {
-        if pause > 0, let shot = builderHunt.shot {
-            builderHunt.pausedUntil[shot.player] = tickCount + pause
-        }
-        let resume = builderHunt.shot?.resumeState ?? .scanning
-        builderHunt.shot = nil
-        switch resume {
-        case .refueling where refuel.base != nil:
-            state = .refueling
-        case .defending where defence != nil:
-            state = .defending
-        case .gettingTrees where treeSupply.trip != nil:
-            state = .gettingTrees
-        case .buildingBoat where boat.site != nil:
-            state = .buildingBoat
-        default:
-            route.path = nil
-            state = .scanning
-        }
+        guard case .shootingBuilder(let shot) = state else { return }
+        if pause > 0 { builderHunt.pausedUntil[shot.player] = tickCount + pause }
+        if case .scanning = shot.resumes { route.path = nil }
+        state = shot.resumes
     }
 }

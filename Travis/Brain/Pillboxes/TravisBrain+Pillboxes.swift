@@ -248,16 +248,13 @@ extension TravisBrain {
     /// and then drives over it to pick it up. The retreat rule takes the tank
     /// to refuel when its armour is low, and the attack goes on after that.
     func handleAttackingPill(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard var attack = pillAttack, let pill = world.pill(number: attack.pill),
+        guard var attack = state.pillAttack, let pill = world.pill(number: attack.pill),
               pill.ownership == .hostile || pill.armorLevel == 0 else {
             // The pillbox is ours and alive, or the map no longer shows it.
-            pillAttack = nil
             state = .scanning
             return
         }
-        // A step can start an attack on another pillbox, or give this one up.
-        // Then the changes to this attack do not count any more.
-        defer { if pillAttack?.pill == attack.pill { pillAttack = attack } }
+        defer { savePillAttack(attack) }
 
         if pill.armorLevel == 0 {
             pickUpDeadPill(pill, attack: &attack, cmd: cmd, gameState: gameState, tankTile: tankTile)
@@ -412,9 +409,8 @@ extension TravisBrain {
            let safe = world.nearestSafeTile(from: tankTile) {
             NSLog("[Brain] Hits do not push the tank from pillbox %d — escaping", pill.number)
             attack.phase = .approaching
-            escapeTarget = safe
             planPathToTarget(from: tankTile, to: safe)
-            state = .escaping
+            state = .escaping(to: safe)
             return
         }
         cmd.decelerate = true
@@ -678,7 +674,6 @@ extension TravisBrain {
             NSLog("[Brain] Pillbox %d waits: %d trees are too few for walls, and its owner defends it", pill.number,
                   gameState.tanktrees)
             pillMemory.retryAfter[pill.pos] = tickCount + treeTripRetrySteps
-            pillAttack = nil
             route.path = nil
             state = .scanning
             return true
@@ -931,7 +926,6 @@ extension TravisBrain {
         NSLog("[Brain] Abandoning pillbox %d at (%d, %d): %@", pill.number, pill.pos.x, pill.pos.y, reason)
         route.unreachable[pill.pos] = tickCount
         pillMemory.retryAfter[pill.pos] = tickCount + pillRetrySteps
-        pillAttack = nil
         route.path = nil
         state = .scanning
     }
@@ -965,11 +959,29 @@ extension TravisBrain {
     var unseenEnemyTiles: Float { 30 }
 
     /// Starts a new attack on `pill`, in place of the attack in progress.
-    func startPillAttack(_ pill: PillInfo) {
+    /// - Parameter wantsWalls: True when the attack plans walls also where a
+    ///   sortie without them can kill the pillbox.
+    func startPillAttack(_ pill: PillInfo, wantsWalls: Bool = false) {
         NSLog("[Brain] Target: pillbox %d at (%d, %d), armour %d, owner %d", pill.number, pill.pos.x, pill.pos.y, pill.armorLevel, pill.owner)
-        pillAttack = PillAttack(pill: pill.number)
+        var attack = PillAttack(pill: pill.number)
+        attack.wantsWalls = wantsWalls
         if pill.armorLevel > 0 { pillMemory.lastAttacked = pill.number }
         route.restart()
-        state = .attackingPill
+        state = .attackingPill(attack)
+    }
+
+    /// Saves the changes of a step to the attack in progress, or to the
+    /// attack that a trip for trees paused. When the step started an attack on
+    /// another pillbox, or gave this one up, the changes do not count any more.
+    private func savePillAttack(_ attack: PillAttack) {
+        switch state {
+        case .attackingPill(let current) where current.pill == attack.pill:
+            state = .attackingPill(attack)
+        case .gettingTrees(var trip) where trip.pausedAttack?.pill == attack.pill:
+            trip.pausedAttack = attack
+            state = .gettingTrees(trip)
+        default:
+            break
+        }
     }
 }

@@ -60,9 +60,7 @@ extension TravisBrain {
             else { continue }
             NSLog("[Brain] Stocking trees at (%d, %d): has %d, keeps %d", forest.x, forest.y,
                   gameState.tanktrees, wantedTrees)
-            treeSupply.trip = TreeTrip(forest: forest, wantedTrees: wantedTrees, neededTrees: 0,
-                                startTick: tickCount, resumesPillAttack: false)
-            state = .gettingTrees
+            state = .gettingTrees(TreeTrip(forest: forest, wantedTrees: wantedTrees, neededTrees: 0, startTick: tickCount))
             return true
         }
         route.path = nil

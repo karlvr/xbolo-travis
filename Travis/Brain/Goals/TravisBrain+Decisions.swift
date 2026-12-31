@@ -19,35 +19,34 @@ extension TravisBrain {
     var currentGoal: GoalKey? {
         switch state {
         case .navigatingToBase, .attackingBase:
-            guard let base = baseAttack.target else { return nil }
+            guard let base = state.targetBase else { return nil }
             return GoalKey(kind: base.ownership == .neutral ? "neutralBase"
                            : (base.ownership == .hostile ? "enemyBase" : "friendlyBase"), target: base.number)
         case .retreatingToRefuel, .refueling:
-            return GoalKey(kind: "refuel", target: refuel.base?.number)
+            return GoalKey(kind: "refuel", target: state.refuelBase?.number)
         case .attackingPill:
-            return GoalKey(kind: "pill", target: pillAttack?.pill)
+            return GoalKey(kind: "pill", target: state.pillAttack?.pill)
         case .fightingTank:
-            return GoalKey(kind: "fight", target: fight.player)
+            return GoalKey(kind: "fight", target: state.opponent)
         case .gettingTrees:
             return GoalKey(kind: "trees", target: nil)
         case .exploring:
             return GoalKey(kind: "explore", target: nil)
-        case .defending:
-            switch defence?.asset {
+        case .defending(let defence):
+            switch defence.asset {
             case .base(let number): return GoalKey(kind: "defendBase", target: number)
             case .pill(let number): return GoalKey(kind: "defendPill", target: number)
-            case nil: return GoalKey(kind: "defend", target: nil)
             }
         case .escaping:
             return GoalKey(kind: "escape", target: nil)
         case .buildingBoat:
             return GoalKey(kind: "boat", target: nil)
-        case .repairingPill:
-            return GoalKey(kind: "repair", target: repairs.trip?.pill)
-        case .spiking:
-            return GoalKey(kind: "spike", target: spikes.plan?.target)
-        case .angeringPill:
-            return GoalKey(kind: "angerPill", target: fortWork.angryPill?.pill)
+        case .repairingPill(let number, _):
+            return GoalKey(kind: "repair", target: number)
+        case .spiking(let plan):
+            return GoalKey(kind: "spike", target: plan.target)
+        case .angeringPill(let number, _):
+            return GoalKey(kind: "angerPill", target: number)
         case .fetchingBuilder:
             return GoalKey(kind: "fetchBuilder", target: nil)
         case .landingWork:
@@ -82,8 +81,8 @@ extension TravisBrain {
         if let tile = goalTile { chosen["x"] = tile.x; chosen["y"] = tile.y }
         var record: [String: Any] = [
             "gameTick": Int(gameState.tick),
-            "from": "\(previous)",
-            "state": "\(state)",
+            "from": "\(previous.kind)",
+            "state": "\(state.kind)",
             "goal": chosen,
             "situation": decisionSituation(gameState: gameState, tankTile: tankTile),
             "options": decisionOptions(tankTile: tankTile, gameState: gameState),
@@ -220,9 +219,8 @@ extension TravisBrain {
                 NSLog("[Brain] Forced goal: no base %d to take", forced.target)
                 return
             }
-            baseAttack.target = base
             planPathToTarget(from: tankTile, to: base.pos, breakWalls: true)
-            state = .navigatingToBase
+            state = .navigatingToBase(base)
         case "pill":
             guard let pill = world.pill(number: forced.target), pill.ownership == .hostile else {
                 NSLog("[Brain] Forced goal: no pillbox %d to take", forced.target)
@@ -234,9 +232,8 @@ extension TravisBrain {
                 NSLog("[Brain] Forced goal: no friendly base %d", forced.target)
                 return
             }
-            refuel.base = base
             route.restart()
-            state = tankTile == base.pos ? .refueling : .retreatingToRefuel
+            state = tankTile == base.pos ? .refueling(at: base) : .retreatingToRefuel(to: base)
         case "trees":
             let forests = treeStockForests(near: tankTile, within: forcedTreeTripTiles)
             guard isReadyForTreeStockTrip(gameState: gameState, tankTile: tankTile),

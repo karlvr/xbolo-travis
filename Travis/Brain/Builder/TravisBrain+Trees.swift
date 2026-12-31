@@ -21,16 +21,14 @@ struct TreeTrip {
     let neededTrees: Int32
     /// The step count at which the trip started.
     let startTick: Int
-    /// True when the brain goes back to the attack on a pillbox after the
-    /// trip, and false when it chooses its goal again.
-    let resumesPillAttack: Bool
+    /// The attack on a pillbox that goes on after the trip, or nil when the
+    /// brain chooses its goal again.
+    var pausedAttack: PillAttack?
 }
 
-/// The supply of trees: the trip in progress, the pauses between trips, and the
-/// map of the tiles near forest.
+/// The supply of trees: the pauses between trips, and the map of the tiles near
+/// forest.
 struct TreeSupply {
-    /// The trip for trees in progress, if any.
-    var trip: TreeTrip?
     /// The step count before which the brain does not start a trip for trees.
     var tripBlockedUntil = 0
     /// The step before which no stock trip for trees starts (see `startTreeStockTrip`).
@@ -78,7 +76,7 @@ extension TravisBrain {
     /// True when the attack on a pillbox in progress has not planned its
     /// walls yet, and will plan them.
     private var pillAttackNeedsWalls: Bool {
-        guard state == .attackingPill, let attack = pillAttack else { return false }
+        guard let attack = state.pillAttack else { return false }
         return !attack.wallsPlanned && attack.spot == nil
     }
 
@@ -134,9 +132,9 @@ extension TravisBrain {
         case .exploring:
             return true
         case .attackingPill:
-            return !(pillAttack?.underFire ?? false)
+            return !state.isUnderPillFire
         case .navigatingToBase:
-            return baseAttack.target?.ownership == .hostile
+            return state.targetBase?.ownership == .hostile
         case .scanning, .attackingBase, .retreatingToRefuel, .refueling, .escaping, .fightingTank, .buildingBoat,
              .angeringPill, .fetchingBuilder, .repairingPill, .spiking, .landingWork, .gettingTrees, .defending, .shootingBuilder:
             return false
@@ -159,7 +157,7 @@ extension TravisBrain {
 
     // MARK: - Trips for trees
 
-    /// Starts a trip for trees when `pillAttack` needs walls or a blocker
+    /// Starts a trip for trees when the attack on a pillbox needs walls or a blocker
     /// pillbox that the tank cannot pay for. Returns true when the trip
     /// started.
     /// - Parameter target: The pillbox that the tank attacks. Forest near it
@@ -244,9 +242,9 @@ extension TravisBrain {
             cheapest = min(cheapest, path.totalCost)
             guard path.totalCost <= maxCost else { continue }
             NSLog("[Brain] Going for trees at (%d, %d), has %d, needs %d", forest.x, forest.y, gameState.tanktrees, needed)
-            treeSupply.trip = TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, treeBudget)),
-                                neededTrees: needed, startTick: tickCount, resumesPillAttack: resumesPillAttack)
-            state = .gettingTrees
+            state = .gettingTrees(TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, treeBudget)),
+                                           neededTrees: needed, startTick: tickCount,
+                                           pausedAttack: resumesPillAttack ? state.pillAttack : nil))
             return true
         }
         NSLog("[Brain] No trip for trees: %d forest tiles near, %d near the target, cheapest path %.0f",
@@ -274,17 +272,14 @@ extension TravisBrain {
     /// Drives to forest, stops next to it and sends the builder for trees
     /// until the tank has the trees that the trip wants.
     func handleGettingTrees(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard var trip = treeSupply.trip else {
-            state = .scanning
-            return
-        }
+        guard case .gettingTrees(var trip) = state else { return }
         // On the way, the tank may cross the range of a pillbox. It does not
         // stop there to wait for its builder.
         let crosses = Parameters.trees.treeTripCrossing && gameState.tankarmor > treeTripMinArmour
             && distance(trip.forest.vec2f, gameState.tankposition) > treeTripStopDistance
         guard gameState.tanktrees < trip.wantedTrees, tickCount - trip.startTick <= treeTripTimeout,
               gameState.builderstate != 0, crosses || world.pillsThreatening(tankTile).isEmpty else {
-            finishTreeTrip(gameState: gameState)
+            finishTreeTrip(trip, gameState: gameState)
             return
         }
         if world.tile(at: trip.forest) != .forestTile || groundWork.failedRoads.contains(trip.forest)
@@ -292,11 +287,11 @@ extension TravisBrain {
             // The builder took the trees of this tile, or cannot take them.
             guard let next = world.forestTiles(near: tankTile, within: treeTripReach)
                 .first(where: { !groundWork.failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }) else {
-                finishTreeTrip(gameState: gameState)
+                finishTreeTrip(trip, gameState: gameState)
                 return
             }
             trip.forest = next
-            treeSupply.trip = trip
+            state = .gettingTrees(trip)
             route.restart()
         }
         if distance(trip.forest.vec2f, gameState.tankposition) <= treeTripStopDistance {
@@ -324,14 +319,12 @@ extension TravisBrain {
 
     /// Ends the trip for trees. The brain goes back to the pillbox attack
     /// that the trip served, or chooses its goal again.
-    private func finishTreeTrip(gameState: GSRobotGameState) {
-        guard let trip = treeSupply.trip else { return }
+    private func finishTreeTrip(_ trip: TreeTrip, gameState: GSRobotGameState) {
         NSLog("[Brain] Trees: %d after the trip for %d", gameState.tanktrees, trip.neededTrees)
         if gameState.tanktrees < trip.neededTrees {
             treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
         }
-        treeSupply.trip = nil
         route.restart()
-        state = trip.resumesPillAttack && pillAttack != nil ? .attackingPill : .scanning
+        state = trip.pausedAttack.map { .attackingPill($0) } ?? .scanning
     }
 }

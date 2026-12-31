@@ -105,12 +105,12 @@ extension TravisBrain {
         world.inHurry = isInHurry
         if Parameters.paths.hitCostPaths {
             world.pillIntervals = pillHeat.roundedIntervals()
-            world.attackedPill = state == .attackingPill ? pillAttack?.pill : nil
+            world.attackedPill = state.pillAttack?.pill
         }
-        MotionLog.shared?.record(tick: gameState.tick, gameState: gameState, world: world, fighting: fight.player)
+        MotionLog.shared?.record(tick: gameState.tick, gameState: gameState, world: world, fighting: state.opponent)
         if let log = DangerLog.shared, tickCount - lastSpawnTick > 1 {
             log.record(tick: gameState.tick, gameState: gameState, armourBefore: armourBefore, world: world,
-                       heat: pillHeat, attacked: state == .attackingPill ? pillAttack?.pill : nil)
+                       heat: pillHeat, attacked: state.pillAttack?.pill)
         }
     }
 
@@ -161,7 +161,7 @@ extension TravisBrain {
                                     tick: gameState.tick,
                                     tryingToMove: isMovingState && tickCount - groundWork.wallPressTick > 1,
                                     obstructed: gameState.tankobstructed)
-        if stuck && state != .scanning {
+        if stuck && state.kind != .scanning {
             NSLog("[Brain] Stuck at (%d, %d)%@ — abandoning current goal",
                   tankTile.x, tankTile.y, gameState.tankobstructed ? " against terrain" : "")
             // A hostile base with 10 armour or more stops the tank. Paths go
@@ -181,29 +181,27 @@ extension TravisBrain {
                     world.block(tile, until: tickCount + blockedTankDuration)
                 }
             }
-            if state == .fetchingBuilder {
+            if state.kind == .fetchingBuilder {
                 // The same drive would fail again at once.
                 pauseBuilderFetch()
             }
-            if state == .spiking, let plan = spikes.plan {
+            if case .spiking(let plan) = state {
                 spikes.failedSpots[plan.spot] = tickCount + spikeRetrySteps
-                spikes.plan = nil
             }
-            if state == .attackingPill {
-                if let attack = pillAttack, let pill = world.pill(number: attack.pill) {
+            if let attack = state.pillAttack {
+                if let pill = world.pill(number: attack.pill) {
                     route.unreachable[pill.pos] = tickCount
                 }
-                pillAttack = nil
-            } else if let target = baseAttack.target {
+            } else if let target = state.targetBase ?? baseAttack.lastTarget {
                 route.unreachable[target.pos] = tickCount
             }
-            if let target = exploration.target {
-                exploration.memory.noteFailure(of: chunkFor(target), at: tickCount)
-                exploration.target = nil
+            if let place = state.explorePlace ?? exploration.interrupted {
+                exploration.memory.noteFailure(of: chunkFor(place.tile), at: tickCount)
             }
             progress.reset()
             route.path = nil
             state = .scanning
+            exploration.interrupted = nil
         }
     }
 
@@ -211,19 +209,19 @@ extension TravisBrain {
     /// before it. Under the fire of a pillbox, the attack ends the fight itself: a
     /// turn away costs more armour.
     func considerSupplies(gameState: GSRobotGameState, tankTile: TilePos) {
-        let underPillFire = state == .attackingPill && (pillAttack?.underFire ?? false)
+        let underPillFire = state.isUnderPillFire
         fightOrFlight = makeFightOrFlight(gameState: gameState, tankTile: tankTile)
         if let log = FlightLog.shared {
             log.explore(&fightOrFlight, override: &flightOverride, tick: gameState.tick, player: Int(gameState.playernumber))
-            log.record(fightOrFlight, tick: gameState.tick, player: Int(gameState.playernumber), state: "\(state)")
+            log.record(fightOrFlight, tick: gameState.tick, player: Int(gameState.playernumber), state: "\(state.kind)")
         }
         if let pill = pickupBeforeRefuel(gameState: gameState, tankTile: tankTile) {
-            if state != .attackingPill || pillAttack?.pill != pill.number {
+            if state.pillAttack?.pill != pill.number {
                 NSLog("[Brain] Picking up the dead pillbox %d before the refuel, with %d armour", pill.number, gameState.tankarmor)
                 noteRule("pickupBeforeRefuel")
                 startPillAttack(pill)
             }
-        } else if shouldRetreat(gameState: gameState) && state != .retreatingToRefuel && state != .refueling && !underPillFire
+        } else if shouldRetreat(gameState: gameState) && state.kind != .retreatingToRefuel && state.kind != .refueling && !underPillFire
             && fightOrFlight.advice != .fight && !finishesWeakPill && !isOnShelterTrip {
             transitionToRetreat(tankTile: tankTile)
         }
@@ -236,12 +234,11 @@ extension TravisBrain {
         let hotPillFires = world.pillsThreatening(tankTile).contains {
             pillHeat.fireInterval(of: $0.number) < PillHeatTracker.calmInterval
         }
-        if gameState.tankhasboat != 0 && state != .escaping && hotPillFires,
+        if gameState.tankhasboat != 0 && state.kind != .escaping && hotPillFires,
            let safe = world.nearestSafeTile(from: tankTile) {
             NSLog("[Brain] In a boat in the range of a hot pillbox — escaping")
-            escapeTarget = safe
             planPathToTarget(from: tankTile, to: safe)
-            state = .escaping
+            state = .escaping(to: safe)
         }
     }
 
@@ -293,7 +290,7 @@ extension TravisBrain {
         // Fire at an enemy tank in the line of fire, in any state. The fight
         // controller fires in a fight, and a shot at a builder needs its own
         // gun range.
-        if state != .fightingTank && state != .shootingBuilder {
+        if state.kind != .fightingTank && state.kind != .shootingBuilder {
             fireAtEnemyInLine(cmd: cmd, gameState: gameState)
         }
 
@@ -309,7 +306,7 @@ extension TravisBrain {
         // Change speed when a shell will hit the tank. Under a pillbox's fire
         // the tank faces the pillbox, and a change of speed does not help. The
         // fight controller dodges in a fight.
-        if state != .fightingTank && !(state == .attackingPill && (pillAttack?.underFire ?? false)) && !standsForRefuel {
+        if state.kind != .fightingTank && !state.isUnderPillFire && !standsForRefuel {
             applyShellDodging(cmd: cmd, gameState: gameState)
         }
 

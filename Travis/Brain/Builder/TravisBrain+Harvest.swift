@@ -268,8 +268,8 @@ extension TravisBrain {
         switch state {
         case .refueling, .angeringPill, .buildingBoat:
             return true
-        case .defending:
-            return defence.map { tilePosFromVec2f(gameState.tankposition) == $0.stand } ?? false
+        case .defending(let defence):
+            return tilePosFromVec2f(gameState.tankposition) == defence.stand
         default:
             return isCoolingPill
         }
@@ -285,7 +285,7 @@ extension TravisBrain {
     /// up to 40. The walk there and back, the start and the work of the
     /// builder, with `lullMarginSeconds`, must take no longer.
     func fitsInLull(to tile: TilePos, gameState: GSRobotGameState) -> Bool {
-        guard Parameters.trees.deforestLulls, state == .refueling else { return true }
+        guard Parameters.trees.deforestLulls, state.kind == .refueling else { return true }
         let armour = Float(max(0, kMaxArmor - Int(gameState.tankarmor))) / 5
         let shells = Float(max(0, kMaxShells - Int(gameState.tankshells))) * 8 / 50
         let trip = builderStartSeconds + 2 * builderWalkSeconds(from: gameState.tankposition, to: tile.vec2f)

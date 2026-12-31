@@ -20,10 +20,8 @@ enum RefuelDecision {
     case moveTo(BaseInfo)
 }
 
-/// The refuel of the tank: the base for it, and what the brain remembers of the
-/// last refuels.
+/// What the brain remembers of the refuel in progress and of the last ones.
 struct RefuelMemory {
-    var base: BaseInfo?
     /// The step at which the tank left the base where it refuels, or nil.
     var offBaseSince: Int?
     /// The step of the last refuel for a pillbox before another base.

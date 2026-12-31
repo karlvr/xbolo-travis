@@ -8,16 +8,21 @@
 import Foundation
 import BoloKit
 
-/// The building of a boat, and what the brain learned about the places for one.
+/// A place where the builder builds a boat.
+struct BoatSite {
+    /// The river tile of the boat.
+    let river: TilePos
+    /// The land tile where the tank waits.
+    let stand: TilePos
+    /// The step count at which the brain started to build the boat.
+    let startTick: Int
+}
+
+/// What the brain learned about the need for a boat and the places for one.
 struct BoatWork {
-    /// The river tile on which the builder builds a boat, and the land tile
-    /// where the tank waits, while the brain builds a boat.
-    var site: (river: TilePos, stand: TilePos)?
     /// The step count until which the budget of trees counts a boat: the brain
     /// needed one at a goal that it could not reach on foot.
     var neededUntil = 0
-    /// The step count at which the brain started to build the boat.
-    var startTick = 0
     /// The river tiles where the brain could not build a boat.
     var failedSites: Set<TilePos> = []
 }
@@ -55,30 +60,23 @@ extension TravisBrain {
     func startBuildingBoat(at site: (river: TilePos, stand: TilePos)) {
         NSLog("[Brain] Building a boat at (%d, %d)", site.river.x, site.river.y)
         boat.neededUntil = 0
-        boat.site = site
-        boat.startTick = tickCount
         route.restart()
-        state = .buildingBoat
+        state = .buildingBoat(BoatSite(river: site.river, stand: site.stand, startTick: tickCount))
     }
 
     /// Drives to the land tile next to the river, and sends the builder to
     /// build a boat on the river. The game turns the river tile into a boat
     /// tile, which paths can then board.
     func handleBuildingBoat(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let site = boat.site else {
-            state = .scanning
-            return
-        }
+        guard case .buildingBoat(let site) = state else { return }
         if gameState.tankhasboat != 0 || world.tile(at: site.river) == .boatTile {
             NSLog("[Brain] The boat at (%d, %d) is ready", site.river.x, site.river.y)
-            boat.site = nil
             state = .scanning
             return
         }
-        if tickCount - boat.startTick > boatBuildTimeout {
+        if tickCount - site.startTick > boatBuildTimeout {
             NSLog("[Brain] Cannot build a boat at (%d, %d)", site.river.x, site.river.y)
             boat.failedSites.insert(site.river)
-            boat.site = nil
             state = .scanning
             return
         }

@@ -10,9 +10,6 @@ import BoloKit
 
 /// The drives to repair badly damaged friendly pillboxes.
 struct RepairTrips {
-    /// The friendly pillbox that the tank drives to repair, and the step of
-    /// the start of the drive.
-    var trip: (pill: Int, tick: Int)?
     /// The step of the last drive to repair each friendly pillbox.
     var lastTrips: [Int: Int] = [:]
 }
@@ -69,14 +66,13 @@ extension TravisBrain {
         return false
     }
 
-    /// Drives toward the pillbox of `repairs.trip` until the builder can reach
+    /// Drives toward the damaged pillbox until the builder can reach
     /// it, and sends the builder to repair it. The drive ends when the
     /// pillbox is repaired or lost, or after 30 seconds.
     func handleRepairingPill(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let trip = repairs.trip, let pill = world.pill(number: trip.pill), pill.ownership == .friendly,
-              pill.armorLevel <= repairTripArmour, tickCount - trip.tick <= repairTripSteps,
+        guard case .repairingPill(let number, let startTick) = state, let pill = world.pill(number: number), pill.ownership == .friendly,
+              pill.armorLevel <= repairTripArmour, tickCount - startTick <= repairTripSteps,
               hasTrees(1, for: .repairTripEnd, gameState: gameState) else {
-            repairs.trip = nil
             state = .scanning
             return
         }
@@ -85,7 +81,6 @@ extension TravisBrain {
         if let threat = world.pillsThreatening(tankTile).first {
             NSLog("[Brain] Pillbox %d fires on the way to repair pillbox %d — trying again later", threat.number, pill.number)
             repairs.lastTrips[pill.number] = tickCount + repairUnderFirePause
-            repairs.trip = nil
             state = .scanning
             return
         }
@@ -94,13 +89,11 @@ extension TravisBrain {
             NSLog("[Brain] Builder: repair pillbox %d at (%d, %d)", pill.number, pill.pos.x, pill.pos.y)
             cmd.sendBuilder(.BUILDERPILL, to: pill.pos)
             cmd.decelerate = true
-            repairs.trip = nil
             state = .scanning
             return
         }
         if route.needsPlan {
             guard planPathToTarget(from: tankTile, to: pill.pos, breakWalls: false) else {
-                repairs.trip = nil
                 state = .scanning
                 return
             }

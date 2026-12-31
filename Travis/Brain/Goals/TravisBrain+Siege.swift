@@ -21,8 +21,8 @@ extension TravisBrain {
     /// another player. A tank on a siege does not leave it to defend or for a
     /// fight that it need not take.
     var isOnSiege: Bool {
-        guard Parameters.goals.besiegePills, state == .attackingPill,
-              let number = pillAttack?.pill, let pill = world.pill(number: number) else { return false }
+        guard Parameters.goals.besiegePills, let number = state.pillAttack?.pill,
+              let pill = world.pill(number: number) else { return false }
         return pill.ownership == .hostile && pill.owner >= 0 && pill.armorLevel > 0
     }
 }

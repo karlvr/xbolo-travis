@@ -21,16 +21,14 @@ extension TravisBrain {
             startPillAttack(pill)
         } else if world.friendlyBases.count < PlayStyle.current.thiefBases,
                   let target = pickTargetBase(tankTile: tankTile), target.ownership == .neutral {
-            baseAttack.target = target
             planPathToTarget(from: tankTile, to: target.pos, breakWalls: true)
-            state = .navigatingToBase
+            state = .navigatingToBase(target)
         } else if let lurk = lurkingTile(tankTile: tankTile) {
             if lurk == tankTile {
                 cmd.decelerate = true
             } else {
-                escapeTarget = lurk
                 planPathToTarget(from: tankTile, to: lurk)
-                state = .escaping
+                state = .escaping(to: lurk)
             }
         } else if world.friendlyBases.isEmpty, hasUnseenTargetsToFind {
             transitionToExploring(tankTile: tankTile)

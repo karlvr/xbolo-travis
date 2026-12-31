@@ -79,13 +79,13 @@ extension TravisBrain {
     /// sight.
     func pickupBeforeRefuel(gameState: GSRobotGameState, tankTile: TilePos) -> PillInfo? {
         let reach = Parameters.pickup.pickupReach
-        guard reach > 0, state == .retreatingToRefuel || shouldRetreat(gameState: gameState),
-              !(state == .attackingPill && (pillAttack?.underFire ?? false)) else { return nil }
+        guard reach > 0, state.kind == .retreatingToRefuel || shouldRetreat(gameState: gameState),
+              !state.isUnderPillFire else { return nil }
         func isNearest(_ pill: PillInfo) -> Bool {
             let dist = pill.pos.floatDistance(to: tankTile)
             return !world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) < dist }
         }
-        if state == .attackingPill, let started = pillAttack.flatMap({ world.pill(number: $0.pill) }), started.armorLevel == 0 {
+        if let started = state.pillAttack.flatMap({ world.pill(number: $0.pill) }), started.armorLevel == 0 {
             return isNearest(started) ? started : nil
         }
         guard gameState.tankhasboat == 0, let pill = nearDeadPill(tankTile: tankTile), isNearest(pill),

@@ -14,8 +14,8 @@ extension TravisBrain {
     /// and with `XBDECISIONS` the decision records since the last call
     /// under "decisions".
     public func debugInfo() -> [String: Any]? {
-        var info: [String: Any] = ["state": "\(state)", "pathVersion": route.version]
-        if state == .attackingPill, let attack = pillAttack {
+        var info: [String: Any] = ["state": "\(state.kind)", "pathVersion": route.version]
+        if let attack = state.pillAttack {
             // The phase name without its values, such as "cooling".
             info["phase"] = String("\(attack.phase)".prefix { $0 != "(" })
         }
@@ -47,31 +47,31 @@ extension TravisBrain {
             return hiding.spot?.arrivedTick == nil && refuel.calmCrossingTick == nil && (shelterWork.plan?.orders ?? 0) == 0
         case .navigatingToBase, .exploring, .escaping, .fetchingBuilder, .repairingPill:
             return true
-        case .spiking:
+        case .spiking(let plan):
             // The tank waits on purpose on the stand tile of a spike.
-            return spikes.plan.map { tilePosFromVec2f(lastTankPosition).floatDistance(to: $0.stand) > 1 } ?? true
-        case .landingWork:
+            return tilePosFromVec2f(lastTankPosition).floatDistance(to: plan.stand) > 1
+        case .landingWork(let work):
             // The tank waits on purpose while the builder walls in a
             // landing tile.
-            return !(landingWork?.waiting ?? false)
-        case .gettingTrees:
+            return !work.waiting
+        case .gettingTrees(let trip):
             // The tank waits next to the forest while the builder works.
-            return treeSupply.trip.map { distance($0.forest.vec2f, lastTankPosition) > treeTripStopDistance } ?? false
-        case .buildingBoat:
-            return boat.site.map { tilePosFromVec2f(lastTankPosition) != $0.stand } ?? false
-        case .attackingPill:
+            return distance(trip.forest.vec2f, lastTankPosition) > treeTripStopDistance
+        case .buildingBoat(let site):
+            return tilePosFromVec2f(lastTankPosition) != site.stand
+        case .attackingPill(let attack):
             // While the builder builds the walls, the tank waits on purpose
             // at the staging tile.
-            if let attack = pillAttack, case .buildingWalls = attack.phase, let take = attack.take,
+            if case .buildingWalls = attack.phase, let take = attack.take,
                tilePosFromVec2f(lastTankPosition).distance(to: take.staging) <= 1 {
                 return false
             }
             // Out of range, it waits on purpose for a pillbox to cool.
-            if let attack = pillAttack, case .cooling = attack.phase { return false }
-            return !(pillAttack?.underFire ?? false)
-        case .defending:
+            if case .cooling = attack.phase { return false }
+            return !attack.underFire
+        case .defending(let defence):
             // On its stand tile, the tank waits on purpose.
-            return defence.map { tilePosFromVec2f(lastTankPosition) != $0.stand } ?? false
+            return tilePosFromVec2f(lastTankPosition) != defence.stand
         case .scanning, .attackingBase, .refueling, .fightingTank, .angeringPill, .shootingBuilder:
             return false
         }
@@ -80,35 +80,33 @@ extension TravisBrain {
     /// The tile that the brain drives to in its current state, if any.
     var goalTile: TilePos? {
         switch state {
-        case .navigatingToBase, .attackingBase:
-            return baseAttack.target?.pos
-        case .retreatingToRefuel, .refueling:
-            return refuel.base?.pos
-        case .exploring:
-            return exploration.target
-        case .escaping:
-            return escapeTarget
-        case .attackingPill:
-            guard let attack = pillAttack, let pill = world.pill(number: attack.pill) else { return nil }
+        case .navigatingToBase(let base), .attackingBase(let base), .refueling(let base):
+            return base.pos
+        case .retreatingToRefuel(let base):
+            return base?.pos
+        case .exploring(let place):
+            return place?.tile
+        case .escaping(let tile):
+            return tile
+        case .attackingPill(let attack):
+            guard let pill = world.pill(number: attack.pill) else { return nil }
             return pill.armorLevel == 0 || attack.underFire ? pill.pos : attack.spot
         case .fightingTank:
             return fightTarget.map { tilePosFromVec2f($0.position) }
-        case .buildingBoat:
-            return boat.site?.stand
-        case .angeringPill:
-            return fortWork.angryPill.flatMap { world.pill(number: $0.pill)?.pos }
+        case .buildingBoat(let site):
+            return site.stand
+        case .angeringPill(let number, _), .repairingPill(let number, _):
+            return world.pill(number: number)?.pos
         case .fetchingBuilder:
             return tilePosFromVec2f(builderWatch.position)
-        case .repairingPill:
-            return repairs.trip.flatMap { world.pill(number: $0.pill)?.pos }
-        case .spiking:
-            return spikes.plan?.spot
-        case .landingWork:
-            return landingWork?.tile
-        case .gettingTrees:
-            return treeSupply.trip?.forest
-        case .defending:
-            return defence?.stand
+        case .spiking(let plan):
+            return plan.spot
+        case .landingWork(let work):
+            return work.tile
+        case .gettingTrees(let trip):
+            return trip.forest
+        case .defending(let defence):
+            return defence.stand
         case .scanning, .shootingBuilder:
             return nil
         }

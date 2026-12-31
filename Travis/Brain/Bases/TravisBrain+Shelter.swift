@@ -51,7 +51,7 @@ extension TravisBrain {
     /// True while a weak tank gets the trees for a shelter. It does not
     /// retreat then, unless an enemy tank is near.
     var isOnShelterTrip: Bool {
-        shelterWork.getsTrees && fightOrFlight.threat == nil && (state == .gettingTrees || state == .scanning)
+        shelterWork.getsTrees && fightOrFlight.threat == nil && (state.kind == .gettingTrees || state.kind == .scanning)
     }
 
     /// Plans walls for the nearest friendly base with stocks that one
@@ -134,9 +134,8 @@ extension TravisBrain {
               plan.pill, plan.walls.count, base.pos.x, base.pos.y, stocks.armour, stocks.shells, stocks.trees)
         noteRule("shelter")
         shelterWork.plan = plan
-        refuel.base = base
         route.restart()
-        state = .retreatingToRefuel
+        state = .retreatingToRefuel(to: base)
         return true
     }
 
@@ -145,7 +144,7 @@ extension TravisBrain {
     /// tank goes on to the base, or gives the base up.
     func handleShelter(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         guard let plan = shelterWork.plan else { return false }
-        guard refuel.base?.number == plan.base, let base = refuel.base, world.base(at: base.pos)?.ownership == .friendly,
+        guard let base = state.refuelBase, base.number == plan.base, world.base(at: base.pos)?.ownership == .friendly,
               world.pill(number: plan.pill).map({ $0.ownership == .hostile && $0.armorLevel > 0 }) ?? false else {
             shelterWork.plan = nil
             return false

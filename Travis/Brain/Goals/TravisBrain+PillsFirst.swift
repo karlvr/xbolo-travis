@@ -54,8 +54,8 @@ extension TravisBrain {
     /// goes on. Without a trip the attack starts at once.
     func startTreesBeforePillAttack(from stateBefore: BrainState, gameState: GSRobotGameState, tankTile: TilePos) {
         let stock = Int32(Parameters.trees.pillTreeStock)
-        guard Parameters.trees.treesBeforeAllPills, stock > 0, stateBefore == .scanning,
-              state == .attackingPill, gameState.tanktrees < stock, let attack = pillAttack, attack.take == nil,
+        guard Parameters.trees.treesBeforeAllPills, stock > 0, stateBefore.kind == .scanning,
+              gameState.tanktrees < stock, let attack = state.pillAttack, attack.take == nil,
               let pill = world.pills.first(where: { $0.number == attack.pill }), pill.armorLevel > 0 else { return }
         if Parameters.trees.treeDetourTiles > 0 {
             if startTreeTripOnTheWay(to: pill, needed: stock, gameState: gameState, tankTile: tankTile) {
@@ -98,9 +98,8 @@ extension TravisBrain {
                   path.totalCost <= treeTripMaxCost else { continue }
             NSLog("[Brain] Trees at (%d, %d) on the way to pillbox %d: %.1f tiles more, has %d trees", forest.x, forest.y,
                   pill.number, added(forest), gameState.tanktrees)
-            treeSupply.trip = TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, passingTreeTarget)),
-                                neededTrees: needed, startTick: tickCount, resumesPillAttack: true)
-            state = .gettingTrees
+            state = .gettingTrees(TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, passingTreeTarget)),
+                                           neededTrees: needed, startTick: tickCount, pausedAttack: state.pillAttack))
             return true
         }
         route.restart()
@@ -171,7 +170,7 @@ extension TravisBrain {
         let position = gameState.tankposition
         let minable: [GSTileType] = [.grassTile, .roadTile, .swampTile, .rubbleTile, .forestTile]
         // The base of a raid in progress becomes the player's own.
-        let raided = state == .navigatingToBase || state == .attackingBase ? baseAttack.target?.pos : nil
+        let raided = state.targetBase?.pos
         var best: (tile: TilePos, distance: Float)?
         for base in world.hostileBases where base.pos != raided
             && distance(position, base.pos.vec2f) <= builderReach
