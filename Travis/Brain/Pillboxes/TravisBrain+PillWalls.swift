@@ -301,7 +301,14 @@ extension TravisBrain {
         let outOfRange = distance(gameState.tankposition, pill.pos.vec2f) >= WorldModel.pillRange + 0.5
         if outOfRange && distance(gameState.tankposition, staging.vec2f) <= stoppingDistance(speed: gameState.tankspeed) + 0.5
             && gameState.tankspeed > 0.3 {
-            cmd.decelerate = true
+            applySteeringToCmd(steering.steerToward(target: staging.vec2f, gameState: gameState, stopAtTarget: true), cmd: cmd)
+            return true
+        }
+        // Beside the staging tile on slower ground, the tank moves over to
+        // it: the wait can be long, and the way on starts from there.
+        if outOfRange, tankTile != staging, tankTile.distance(to: staging) <= 1,
+           world.tankSpeed(on: tankTile) < world.tankSpeed(on: staging) {
+            applySteeringToCmd(steering.steerToward(target: staging.vec2f, gameState: gameState, stopAtTarget: true), cmd: cmd)
             return true
         }
         // On the staging tile but a little in range: the staging tile is out

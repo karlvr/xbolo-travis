@@ -3376,7 +3376,35 @@ Alone, 48 games each, with one rule off (before the last dodge and water changes
 
 64 duels of 30 minutes against `bcd18b6`: −0.09 ± 0.31 bases held, −0.09 ± 0.21 pillboxes held, 364 deaths against 359, builders lost 1.00 against 0.86 a game (+0.14 ± 0.14).
 
-Open: the tank takes about 6 corners a game too fast and leaves its path there.
+### Driving with a prediction
+
+The tank left its path at about 6 corners a game, and it braked before corners that it can take at speed. The game never slows a tank that touches a wall: the tank slides along it. The old steering did not know this.
+
+`DrivePredictor` copies the movement rules of the game. In each step it tries some ways to drive (aim points, and moments to brake), follows each for 64 ticks, and takes the one that leaves the least time to the end of the path. Slow ground, water and mines off the path cost extra. The old steering stays in a boat, before water, where the path turns back, and near the end of a path that needs no exact stop.
+
+| Drive | Before | Now |
+|---|---|---|
+| Maze corridor with turns | 520 ticks | 419 ticks |
+| Wide corridor with turns | 471 ticks | 411 ticks |
+| 10 bases, 28 starts, no pillboxes | 153.2 s | 147 s |
+| Slow ground off the path, a game | 32 s | 18 s |
+
+Three faults came with it or showed because of it:
+
+- With the goal nearly behind the tank, a left and a right turn cost the same, and the tank changed between them in each step without turning. `turnBackCost` keeps the turn that it started. With this fault, 128 games had 2338 "Stuck" lines. Now they have 908, about as many as before the prediction (877).
+- A tank with few shells circled at the lane of a pass. `runTakePass` now checks the armour and the shells before the drive to the lane.
+- Beside the staging tile the tank braked blindly and stopped in swamp. It now steers while it brakes.
+
+128 solo games of 30 minutes with varied starts:
+
+| | Pillboxes taken | Deaths |
+|---|---|---|
+| Before | 13.10 ± 0.21 | 0.62 ± 0.07 |
+| Now | 14.04 ± 0.17 | 0.75 ± 0.08 |
+
+Paired, that is +0.94 ± 0.26 pillboxes and +0.13 ± 0.11 deaths. Three sets of 64 duels against the version before gave +0.33 ± 0.19, +0.27 ± 0.20 and +0.09 ± 0.19 pillboxes held. The last set is the final version; the first two are earlier versions of the same driving.
+
+Everard Island has only 16 start positions. Solo games without `--vary-starts` share their openings, so one early death counts many times. Use `--vary-starts` for solo numbers.
 
 ## Decisions
 

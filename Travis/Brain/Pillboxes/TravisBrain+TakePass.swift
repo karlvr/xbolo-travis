@@ -71,6 +71,9 @@ extension TravisBrain {
         // The armour that the brain needs to go in, as for its own sorties.
         guard !attack.countsOnWalls, stocks.armour > Int32(armourToGiveUp(attack, on: pill)) else { return false }
         guard case .approaching = attack.phase, !otherPillFires else { return false }
+        // A tank that cannot start a pass does not go to the lane: else it
+        // turns to and fro between the lane and its firing spot.
+        guard stocks.armour >= floor + 10, stocks.shells > Int32(kLowShellsThreshold) else { return false }
         let onLane = isOnWaitLane(attack, pill: pill, tank: gameState.tankposition)
             || isOpenTakeLane(to: pill, from: gameState.tankposition)
         if !(onLane && dist <= takePassStartDistance) {
@@ -83,8 +86,7 @@ extension TravisBrain {
                 && approachTakeLane(&attack, pill: pill, cmd: cmd)
         }
         // A pass starts at the edge of the range, as the controller learnt it.
-        guard dist > WorldModel.pillRange - 0.5, stocks.armour >= floor + 10,
-              stocks.shells > Int32(kLowShellsThreshold), gameState.tankhasboat == 0 else { return false }
+        guard dist > WorldModel.pillRange - 0.5, gameState.tankhasboat == 0 else { return false }
         NSLog("[Brain] Pass at pillbox %d starts %.1f tiles out: armour %d, shells %d, pillbox armour %d",
               pill.number, dist, stocks.armour, stocks.shells, pill.armorLevel)
         var pass = TakePass(startTick: gameState.tick, lastHitTick: gameState.tick, armour: stocks.armour,

@@ -54,9 +54,8 @@ Next.
    resource of the robot only after it holds more bases. Install PyTorch
    only for gradient methods, such as a network that copies recorded moves.
 3. **Straighter steering.** Done in part: for plain travel, the tank keeps
-   its heading within a path tolerance (see PROGRESS.md). Near walls the
-   tank still changes heading often, and a narrow tolerance there did not
-   help.
+   its heading within a path tolerance, and on land it predicts several
+   ways to drive and takes the fastest one (see PROGRESS.md).
 4. **Shots at enemy builders.** Done: see PROGRESS.md. Open: the robot
    killed no builder in forest in the worker arena, because forest stops
    shells and the builder was in forest for only 4% of the aiming time.

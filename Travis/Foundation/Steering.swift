@@ -182,6 +182,14 @@ class SteeringController {
         }
         lastSegmentIdx = segment
 
+        // The prediction stops the tank on the last tile. A base on the way
+        // only needs a touch, so plain travel ends without that care.
+        if Parameters.driving.predictsDriving,
+           let output = predictedSteering(waypoints, from: segment, gameState: gameState,
+                                              leastLength: tolerance == Self.exactPath ? 0.8 : 4) {
+            return output
+        }
+
         // Steer to the point that is `lookahead` tiles further along the path.
         let precise = needsPrecision(waypoints, from: segment)
         let lookahead = precise ? preciseLookahead : min(2.5, max(1.0, gameState.tankspeed * 0.8))
@@ -242,6 +250,42 @@ class SteeringController {
         }
 
         return output
+    }
+
+    /// Returns the keys that bring the tank furthest along the path, or nil
+    /// where `DrivePredictor` does not apply: in a boat, with less than
+    /// `leastLength` tiles of the path left, where the path turns back, and before water or a tile that stops
+    /// the tank.
+    private func predictedSteering(_ waypoints: [TilePos], from segment: Int,
+                                   gameState: GSRobotGameState, leastLength: Float) -> SteeringOutput? {
+        guard let world, gameState.tankhasboat == 0 else { return nil }
+        let end = min(waypoints.count - 1, segment + DrivePredictor.waypointsAhead)
+        var length = distance(gameState.tankposition, waypoints[segment + 1].vec2f)
+        for i in (segment + 1)...end {
+            if world.isWaterTile(at: waypoints[i]) || world.tankSpeed(on: waypoints[i]) <= 0 { return nil }
+            if i < end {
+                if turnsBack(waypoints, at: i) { return nil }
+                length += distance(waypoints[i].vec2f, waypoints[i + 1].vec2f)
+            }
+        }
+        guard length > leastLength else { return nil }
+        let onPath = Set(waypoints[segment...end])
+        let predictor = DrivePredictor(waypoints: waypoints, from: segment, position: gameState.tankposition) { tile in
+            var ground = DrivePredictor.Ground(speed: world.tankSpeed(on: tile), turnRate: world.turnRate(at: tile))
+            if world.isDeepWater(at: tile) {
+                ground.speed = kRubbleMaxSpeed
+                ground.penalty = 10
+            } else if !onPath.contains(tile) {
+                if BuilderHazards.isMined(world.tile(at: tile)) { ground.penalty = 1 }
+                if world.isWaterTile(at: tile) { ground.penalty = 0.1 }
+            }
+            return ground
+        }
+        let keys = predictor.bestKeys(for: DrivePredictor.Tank(position: gameState.tankposition,
+                                                               angle: gameState.tankangle,
+                                                               turnSpeed: gameState.tankturnspeed,
+                                                               speed: gameState.tankspeed))
+        return SteeringOutput(accelerate: keys.accelerate, decelerate: keys.brake, left: keys.turn > 0, right: keys.turn < 0)
     }
 
     /// Returns true when a tile next to `tile` is water or slower than

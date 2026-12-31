@@ -61,6 +61,9 @@ final class DrivingParameters {
     /// True when the tank brakes for a corner of its path next to slower ground or
     /// water as it does near walls.
     @Parameter var slowCornerBrake = true
+    /// True when the tank predicts several ways to drive along its path, and
+    /// takes the fastest one.
+    @Parameter var predictsDriving = true
 
     // MARK: Experiments
 
