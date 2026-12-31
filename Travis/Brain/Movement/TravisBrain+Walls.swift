@@ -336,8 +336,6 @@ extension TravisBrain {
     /// roads in the range of a pillbox: 2 seconds.
     var roadHitTicks: Int32 { 100 }
 
-    /// Returns the first wall on `path` that is within `wallLookAhead` tiles
-    /// of the tank, or nil. Walls that the tank passed are rubble.
     /// Returns true when the tank must get across water fast: it goes to
     /// refuel, or it has little armour or few shells left. A river road may
     /// then use the trees that the brain keeps for later, as a last shell

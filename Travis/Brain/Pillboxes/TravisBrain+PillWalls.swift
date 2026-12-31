@@ -53,8 +53,6 @@ extension TravisBrain {
                 || pill.armorLevel > expectedSortieHits(interval: pillHeat.fireInterval(of: pill.number)))
     }
 
-    /// Returns true when the tank waits near the pillbox for another burst and
-    /// does not refuel: it has the armour and the shells for one.
     /// Returns true when the first sortie on `pill` fires without walls, as
     /// the Hardliner take does: `hardlinerFirst` is on, the pillbox is
     /// undamaged, the attack has not gone back in yet, and no enemy tank is
@@ -88,11 +86,6 @@ extension TravisBrain {
             && !world.pills.contains { $0.pos == standing[0] }
     }
 
-    /// Returns true when each way out of the range of `pill` from the firing
-    /// spot `spot` crosses slow ground or water, and
-    /// `Parameters.walls.slowExitWalls` is on. The tank leaves straight away
-    /// from the pillbox or at up to `burstDodgeAngle` degrees to the side, and
-    /// a slow tank stays in the fire of the pillbox.
     /// Returns true when a tank that leaves `spot` straight away from `pill`
     /// can drive on to the nearest friendly base without the range of `pill`
     /// or of another hostile pillbox. A damaged tank refuels after the
@@ -119,6 +112,11 @@ extension TravisBrain {
         return true
     }
 
+    /// Returns true when each way out of the range of `pill` from the firing
+    /// spot `spot` crosses slow ground or water, and
+    /// `Parameters.walls.slowExitWalls` is on. The tank leaves straight away
+    /// from the pillbox or at up to `burstDodgeAngle` degrees to the side, and
+    /// a slow tank stays in the fire of the pillbox.
     func hasSlowWayOut(from spot: TilePos, pill: PillInfo) -> Bool {
         guard Parameters.walls.slowExitWalls else { return false }
         let away = angleTo(from: pill.pos.vec2f, to: spot.vec2f)
@@ -221,7 +219,7 @@ extension TravisBrain {
     /// Ends the wait for the walls when they stand, when the time is over or when
     /// the trees are gone. Returns true when it did.
     func endsWallWork(on take: WallTake, progress: WallProgress, startTick: Int, attack: inout PillAttack, pill: PillInfo) -> Bool {
-        let outOfTrees = stocks.trees < 2 && gameState.builder == .inTank
+        let outOfTrees = stocks.trees < wallTrees && gameState.builder == .inTank
         // A sortie behind rebuilt walls waits out of range for the pillbox
         // to cool, so that its walls stop shells for more of the hits that
         // it needs.
@@ -471,4 +469,140 @@ extension TravisBrain {
             cmd.sendBuilder(.BUILDERWALL, to: wall)
         }
     }
+
+    /// Plans the walls for the attack when it needs them, and gets the trees for
+    /// them. Returns true when the brain did one of these, and the drive to the
+    /// firing spot must wait.
+    func plansWalls(for pill: PillInfo, attack: inout PillAttack) -> Bool {
+        // Plan walls when one sortie without them cannot kill the pillbox.
+        // Plan walls too when no tile out of the range of other pillboxes is
+        // free to fire from: walls can shut those pillboxes out.
+        // When the tank has too few trees for the walls, it gets them first.
+        let usesCarriedPill = plansCoverFirst(attack, pill: pill)
+        let needsWalls = !attack.wallsPlanned && attack.spot == nil && gameState.builder != .dead
+            && (attack.countsOnWalls || usesCarriedPill || !skipsWallsOnOpenLane(to: pill))
+            && (usesCarriedPill || !opensWithoutWalls(attack, pill: pill))
+            && (attack.wantsWalls || usesCarriedPill || wantsWallTake(pill: pill, ignoringTrees: true)
+                || attackSpot(for: pill, near: tankTile).map { hasSlowWayOut(from: $0.tile, pill: pill) } ?? true)
+        let needsWallTrees = needsWalls && requiresWallTrees(for: pill)
+        if needsWalls, startTreeTripForTake(toward: pill.pos, goesFar: needsWallTrees) {
+            return true
+        }
+        if needsWallTrees, stocks.trees < Int32(2 * wallTakeWalls), gameState.builder == .inTank {
+            NSLog("[Brain] Pillbox %d waits: %d trees are too few for walls, and its owner defends it", pill.number,
+                  stocks.trees)
+            pillMemory.paused.pause(pill.pos, for: treeTripRetrySteps, at: tickCount)
+            route.path = nil
+            state = .scanning
+            return true
+        }
+        if needsWalls, hasTrees(Int32(2 * wallTakeWalls), for: .takeWalls) {
+            attack.wallsPlanned = true
+            attack.take = wallPlan(for: pill)
+            // A causeway over water costs more trees than the walls alone:
+            // the tank gets them first, and plans again.
+            // A plan that needs more trees than the tank holds is built in
+            // stages: the tank fills up, and gets more when it runs out.
+            if let take = attack.take, Int32(min(treesToBuild(take), kMaxTrees)) > stocks.trees,
+               startTreeTrip(needed: Int32(min(treesToBuild(take), kMaxTrees)), resumesPillAttack: true) {
+                NSLog("[Brain] Trees for a causeway of %d tiles to the walls of pillbox %d", take.causeway.count, pill.number)
+                attack.wallsPlanned = false
+                attack.take = nil
+                return true
+            }
+        }
+        if attack.take == nil, attack.spot == nil {
+            let reason = reasonForNoWalls(attack, needsWalls: needsWalls)
+            NSLog("[Brain] No walls for pillbox %d: %@", pill.number, reason)
+            if needsWalls, attack.wallsPlanned {
+                pillMemory.withoutWalls.pause(pill.number, for: usesCarriedPill ? carryingRetrySteps : pillRetrySteps,
+                                              at: tickCount)
+            }
+            if canSaveCarriedPills(), !isSafeTakeInTheOpen(pill) {
+                NSLog("[Brain] No attack on pillbox %d without walls while the tank carries %d pillboxes", pill.number,
+                      stocks.pills)
+                pillMemory.paused.pause(pill.pos, for: treeTripRetrySteps, at: tickCount)
+                route.path = nil
+                state = .scanning
+                return true
+            }
+            if attack.countsOnWalls {
+                NSLog("[Brain] Armour too low to finish pillbox %d without walls", pill.number)
+                state = .scanning
+                return true
+            }
+        }
+        if let take = attack.take, attack.spot == nil {
+            NSLog("[Brain] Walls for pillbox %d%@: %d, and %d against other pillboxes, firing from (%d, %d)",
+                  pill.number, take.lane ? " (lane)" : "", take.walls.count, take.coverWalls.count, take.spot.x, take.spot.y)
+            attack.spot = take.spot
+            attack.wallsPlanTick = tickCount
+            attack.phase = .buildingWalls(startTick: tickCount)
+            route.restart()
+            return true
+        }
+        return false
+    }
+
+    /// Returns the best plan for walls against `pill`, or nil when there is none.
+    func wallPlan(for pill: PillInfo) -> WallTake? {
+        // A lane take needs a carried pillbox for space #3: with two
+        // walls alone it costs more armour than the other wall takes.
+        let lane = Parameters.walls.laneTake && stocks.pills > 0
+        // A friendly pillbox next to the target, such as a blocker from
+        // an earlier pickup, is a wall already: the plan fires from
+        // behind it, from any side, and may clear a forest spot.
+        let blocker = Parameters.walls.useBlockers
+            ? world.pills.first { $0.ownership == .friendly && $0.pos.floatDistance(to: pill.pos) <= 1.5 } : nil
+        let blockerTake = blocker.flatMap {
+            world.wallTake(at: pill, near: tankTile, minDistance: pillSpotMinDistance, maxDistance: pillSpotMaxDistance,
+                           wallCount: wallCount(for: pill), allRound: true, through: $0.pos)
+        }
+        if let blocker, blockerTake != nil {
+            NSLog("[Brain] Walls for pillbox %d from behind the friendly pillbox at (%d, %d)", pill.number,
+                  blocker.pos.x, blocker.pos.y)
+        }
+        return blockerTake ?? (lane ? world.laneWallTake(at: pill, near: tankTile) : nil)
+            ?? world.wallTake(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
+                              maxDistance: pillSpotMaxDistance, wallCount: wallCount(for: pill))
+            // Without a plan on the near side, a spot on any side of the
+            // pillbox: the path there goes round its range.
+            ?? (Parameters.walls.wallSpotsFallback
+                ? world.wallTake(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
+                                 maxDistance: pillSpotMaxDistance, wallCount: wallCount(for: pill), allRound: true)
+                : nil)
+    }
+
+    /// Returns the reason for an attack without walls, for the log.
+    func reasonForNoWalls(_ attack: PillAttack, needsWalls: Bool) -> String {
+        return gameState.builder == .dead ? "the builder is dead"
+            : attack.wallsPlanned && needsWalls ? "the planner found no walls"
+            : attack.wallsPlanned ? "walls were planned before"
+            : !needsWalls ? "walls are not needed"
+            : tickCount < treeSupply.tripBlockedUntil ? "too few trees, a trip failed lately"
+            : !isOutOfPillFire ? "too few trees, in range of a pillbox"
+            : gameState.builder != .inTank ? "too few trees, the builder is out"
+            : "too few trees, no forest in reach"
+    }
+
+    /// The walls that the builder builds for one attack. Each wall stops 5
+    /// shells and costs 2 trees. One wall next to the pillbox is the most
+    /// robust, and a second wall costs another trip of the builder: in 24
+    /// games of 30 minutes alone, two walls captured 157 pillboxes and one
+    /// wall 174.
+    var wallTakeWalls: Int { Int(Parameters.walls.wallCount) }
+
+    /// The steps for which the tank may drive to the staging tile of a plan
+    /// with walls before the time for the walls starts.
+    var wallDriveTimeout: Int { 1500 }
+
+    /// The steps after which the brain gives up building walls.
+    var wallBuildTimeout: Int { 1500 }
+
+    /// The steps that each road tile of a lane adds to `wallBuildTimeout`.
+    var laneRoadTimeout: Int { 600 }
+
+    /// The orders for one tile of a wall take after which the brain leaves a
+    /// road out or ends the attack.
+    var laneRoadMaxTries: Int { 3 }
 }

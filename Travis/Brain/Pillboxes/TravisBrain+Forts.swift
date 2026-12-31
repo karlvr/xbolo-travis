@@ -21,6 +21,18 @@ struct FortWork {
     var failedPlacements: Set<TilePos> = []
 }
 
+/// A base for the carried pillboxes of the tank, and what they do there.
+struct PillDelivery {
+    enum Purpose {
+        /// They cover a home base without cover.
+        case home
+        /// They add to the fort.
+        case fort
+    }
+    var base: BaseInfo
+    var purpose: Purpose
+}
+
 extension TravisBrain {
 
     // MARK: - Forts
@@ -197,6 +209,14 @@ extension TravisBrain {
         shoot(wall: wall, cmd: cmd)
     }
 
+    /// Returns where the tank takes its carried pillboxes, or nil when it cannot
+    /// put them down now. Every rule about carried pillboxes goes by this
+    /// answer. A home base without cover comes before the fort.
+    func pillDelivery() -> PillDelivery? {
+        if let home = openHomeBase() { return PillDelivery(base: home, purpose: .home) }
+        return fortDeliveryBase().map { PillDelivery(base: $0, purpose: .fort) }
+    }
+
     /// Returns the friendly base where the tank puts its carried pillboxes
     /// down: the base of the fort group with a free tile nearest to the fort
     /// base. A base can have no free tile, for example when walls and roads
@@ -205,8 +225,7 @@ extension TravisBrain {
     /// when that base is more than `fortDetour` farther than the nearest safe
     /// friendly base and the tank does not put its pillboxes down before it
     /// attacks (`Parameters.pickup.protectCarriedPills`).
-    func pillDeliveryBase() -> BaseInfo? {
-        if let home = homeDeliveryBase() { return home }
+    private func fortDeliveryBase() -> BaseInfo? {
         guard buildsForts || (Parameters.pickup.protectCarriedPills && !blockerHasUse),
               canPlacePill, gameState.builder != .dead, let fort = fortBase(near: tankTile),
               let nearest = world.nearestSafeFriendlyBase(to: tankTile) else { return nil }

@@ -269,16 +269,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
 
         // The goal of the last step goes on, unless something more urgent
         // happened.
-        considerSupplies()
-        considerLeavingFireInBoat()
-        considerFight()
-        considerAngeringPill()
-        considerLeavingFireLine()
-        considerDefending()
-        considerFetchingBuilder()
-        considerShootingBuilder()
-        considerLandingWork()
-        considerBaseOnTheWay()
+        considerInterruptions()
         noteSlowGroundOffPath()
 
         runState(cmd: cmd)

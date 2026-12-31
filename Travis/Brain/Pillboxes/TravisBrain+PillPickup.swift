@@ -146,4 +146,68 @@ extension TravisBrain {
         let enemyTiles = world.enemyTanks.map { distance($0.position, tile.vec2f) }.min() ?? unseenEnemyTiles
         return deathCost(at: tile) < enemyTakeTicks + enemyTiles * RefuelPlanner.ticksPerTile
     }
+
+    /// Drives over a dead pillbox to pick it up. The tank first keeps out of the
+    /// way of the shells that the pillbox fired before it died.
+    func pickUpDeadPill(_ pill: PillInfo, attack: inout PillAttack, cmd: GSRobotCommandState) {
+        // The shells that the pillbox fired before it died still fly.
+        // The tank keeps out of their way until they land.
+        if Parameters.sorties.dodgeExit,
+           distance(gameState.tankposition, pill.pos.vec2f) <= pillShellReach + 0.5,
+           pillShellsInFlight(from: pill) {
+            var cease: PillAttack.Cease
+            if case .ceasing(let current) = attack.phase {
+                cease = current
+            } else {
+                cease = PillAttack.Cease(tick: gameState.tick, distance: distance(gameState.tankposition, pill.pos.vec2f),
+                                         armour: stocks.armour)
+            }
+            if cease.side == 0 {
+                cease.side = dodgeSide(from: pill)
+            }
+            attack.phase = .ceasing(cease)
+            dodgeOut(from: pill, cease: &cease, cmd: cmd)
+            attack.phase = .ceasing(cease)
+            return
+        }
+        if shieldedPickup(&attack, dead: pill, cmd: cmd) {
+            return
+        }
+        // A dead pillbox: drive over it to pick it up.
+        attack.phase = .approaching
+        if tankTile.distance(to: pill.pos) <= 1 {
+            // Next to slow ground or water, the tank stops on the tile
+            // instead of driving on past it.
+            let slowAround = (-1...1).contains { dy in (-1...1).contains { dx in
+                let tile = TilePos(x: pill.pos.x + dx, y: pill.pos.y + dy)
+                return world.isWaterTile(at: tile) || world.tankSpeed(on: tile) < kGrassMaxSpeed
+            } }
+            applySteeringToCmd(steering.steerToward(target: pill.pos.vec2f, gameState: gameState,
+                                                    stopAtTarget: slowAround), cmd: cmd)
+            return
+        }
+        if route.needsPlan {
+            if !planPathToTarget(from: tankTile, to: pill.pos, breakWalls: true) {
+                abandonPillAttack(pill, reason: "no path to the dead pillbox")
+                return
+            }
+        }
+        if let path = route.path, !path.isEmpty {
+            followPathBreakingWalls(path, cmd: cmd, tolerance: SteeringController.exactPath)
+        }
+        return
+    }
+
+    /// The distance within which the brain picks up a dead pillbox before
+    /// anything else.
+    var deadPillReach: Float { 15 }
+
+    /// The longest drive, in tiles of grass, for which the tank goes back for
+    /// a pillbox that it dropped.
+    var droppedPillDrive: Float { 1000 }
+
+    /// The distance in tiles of an enemy tank within which the tank picks up
+    /// a dead pillbox at once, without a wall against the pillbox that
+    /// covers it.
+    var pickupUrgencyDistance: Float { 20 }
 }

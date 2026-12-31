@@ -36,6 +36,10 @@ extension TravisBrain {
         return info
     }
 
+    /// True when no hostile pillbox can hit the tank on its tile: none is in
+    /// range, or walls stop the shells.
+    var isOutOfPillFire: Bool { world.pillsThreatening(tankTile).isEmpty }
+
     /// True when the brain tries to drive somewhere in its current state. It
     /// is false while the tank waits on purpose, for example on a base to
     /// refuel or in range of a base that it attacks.

@@ -17,10 +17,12 @@ extension TravisBrain {
     /// and the pillbox is still alive.
     func canWallWhileCooling(pill: PillInfo) -> Bool {
         return Parameters.walls.coolWalls && pill.armorLevel > 0 && gameState.builder != .dead
-            && stocks.trees >= 2 && Float(stocks.armour) >= Parameters.walls.coolWallArmour
+            && stocks.trees >= wallTrees && Float(stocks.armour) >= Parameters.walls.coolWallArmour
             && stocks.shells > 2 * Int32(kLowShellsThreshold)
     }
 
+    /// Returns true when the tank waits near the pillbox for another burst and
+    /// does not refuel: it has the armour and the shells for one.
     func canReturnAfterBurst() -> Bool {
         let armour = Parameters.sorties.burstRetryArmour
         return armour > 0 && Float(stocks.armour) >= armour && stocks.shells > 2 * Int32(kLowShellsThreshold)

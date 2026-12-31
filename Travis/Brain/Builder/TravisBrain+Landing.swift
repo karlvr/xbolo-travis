@@ -155,7 +155,7 @@ extension TravisBrain {
         guard [.scanning, .navigatingToBase, .exploring].contains(state.kind),
               gameState.tankhasboat == 0, stocks.armour >= defendMinArmour else { return }
         if let tile = landings.own, landingIsClosed(tile), world.pillsThreatening(tile).isEmpty,
-           world.pillsThreatening(tankTile).isEmpty,
+           isOutOfPillFire,
            tile.floatDistance(to: tankTile) <= landingWorkDistance, stocks.shells > Int32(kLowShellsThreshold) {
             NSLog("[Brain] Walls close in the landing tile (%d, %d) of the builder — opening a way", tile.x, tile.y)
             route.path = nil
@@ -211,7 +211,7 @@ extension TravisBrain {
         let reach = Parameters.forts.clearCover
         guard reach > 0, world.hasOpponents, tickCount >= landings.coverPausedUntil,
               stocks.shells >= pillWallMinShells + Int32(kLowShellsThreshold),
-              world.pillsThreatening(tankTile).isEmpty else { return nil }
+              isOutOfPillFire else { return nil }
         var best: (pill: Int, wall: TilePos, firing: TilePos?, cost: Float)?
         for pill in world.pills where pill.ownership == .friendly && pill.armorLevel > 0
             && pill.pos.floatDistance(to: tankTile) <= reach + 4 {
@@ -239,7 +239,7 @@ extension TravisBrain {
     /// the shells for its armour and a reserve, and a pillbox shoots back
     /// only at enemies.
     func blockerToRetrieve() -> (pill: PillInfo, firing: TilePos?)? {
-        guard Parameters.walls.retrieveBlockers, world.pillsThreatening(tankTile).isEmpty else { return nil }
+        guard Parameters.walls.retrieveBlockers, isOutOfPillFire else { return nil }
         var best: (pill: PillInfo, firing: TilePos?, cost: Float)?
         for (tile, target) in landings.blockers {
             guard let pill = world.pills.first(where: { $0.pos == tile && $0.ownership == .friendly }) else {
@@ -363,9 +363,9 @@ extension TravisBrain {
     /// wall at a time.
     func handleLandingWork(cmd: GSRobotCommandState) {
         guard let work = state.landingWork, tickCount - work.startTick <= landingWorkSteps,
-              world.pillsThreatening(tankTile).isEmpty else {
+              isOutOfPillFire else {
             NSLog("[Brain] The work at a wall or landing tile ends: %@",
-                  world.pillsThreatening(tankTile).isEmpty ? "it takes too long" : "a pillbox fires at the tank")
+                  isOutOfPillFire ? "it takes too long" : "a pillbox fires at the tank")
             endLandingWork()
             return
         }

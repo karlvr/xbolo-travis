@@ -166,7 +166,7 @@ extension TravisBrain {
     /// Returns the home base without cover where the tank puts a carried
     /// pillbox down, the nearest first, or nil when there is none, or when
     /// the tank cannot put a pillbox down.
-    func homeDeliveryBase() -> BaseInfo? {
+    func openHomeBase() -> BaseInfo? {
         guard isSecuringHome, canPlacePill else { return nil }
         let fort = fortBase(near: tankTile)
         return openHomeBases
@@ -179,7 +179,7 @@ extension TravisBrain {
     /// builder to put a carried pillbox down. After `placementWaitSteps` the
     /// brain gives the base up for a while.
     func waitsForHomePill(on base: BaseInfo) -> Bool {
-        guard tankTile == base.pos, pillDeliveryBase()?.number == base.number else {
+        guard tankTile == base.pos, pillDelivery()?.base.number == base.number else {
             phasePlan.placementWait = nil
             return false
         }
@@ -200,7 +200,7 @@ extension TravisBrain {
     func savesPillsForHome(on base: BaseInfo) -> Bool {
         if savesPillForAdvance(on: base) { return true }
         guard isSecuringHome, isDefended(base) || !phasePlan.home.contains(base.number) else { return false }
-        return homeDeliveryBase() != nil
+        return pillDelivery()?.purpose == .home
     }
 
     /// The tiles within which the tank takes a carried pillbox to an enemy
@@ -350,9 +350,10 @@ extension TravisBrain {
     /// Takes a carried pillbox to a home base without cover.
     func startHomeDeliveryGoal(_ scan: GoalScan) throws(GoalSkip) {
         try requireSecuringHome()
-        guard let base = homeDeliveryBase() else {
+        guard let delivery = pillDelivery(), delivery.purpose == .home else {
             throw GoalSkip("no pillbox that the builder can put down, or no open home base for it")
         }
+        let base = delivery.base
         NSLog("[Brain] Taking %d pillboxes to the home base at (%d, %d)", stocks.pills, base.pos.x, base.pos.y)
         noteRule("homeDelivery")
         startRefuel(at: base)

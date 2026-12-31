@@ -145,7 +145,7 @@ extension TravisBrain {
         guard Parameters.goals.agenda else { throw .off }
         // A carried pillbox goes to a home base without cover before the next
         // attack: a death would drop it.
-        let delivers = homeDeliveryBase() != nil
+        let delivers = pillDelivery()?.purpose == .home
         let savesPills = canSaveCarriedPills()
         let agenda = agendaEntries()
         for entry in agenda.entries {

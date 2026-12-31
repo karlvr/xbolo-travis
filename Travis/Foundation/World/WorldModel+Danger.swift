@@ -10,8 +10,6 @@ import BoloKit
 
 extension WorldModel {
 
-    /// Returns true when no wall stands between `pill` and `target`. Uses
-    /// Bresenham-style stepping to avoid missing diagonal tiles.
     /// Returns the tiles between `pill` and `target` that the line-of-fire
     /// check of `pillsThreatening` tests, in order. A wall on one of them
     /// stops the pillbox from firing at `target`.
@@ -31,6 +29,8 @@ extension WorldModel {
         return tiles
     }
 
+    /// Returns true when no wall stands between `pill` and `target`. Uses
+    /// Bresenham-style stepping to avoid missing diagonal tiles.
     private func pillboxCanSee(pill: PillInfo, target: TilePos) -> Bool {
         var x = pill.pos.x
         var y = pill.pos.y

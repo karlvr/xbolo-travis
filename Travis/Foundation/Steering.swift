@@ -19,6 +19,36 @@ struct SteeringOutput {
 
 // MARK: - Steering Controller
 
+/// The direction in which a tank turned last. For a target behind the tank, both
+/// ways round take about as long: use this to keep the way that the tank
+/// started, because a tank that changes between them never gets round.
+struct TurnMemory {
+    /// The ticks after which a turn does not count any more.
+    let lifetime: Int32
+    /// 1 for left, -1 for right, or 0 when the tank did not turn.
+    private var direction: Float = 0
+    private var tick: Int32 = 0
+
+    init(lifetime: Int32) {
+        self.lifetime = lifetime
+    }
+
+    /// Returns the direction of the last turn, or nil when there is none that
+    /// still counts at the game tick `now`.
+    func direction(at now: Int32) -> Float? {
+        direction != 0 && now - tick <= lifetime ? direction : nil
+    }
+
+    /// Notes the turn of the game tick `now`.
+    mutating func note(_ direction: Float, at now: Int32) {
+        self.direction = direction
+        tick = now
+    }
+
+    /// Forgets the last turn.
+    mutating func forget() { direction = 0 }
+}
+
 class SteeringController {
 
     /// The distance in tiles at which the tank counts as arrived at a target.
@@ -37,13 +67,10 @@ class SteeringController {
     /// each tick, and the tank would never turn away.
     private let keepTurnAngle: Float = .pi * 0.9
 
-    /// The direction of the last turn: 1 for left, -1 for right, or 0 when the
-    /// tank did not have to turn, and the game tick of it. An older turn does
-    /// not count.
-    private var lastTurn: (direction: Float, tick: Int32) = (0, 0)
-    /// The turn round to a path behind the tank that is in progress, and the
-    /// last tick of it.
-    private var turnRound: (direction: Float, tick: Int32) = (0, 0)
+    /// The last turn to a target point.
+    private var pointTurn = TurnMemory(lifetime: 2)
+    /// The turn round to a path behind the tank that is in progress.
+    private var turnRound = TurnMemory(lifetime: 5)
 
     /// Steer the tank toward a target position.
     /// Returns steering commands (accelerate/brake/turn).
@@ -84,12 +111,11 @@ class SteeringController {
 
         // Turn toward the target, the shorter way round.
         let tick = gameState.tick
-        let isTurning = lastTurn.direction != 0 && tick - lastTurn.tick <= 2
         var turn: Float = 0
         if abs(angleDiff) > turnThreshold {
-            turn = isTurning && abs(angleDiff) > keepTurnAngle ? lastTurn.direction : (angleDiff > 0 ? 1 : -1)
+            turn = (abs(angleDiff) > keepTurnAngle ? pointTurn.direction(at: tick) : nil) ?? (angleDiff > 0 ? 1 : -1)
         }
-        lastTurn = (turn, tick)
+        pointTurn.note(turn, at: tick)
         output.left = turn > 0
         output.right = turn < 0
 
@@ -173,16 +199,16 @@ class SteeringController {
         let next = waypoints[min(lastSegmentIdx + 2, waypoints.count - 1)].vec2f
         let angle = normalizeAngle(angleTo(from: gameState.tankposition, to: next) - gameState.tankangle)
         guard abs(angle) > turnRoundAngle, distance(next, gameState.tankposition) > 0.5 else {
-            turnRound.direction = 0
+            turnRound.forget()
             return output
         }
         let wanted: Float = output.left ? 1 : output.right ? -1 : 0
-        if turnRound.direction == 0 || gameState.tick - turnRound.tick > 5 { turnRound.direction = wanted }
-        turnRound.tick = gameState.tick
-        guard turnRound.direction != 0 else { return output }
+        let turn = turnRound.direction(at: gameState.tick) ?? wanted
+        turnRound.note(turn, at: gameState.tick)
+        guard turn != 0 else { return output }
         var kept = output
-        kept.left = turnRound.direction > 0
-        kept.right = turnRound.direction < 0
+        kept.left = turn > 0
+        kept.right = turn < 0
         return kept
     }
 

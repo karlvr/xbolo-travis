@@ -163,7 +163,7 @@ extension TravisBrain {
             cmd.decelerate = true
             return
         }
-        if tankTile.floatDistance(to: plan.stand) <= 1, world.pillsThreatening(tankTile).isEmpty,
+        if tankTile.floatDistance(to: plan.stand) <= 1, isOutOfPillFire,
            distance(plan.spot.vec2f, gameState.tankposition) <= spikeWalk + 1,
            spikeBuilderIsSafe(at: plan.spot, from: gameState.tankposition),
            world.builderCanWalk(from: gameState.tankposition, to: plan.spot) {

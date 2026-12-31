@@ -65,7 +65,7 @@ extension TravisBrain {
         guard hasTrees(1, for: isStart ? .repairTrip : .repairTripEnd) else { throw GoalSkip("no trees for the repair") }
         // A way in under the fire of a hostile pillbox costs the tank more
         // than the repair is worth.
-        guard world.pillsThreatening(tankTile).isEmpty else { throw GoalSkip("a pillbox fires on the way") }
+        guard isOutOfPillFire else { throw GoalSkip("a pillbox fires on the way") }
         if isStart {
             guard winsRepairRace(for: pill) else { throw GoalSkip("an enemy tank gets there first") }
         }
@@ -109,7 +109,7 @@ extension TravisBrain {
             try checkRepairTrip(to: pill, isStart: false)
         } catch {
             NSLog("[Brain] The drive to repair pillbox %d ends: %@", pill.number, error.reason)
-            if !world.pillsThreatening(tankTile).isEmpty {
+            if !isOutOfPillFire {
                 repairs.paused.pause(pill.number, for: repairUnderFirePause + repairTripPause, at: tickCount)
             }
             state = .scanning

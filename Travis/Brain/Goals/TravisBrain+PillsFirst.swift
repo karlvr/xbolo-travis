@@ -76,7 +76,7 @@ extension TravisBrain {
     /// failed.
     func startTreeTripOnTheWay(to pill: PillInfo, needed: Int32) -> Bool {
         guard tickCount >= treeSupply.tripBlockedUntil, gameState.builder == .inTank, gameState.tankhasboat == 0,
-              world.pillsThreatening(tankTile).isEmpty else { return false }
+              isOutOfPillFire else { return false }
         let detour = Parameters.trees.treeDetourTiles
         let direct = pill.pos.floatDistance(to: tankTile)
         func added(_ tile: TilePos) -> Float {

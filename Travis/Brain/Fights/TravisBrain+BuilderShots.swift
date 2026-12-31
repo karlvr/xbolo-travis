@@ -142,7 +142,7 @@ extension TravisBrain {
             return
         }
         guard gameState.tankhasboat == 0, stocks.shells >= builderShotMinShells, stocks.armour >= defendMinArmour,
-              world.pillsThreatening(tankTile).isEmpty,
+              isOutOfPillFire,
               !world.enemyTanks.contains(where: {
                   distance($0.position, gameState.tankposition) <= fightEngageDistance
                       && hasClearShot(at: $0)
@@ -199,7 +199,7 @@ extension TravisBrain {
         let hunt = shot.resumes.kind == .scanning ? Parameters.fights.huntBuilders : 0
         if hunt > 0, dist <= hunt + 2, world.pillsThreatening(builderTile).isEmpty,
            dist > builderShotFireDistance - 1 || !world.shellPathIsClear(from: tank.position, to: builderTile) {
-            if !world.pillsThreatening(tankTile).isEmpty {
+            if !isOutOfPillFire {
                 NSLog("[Brain] The way to the builder of player %d is under fire", shot.player)
                 endBuilderShot(pause: builderShotPauseTicks)
                 return

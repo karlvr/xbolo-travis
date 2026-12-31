@@ -71,7 +71,7 @@ extension TravisBrain {
     /// base first.
     func canSaveCarriedPills() -> Bool {
         Parameters.pickup.protectCarriedPills && stocks.pills > 0
-            && (blockerHasUse || pillDeliveryBase() != nil)
+            && (blockerHasUse || pillDelivery() != nil)
     }
 
     /// The steps for which a released pillbox is not kept as a blocker: 2 minutes.
@@ -338,7 +338,7 @@ extension TravisBrain {
               pill.ownership == .hostile, pill.armorLevel > 0,
               pill.pos.floatDistance(to: tankTile) <= 15,
               stocks.shells >= Int32(pill.armorLevel) + Int32(kLowShellsThreshold) + 2,
-              world.pillsThreatening(tankTile).isEmpty else { return nil }
+              isOutOfPillFire else { return nil }
         let forest = (-2...2).flatMap { dy in (-2...2).map { dx in TilePos(x: pill.pos.x + dx, y: pill.pos.y + dy) } }
             .filter { world.isForestTile(at: $0) }.count
         guard stocks.trees >= Int32(2 * wallTakeWalls) || (Parameters.walls.forestLanes > 0 && forest >= 6)

@@ -66,11 +66,14 @@ extension TravisBrain {
         return false
     }
 
+    /// The trees below which the tank goes farther for more.
+    private var scarceTrees: Int32 { 8 }
+
     /// The distance in tiles within which a stock trip looks for forest:
     /// `Parameters.trees.treeStockTiles`, or `Parameters.trees.scarceTreeTiles` for a
     /// tank with too few trees for one wall, one road and one repair.
     var treeStockReach: Float {
-        stocks.trees < 8 ? max(Parameters.trees.treeStockTiles, Parameters.trees.scarceTreeTiles) : Parameters.trees.treeStockTiles
+        stocks.trees < scarceTrees ? max(Parameters.trees.treeStockTiles, Parameters.trees.scarceTreeTiles) : Parameters.trees.treeStockTiles
     }
 
     /// Starts a short trip for trees when the stock is on and the tank has

@@ -175,8 +175,7 @@ extension TravisBrain {
     func aheadHarvestForest() -> (tile: TilePos, spare: Float)? {
         let reach = Parameters.trees.aheadTreeReach
         guard reach > 0, let waypoints = route.path?.waypoints, !waypoints.isEmpty else { return nil }
-        let here = waypoints.firstIndex(of: tankTile)
-            ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
+        let here = waypoints.nearestIndex(to: tankTile)
         var route: [(position: Vec2f, seconds: Float)] = [(gameState.tankposition, 0)]
         for tile in waypoints[min(here + 1, waypoints.count)..<min(here + 1 + aheadTreePathTiles, waypoints.count)] {
             let speed = world.tankSpeed(on: tile)

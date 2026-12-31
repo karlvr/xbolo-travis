@@ -63,7 +63,7 @@ extension TravisBrain {
     private func canStopForTrees() -> Bool {
         guard Parameters.trees.forestStopTrees > 0, tickCount >= treeSupply.forestStopBlockedUntil,
               gameState.builder != .dead, fightOrFlight.threat == nil,
-              world.pillsThreatening(tankTile).isEmpty, gameState.tankhasboat == 0,
+              isOutOfPillFire, gameState.tankhasboat == 0,
               !world.isWaterTile(at: tankTile) else { return false }
         if let attack = state.pillAttack {
             guard case .approaching = attack.phase, attack.take == nil,
@@ -280,7 +280,7 @@ extension TravisBrain {
     func startTreeTrip(needed: Int32, resumesPillAttack: Bool, isIdle: Bool = false, toward target: TilePos? = nil) -> Bool {
         guard stocks.trees < needed, tickCount >= treeSupply.tripBlockedUntil,
               gameState.builder == .inTank, gameState.tankhasboat == 0,
-              world.pillsThreatening(tankTile).isEmpty else { return false }
+              isOutOfPillFire else { return false }
         let candidates = world.forestTiles(near: tankTile, within: treeTripReach)
             .filter { !groundWork.failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }
             .prefix(treeTripCandidates)
@@ -339,7 +339,7 @@ extension TravisBrain {
         let crosses = Parameters.trees.treeTripCrossing && stocks.armour > treeTripMinArmour
             && distance(trip.forest.vec2f, gameState.tankposition) > treeTripStopDistance
         guard stocks.trees < trip.wantedTrees, tickCount - trip.startTick <= treeTripTimeout,
-              gameState.builder != .dead, crosses || world.pillsThreatening(tankTile).isEmpty else {
+              gameState.builder != .dead, crosses || isOutOfPillFire else {
             finishTreeTrip(trip)
             return
         }

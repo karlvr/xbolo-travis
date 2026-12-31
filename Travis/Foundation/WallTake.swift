@@ -127,14 +127,14 @@ extension WorldModel {
         return tiles
     }
 
-    /// Returns true when a wall or a live friendly pillbox stands on `pos`,
-    /// so that the shells of a hostile pillbox stop there.
     /// Returns true when a friendly pillbox stands on `pos`, alive or dead.
     /// The builder repairs a dead one, and it stops shells again.
     func isFriendlyPill(at pos: TilePos) -> Bool {
         pills.contains { $0.pos == pos && $0.ownership == .friendly }
     }
 
+    /// Returns true when a wall or a live friendly pillbox stands on `pos`,
+    /// so that the shells of a hostile pillbox stop there.
     func isShellBlock(at pos: TilePos) -> Bool {
         return isWall(at: pos) || (Parameters.walls.forestLanes > 0 && isForestTile(at: pos))
             || pills.contains { $0.pos == pos && $0.ownership == .friendly && $0.armorLevel > 0 }
@@ -228,10 +228,6 @@ extension WorldModel {
         return Parameters.walls.forestWallSpots && tile(at: pos) == .forestTile && base(at: pos) == nil
     }
 
-    /// Returns the land tile on the line from `pill` through `spot`, about
-    /// `distance` tiles from the pillbox, out of the range of every hostile
-    /// pillbox and a tile from water, or nil when there is none within 3
-    /// tiles of that point.
     /// Returns the tile where the tank waits out of the range of `pill` and
     /// of every other hostile pillbox while the builder works on `work`:
     /// the tile nearest to `work` within 6 tiles of it that the tank can
@@ -256,6 +252,10 @@ extension WorldModel {
         return best
     }
 
+    /// Returns the land tile on the line from `pill` through `spot`, about
+    /// `distance` tiles from the pillbox, out of the range of every hostile
+    /// pillbox and a tile from water, or nil when there is none within 3
+    /// tiles of that point.
     func stagingTile(for pill: TilePos, through spot: TilePos, distance wanted: Float) -> TilePos? {
         let dx = Float(spot.x - pill.x), dy = Float(spot.y - pill.y)
         let length = max(sqrtf(dx * dx + dy * dy), 0.001)

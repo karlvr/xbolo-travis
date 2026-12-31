@@ -181,7 +181,7 @@ extension TravisBrain {
             break
         case .attackingPill:
             guard let attack = state.pillAttack, case .approaching = attack.phase, attack.take == nil,
-                  world.pillsThreatening(tankTile).isEmpty else { return }
+                  isOutOfPillFire else { return }
         default:
             return
         }

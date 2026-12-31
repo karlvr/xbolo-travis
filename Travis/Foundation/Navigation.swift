@@ -360,3 +360,11 @@ struct BinaryHeap<T: Comparable> {
         }
     }
 }
+
+extension Array where Element == TilePos {
+    /// Returns the index of the tile of a path on which a tank at `tile` is: the
+    /// first one on `tile`, or else the nearest one. The path must have a tile.
+    func nearestIndex(to tile: TilePos) -> Int {
+        firstIndex(of: tile) ?? indices.min { self[$0].distance(to: tile) < self[$1].distance(to: tile) }!
+    }
+}

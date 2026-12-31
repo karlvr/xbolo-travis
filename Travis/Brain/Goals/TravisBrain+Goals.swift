@@ -249,7 +249,7 @@ extension TravisBrain {
 
     private func startPillDeliveryGoal(_ scan: GoalScan) throws(GoalSkip) {
         guard scan.hasNoNeutralTarget || carriesPillsToPlace else { throw GoalSkip("a neutral base comes first") }
-        guard let delivery = pillDeliveryBase() else {
+        guard let delivery = pillDelivery()?.base else {
             throw GoalSkip("no pillbox that the builder can put down, or no base for it")
         }
         NSLog("[Brain] Taking %d pillboxes to the fort base at (%d, %d)", stocks.pills, delivery.pos.x, delivery.pos.y)
@@ -498,7 +498,7 @@ extension TravisBrain {
         // Don't stand still while deciding — if we're in danger, keep moving.
         // If we're on a friendly base, decelerate (refuel while thinking).
         let onFriendlyBase = world.base(at: tankTile)?.ownership == .friendly
-        let inDanger = !world.pillsThreatening(tankTile).isEmpty
+        let inDanger = !isOutOfPillFire
 
         if onFriendlyBase {
             cmd.decelerate = true  // Park on base to refuel

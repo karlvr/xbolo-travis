@@ -138,7 +138,7 @@ extension TravisBrain {
         // The stocks of a base that the tank passes can differ from the
         // estimate. Change to a base that serves the tank better.
         if route.planIsOld, distToBase > 3,
-           pillDeliveryBase()?.number != base.number,
+           pillDelivery()?.base.number != base.number,
            let better = betterBase(than: base, near: tankTile) {
             logRefuelChoice("Changing the refuel base to", base: better)
             state = .retreatingToRefuel(to: better)
