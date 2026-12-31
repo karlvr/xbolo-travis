@@ -156,7 +156,7 @@ extension TravisBrain {
 
     /// Returns true when the tank can put a carried pillbox down around
     /// `base`: it has a pillbox and the trees, and a tile is free.
-    func isPlacingPill(on base: BaseInfo, tankTile: TilePos) -> Bool {
+    func isPlacingPill(on base: BaseInfo) -> Bool {
         return buildsForts && canPlacePill && pillSpot(around: base, fort: fortBase(near: tankTile)) != nil
     }
 
@@ -164,8 +164,8 @@ extension TravisBrain {
     /// while the tank stands on `base` with the builder in it. When the wall
     /// does not fall within `pillWallTimeout` steps, the brain gives up the
     /// tile. Call this on each step while the tank waits on `base`.
-    func shootPillWall(on base: BaseInfo, cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard canPlacePill, tankTile == base.pos, gameState.builderstate == 1,
+    func shootPillWall(on base: BaseInfo, cmd: GSRobotCommandState) {
+        guard canPlacePill, tankTile == base.pos, gameState.builder == .inTank,
               let spot = pillSpot(around: base, fort: fortBase(near: tankTile)) else {
             fortWork.wallWork = nil
             return
@@ -194,7 +194,7 @@ extension TravisBrain {
                   spot.tile.x, spot.tile.y, base.pos.x, base.pos.y)
             fortWork.wallWork = PillWallWork(tile: wall, startTick: tickCount)
         }
-        shoot(wall: wall, cmd: cmd, gameState: gameState)
+        shoot(wall: wall, cmd: cmd)
     }
 
     /// Returns the friendly base where the tank puts its carried pillboxes
@@ -204,8 +204,8 @@ extension TravisBrain {
     /// is the choice. Returns nil when the tank cannot put a pillbox down, or
     /// when that base is more than `fortDetour` farther than the nearest safe
     /// friendly base.
-    func pillDeliveryBase(tankTile: TilePos) -> BaseInfo? {
-        if let home = homeDeliveryBase(tankTile: tankTile) { return home }
+    func pillDeliveryBase() -> BaseInfo? {
+        if let home = homeDeliveryBase() { return home }
         guard buildsForts, canPlacePill, let fort = fortBase(near: tankTile),
               let nearest = world.nearestSafeFriendlyBase(to: tankTile) else { return nil }
         func isOpen(_ base: BaseInfo) -> Bool {
@@ -229,9 +229,9 @@ extension TravisBrain {
     /// or nil when the fort has its pillboxes or no such pillbox is ready to
     /// attack. No other hostile pillbox may cover it, so that one sortie at a
     /// time takes it.
-    func fortPillTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+    func fortPillTarget() -> PillInfo? {
         guard buildsForts, let fort = fortBase(near: tankTile), pillSpot(around: fort, fort: fort) != nil else { return nil }
-        return pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) { pill in
+        return pickTargetPill(includeLive: true) { pill in
             pill.armorLevel > 0 && pill.pos.floatDistance(to: fort.pos) <= self.fortPillReach
                 && self.world.pillsCovering(pill).isEmpty
         }
@@ -255,7 +255,7 @@ extension TravisBrain {
     /// by its owner. So a few shells make the pillbox fire fast at the enemy.
     /// It does not start while the tank is on or near the fire line of a
     /// friendly pillbox.
-    func considerAngeringPill(gameState: GSRobotGameState) {
+    func considerAngeringPill() {
         switch state {
         case .angeringPill, .escaping, .buildingBoat:
             return
@@ -264,7 +264,7 @@ extension TravisBrain {
         default:
             break
         }
-        guard buildsForts || !spikes.spots.isEmpty, gameState.tankhasboat == 0, gameState.tankshells > Int32(kLowShellsThreshold) + 3 else { return }
+        guard buildsForts || !spikes.spots.isEmpty, gameState.tankhasboat == 0, stocks.shells > Int32(kLowShellsThreshold) + 3 else { return }
         let tank = gameState.tankposition
         // An angry pillbox fires fast at the enemy tank, and its shells hit
         // each tank on the way.
@@ -285,7 +285,7 @@ extension TravisBrain {
 
     /// Stands and shoots the friendly pillbox until it fires fast, the enemy
     /// tank leaves its range, or the time is over.
-    func handleAngeringPill(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleAngeringPill(cmd: GSRobotCommandState) {
         guard case .angeringPill(let number, let startTick) = state, let pill = world.pill(number: number), pill.ownership == .friendly else {
             endAngeringPill()
             return
@@ -293,7 +293,7 @@ extension TravisBrain {
         let enemyNear = world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) <= WorldModel.pillRange + 1 }
         let onFireLine = world.isOnFireLine(gameState.tankposition)
         if pillHeat.fireInterval(of: pill.number) <= angryInterval || !enemyNear || pill.armorLevel < angryMinArmour
-            || tickCount - startTick > angryTimeout || gameState.tankshells <= Int32(kLowShellsThreshold) || onFireLine {
+            || tickCount - startTick > angryTimeout || stocks.shells <= Int32(kLowShellsThreshold) || onFireLine {
             if onFireLine {
                 NSLog("[Brain] The tank is on the fire line of pillbox %d — stop making it angry", pill.number)
             }
@@ -335,10 +335,10 @@ extension TravisBrain {
     /// stands on it and waits. The shells of the pillbox hit each tank on the
     /// way to the enemy. A tank that needs to refuel stays on its base: a
     /// retreat chooses a base that is off the fire lines when one is near.
-    func considerLeavingFireLine(gameState: GSRobotGameState, tankTile: TilePos) {
+    func considerLeavingFireLine() {
         guard isWaitingState, gameState.tankhasboat == 0, gameState.tankspeed < 1.0,
               world.isOnFireLine(gameState.tankposition),
-              !(state.kind == .refueling && shouldRetreat(gameState: gameState)),
+              !(state.kind == .refueling && shouldRetreat()),
               let safe = world.nearestSafeTile(from: tankTile) else { return }
         NSLog("[Brain] The tank waits on the fire line of a friendly pillbox — moving to (%d, %d)", safe.x, safe.y)
         planPathToTarget(from: tankTile, to: safe)
@@ -390,11 +390,11 @@ extension TravisBrain {
     /// when there is none or the moat is done. The base must be a fort
     /// base: two friendly pillboxes or more cover it. The tile is out of the
     /// tank's way, and the tank can shoot it from the base.
-    func moatSpot(around base: BaseInfo, gameState: GSRobotGameState) -> TilePos? {
+    func moatSpot(around base: BaseInfo) -> TilePos? {
         let limit = Int(Parameters.forts.fortMoat)
         guard limit > 0, fortWork.moat.dug + fortWork.moat.mined.count < limit, world.hasOpponents,
-              gameState.tankmines >= Int32(kMaxMines / 2), gameState.tankshells >= Int32(kMaxShells / 2),
-              gameState.builderstate == 1,
+              stocks.mines >= Int32(kMaxMines / 2), stocks.shells >= Int32(kMaxShells / 2),
+              gameState.builder == .inTank,
               world.pills.filter({ $0.ownership == .friendly && $0.armorLevel > 0
                   && $0.pos.floatDistance(to: base.pos) <= WorldModel.pillRange }).count >= 2 else { return nil }
         let position = gameState.tankposition
@@ -430,12 +430,12 @@ extension TravisBrain {
     /// Shoots a moat mine near `base` while the tank waits on it, with the
     /// builder in the tank, away from the blast. A mine that is gone counts
     /// as dug when a crater or river is left.
-    func shootMoatMine(near base: BaseInfo, cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func shootMoatMine(near base: BaseInfo, cmd: GSRobotCommandState) {
         for tile in fortWork.moat.mined where !BuilderHazards.isMined(world.tile(at: tile)) {
             if let order = fortWork.moat.ordered[tile] {
                 // The builder may still be on its way: it fails only after a
                 // while.
-                guard tickCount - order > moatMineTimeout, gameState.builderstate == 1 else { continue }
+                guard tickCount - order > moatMineTimeout, gameState.builder == .inTank else { continue }
                 NSLog("[Brain] The builder did not mine (%d, %d) for the moat", tile.x, tile.y)
                 fortWork.moat.ordered[tile] = nil
                 fortWork.moat.mined.remove(tile)
@@ -454,8 +454,8 @@ extension TravisBrain {
         // The tank shoots only when no mine of the row waits for the builder,
         // and the builder is in the tank. The time for a shot counts only
         // the steps in which the tank can fire.
-        guard fortWork.moat.ordered.isEmpty, tankTile == base.pos, gameState.builderstate == 1,
-              gameState.tankshells > Int32(kLowShellsThreshold), cmd.fire == false, fortWork.wallWork == nil else {
+        guard fortWork.moat.ordered.isEmpty, tankTile == base.pos, gameState.builder == .inTank,
+              stocks.shells > Int32(kLowShellsThreshold), cmd.fire == false, fortWork.wallWork == nil else {
             if let shot = fortWork.moat.shot { fortWork.moat.shot = (shot.tile, shot.startTick + 1) }
             return
         }
@@ -469,7 +469,7 @@ extension TravisBrain {
         // The tank shoots when the row is long enough, or when no tile is
         // left to add to it.
         if fortWork.moat.shot == nil, fortWork.moat.mined.count < Self.moatRowLength,
-           moatSpot(around: base, gameState: gameState) != nil { return }
+           moatSpot(around: base) != nil { return }
         guard let tile = fortWork.moat.shot?.tile ?? fortWork.moat.mined.min(by: {
             $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile)
         }) else { return }

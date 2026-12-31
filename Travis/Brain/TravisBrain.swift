@@ -94,6 +94,12 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     var baseContests = BaseContestWatch()
     /// The stocks of the tank on this step.
     var stocks = TankStocks()
+    /// The state of the game on this step. Its pointers are valid only while the
+    /// step runs.
+    var gameState = GSRobotGameState()
+    /// The tile of the tank on this step. While the tank is dead, this is the
+    /// tile of its last step.
+    var tankTile = TilePos(x: -1, y: -1)
     /// The work on the forts of the player.
     var fortWork = FortWork()
     /// The spikes and forward pillboxes.
@@ -223,48 +229,51 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         return GS_ROBOT_CURRENT_INTERFACE_VERSION
     }
 
-    public func stepXBoloRobot(with gameState: GSRobotGameState) -> GSRobotCommandState {
+    public func stepXBoloRobot(with newState: GSRobotGameState) -> GSRobotCommandState {
+        gameState = newState
         let cmd = GSRobotCommandState()
         tickCount += 1
-        acceptAllianceRequests(gameState: gameState, cmd: cmd)
+        acceptAllianceRequests(cmd: cmd)
 
         // A tank with 0 armour is still alive: the next hit kills it. So the
         // check is `tankalive`, not the armour.
         guard gameState.tankalive else {
-            noteDeath(gameState: gameState)
+            noteDeath()
             return cmd
         }
-        noteSpawnAndBuilder(gameState: gameState)
+        stocks = TankStocks(shells: gameState.tankshells, trees: gameState.tanktrees, pills: gameState.tankpillcount,
+                            armour: gameState.tankarmor, mines: gameState.tankmines)
+        noteSpawnAndBuilder()
 
         let stateBefore = state
-        let tankTile = tilePosFromVec2f(gameState.tankposition)
-        observeGame(gameState: gameState)
-        noteBoatChange(gameState: gameState)
-        observeSurroundings(gameState: gameState, tankTile: tankTile)
-        abandonGoalWhenLost(gameState: gameState, tankTile: tankTile)
+        tankTile = tilePosFromVec2f(gameState.tankposition)
+        observeGame()
+        noteBoatChange()
+        observeSurroundings()
+        abandonGoalWhenLost()
         lastTankTile = tankTile
-        updateRefuelsByDeath(tankTile: tankTile)
+        updateRefuelsByDeath()
 
         // The goal of the last step goes on, unless something more urgent
         // happened.
-        considerSupplies(gameState: gameState, tankTile: tankTile)
-        considerLeavingFireInBoat(gameState: gameState, tankTile: tankTile)
-        considerFight(gameState: gameState)
-        considerAngeringPill(gameState: gameState)
-        considerLeavingFireLine(gameState: gameState, tankTile: tankTile)
-        considerDefending(gameState: gameState, tankTile: tankTile)
-        considerFetchingBuilder(gameState: gameState, tankTile: tankTile)
-        considerShootingBuilder(gameState: gameState, tankTile: tankTile)
-        considerLandingWork(gameState: gameState, tankTile: tankTile)
-        considerBaseOnTheWay(tankTile: tankTile)
-        noteSlowGroundOffPath(gameState: gameState, tankTile: tankTile)
+        considerSupplies()
+        considerLeavingFireInBoat()
+        considerFight()
+        considerAngeringPill()
+        considerLeavingFireLine()
+        considerDefending()
+        considerFetchingBuilder()
+        considerShootingBuilder()
+        considerLandingWork()
+        considerBaseOnTheWay()
+        noteSlowGroundOffPath()
 
-        runState(cmd: cmd, gameState: gameState, tankTile: tankTile)
-        completeCommands(cmd: cmd, gameState: gameState, tankTile: tankTile)
+        runState(cmd: cmd)
+        completeCommands(cmd: cmd)
 
-        startTreesBeforePillAttack(from: stateBefore, gameState: gameState, tankTile: tankTile)
-        applyForcedGoal(tankTile: tankTile, gameState: gameState)
-        recordDecision(from: stateBefore, gameState: gameState, tankTile: tankTile)
+        startTreesBeforePillAttack(from: stateBefore)
+        applyForcedGoal()
+        recordDecision(from: stateBefore)
         return cmd
     }
 

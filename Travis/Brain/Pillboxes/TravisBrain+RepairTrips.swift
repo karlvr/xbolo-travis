@@ -37,18 +37,18 @@ extension TravisBrain {
     /// less within `repairTripDistance` tiles and out of the builder's
     /// reach. Throws when there is none, or when the tank lacks trees or its
     /// builder. Each pillbox gets one drive a minute at most.
-    func repairTripTarget(tankTile: TilePos, gameState: GSRobotGameState) throws(GoalSkip) -> PillInfo {
+    func repairTripTarget() throws(GoalSkip) -> PillInfo {
         guard repairTripDistance > 0 else { throw .off }
-        guard gameState.builderstate == 1 else { throw GoalSkip("the builder is out") }
+        guard gameState.builder == .inTank else { throw GoalSkip("the builder is out") }
         let target = world.pills
             .filter { $0.ownership == .friendly && $0.armorLevel <= repairTripArmour && !isRetrieving($0.number)
                 && $0.pos.floatDistance(to: tankTile) <= repairTripDistance
                 && distance($0.pos.vec2f, gameState.tankposition) > builderReach
                 && !repairs.paused.isPaused($0.number, at: tickCount)
-                && winsRepairRace(for: $0, gameState: gameState) }
+                && winsRepairRace(for: $0) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
         guard let target else { throw GoalSkip("no badly damaged friendly pillbox to drive to") }
-        guard hasTrees(1, for: .repairTrip, gameState: gameState) else { throw GoalSkip("no trees for the repair") }
+        guard hasTrees(1, for: .repairTrip) else { throw GoalSkip("no trees for the repair") }
         return target
     }
 
@@ -57,7 +57,7 @@ extension TravisBrain {
     /// when the player sees no enemy tank. The tank drives at about 2 tiles
     /// a second, an enemy tank at grass speed, and each shell takes one
     /// armour off the pillbox, about 3 shells a second.
-    func winsRepairRace(for pill: PillInfo, gameState: GSRobotGameState) -> Bool {
+    func winsRepairRace(for pill: PillInfo) -> Bool {
         let ours = distance(pill.pos.vec2f, gameState.tankposition) / 2.0
         let theirs = world.enemyTanks
             .map { distance($0.position, pill.pos.vec2f) / kGrassMaxSpeed + Float(pill.armorLevel) / 3 }
@@ -73,10 +73,10 @@ extension TravisBrain {
     /// Drives toward the damaged pillbox until the builder can reach
     /// it, and sends the builder to repair it. The drive ends when the
     /// pillbox is repaired or lost, or after 30 seconds.
-    func handleRepairingPill(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleRepairingPill(cmd: GSRobotCommandState) {
         guard case .repairingPill(let number, let startTick) = state, let pill = world.pill(number: number), pill.ownership == .friendly,
               pill.armorLevel <= repairTripArmour, tickCount - startTick <= repairTripSteps,
-              hasTrees(1, for: .repairTripEnd, gameState: gameState) else {
+              hasTrees(1, for: .repairTripEnd) else {
             state = .scanning
             return
         }
@@ -88,7 +88,7 @@ extension TravisBrain {
             state = .scanning
             return
         }
-        if distance(pill.pos.vec2f, gameState.tankposition) <= builderReach - 1, gameState.builderstate == 1,
+        if distance(pill.pos.vec2f, gameState.tankposition) <= builderReach - 1, gameState.builder == .inTank,
            builderIsSafe(at: pill.pos), world.builderCanWalk(from: gameState.tankposition, to: pill.pos) {
             NSLog("[Brain] Builder: repair pillbox %d at (%d, %d)", pill.number, pill.pos.x, pill.pos.y)
             cmd.sendBuilder(.BUILDERPILL, to: pill.pos)

@@ -180,7 +180,7 @@ extension TravisBrain {
     /// has nothing more to give, the tank goes on if it has enough for its
     /// next goal, else it goes to another base when that serves it better,
     /// else it stays: a tank that is too weak to act has nowhere better.
-    func decision(onBase base: BaseInfo, tankTile: TilePos) -> RefuelDecision {
+    func decision(onBase base: BaseInfo) -> RefuelDecision {
         let planner = refuelPlanner()
         let needs = planner.needs
         let here = stocksOf(base, at: gameTick)

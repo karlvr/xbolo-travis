@@ -46,12 +46,12 @@ extension TravisBrain {
     /// base. The spike tile is in the range of a pillbox
     /// from the enemy base, the live enemy pillbox is on the line from the
     /// tile to the base, and the builder can put a pillbox there.
-    func spikePlan(tankTile: TilePos, gameState: GSRobotGameState) throws(GoalSkip) -> SpikePlan {
+    func spikePlan() throws(GoalSkip) -> SpikePlan {
         guard Parameters.goals.spikePills else { throw .off }
         guard keepsSpikePill else { throw GoalSkip("no opponent, or the home needs its pillboxes first") }
-        guard gameState.tankpillcount > 0 else { throw GoalSkip("no spare pillbox") }
-        guard gameState.tanktrees >= pillTrees else { throw GoalSkip("too few trees to put a pillbox down") }
-        guard gameState.builderstate == 1 else { throw GoalSkip("the builder is out") }
+        guard stocks.pills > 0 else { throw GoalSkip("no spare pillbox") }
+        guard stocks.trees >= pillTrees else { throw GoalSkip("too few trees to put a pillbox down") }
+        guard gameState.builder == .inTank else { throw GoalSkip("the builder is out") }
         let reach = WorldModel.pillRange - 0.5
         var best: (plan: SpikePlan, cost: Float)?
         for base in world.hostileBases {
@@ -68,7 +68,7 @@ extension TravisBrain {
                           !world.pills.contains(where: { $0.pos == spot }),
                           Self.distanceToSegment(pill.pos.vec2f, from: spot.vec2f, to: base.pos.vec2f) <= 0.45
                     else { continue }
-                    guard let stand = spikeStand(for: spot, tankTile: tankTile) else { continue }
+                    guard let stand = spikeStand(for: spot) else { continue }
                     let cost = stand.floatDistance(to: tankTile)
                     if best == nil || cost < best!.cost {
                         best = (SpikePlan(target: pill.number, base: base.pos, spot: spot, stand: stand,
@@ -95,7 +95,7 @@ extension TravisBrain {
     /// Returns the tile nearest the tank, outside the range of every hostile
     /// pillbox, from which the builder can walk in a straight line to
     /// `spot`, or nil when there is none.
-    func spikeStand(for spot: TilePos, tankTile: TilePos) -> TilePos? {
+    func spikeStand(for spot: TilePos) -> TilePos? {
         let reach = Int(spikeWalk)
         var best: (tile: TilePos, cost: Float)?
         for dy in -reach...reach {
@@ -133,7 +133,7 @@ extension TravisBrain {
     /// Drives the tank near the spike tile and sends the builder to put the
     /// pillbox down. The spike ends when the pillbox stands, when the target
     /// pillbox or the base is gone, or when the time is over.
-    func handleSpiking(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleSpiking(cmd: GSRobotCommandState) {
         guard case .spiking(let plan) = state else { return }
         if world.pills.contains(where: { $0.pos == plan.spot && $0.ownership == .friendly }) {
             if let target = plan.target {
@@ -152,14 +152,14 @@ extension TravisBrain {
             world.pill(number: number).map { $0.ownership == .hostile && $0.armorLevel > 0 } ?? false
         } ?? true
         guard targetStands, world.base(at: plan.base)?.ownership == .hostile, tickCount - plan.startTick <= spikeSteps,
-              gameState.tankpillcount > 0 else {
+              stocks.pills > 0 else {
             NSLog("[Brain] Spike at (%d, %d) ends without a pillbox", plan.spot.x, plan.spot.y)
             spikes.failedSpots.pause(plan.spot, for: spikeRetrySteps, at: tickCount)
             endSpike()
             return
         }
         // The builder is out: the tank waits for it.
-        guard gameState.builderstate == 1 else {
+        guard gameState.builder == .inTank else {
             cmd.decelerate = true
             return
         }
@@ -169,7 +169,7 @@ extension TravisBrain {
            world.builderCanWalk(from: gameState.tankposition, to: plan.spot) {
             NSLog("[Brain] Builder: forward pillbox at (%d, %d) for the base at (%d, %d)", plan.spot.x, plan.spot.y,
                   plan.base.x, plan.base.y)
-            builderJob = .pill(spot: plan.spot, pillCount: gameState.tankpillcount)
+            builderJob = .pill(spot: plan.spot, pillCount: stocks.pills)
             cmd.sendBuilder(.BUILDERPILL, to: plan.spot)
             cmd.decelerate = true
             return

@@ -66,7 +66,7 @@ extension TravisBrain {
     /// threatened base comes before any pillbox, and among bases or
     /// pillboxes the nearest to the tank comes first. The player sees enemy
     /// tanks near its own tank and near its pillboxes.
-    func threatenedAsset(gameState: GSRobotGameState, tankTile: TilePos) -> (defence: Defence, enemy: Threat)? {
+    func threatenedAsset() -> (defence: Defence, enemy: Threat)? {
         let tank = gameState.tankposition
         func nearestEnemy(to tile: TilePos) -> Threat? {
             if let enemy = world.enemyTanks
@@ -88,11 +88,11 @@ extension TravisBrain {
             .filter { $0.ownership == .friendly && $0.armorLevel > 0 && distance(tank, $0.pos.vec2f) <= defendReach }
             .sorted { distance(tank, $0.pos.vec2f) < distance(tank, $1.pos.vec2f) }
         for pill in pills {
-            if let enemy = nearestEnemy(to: pill.pos), let stand = standTile(near: pill.pos, tankTile: tankTile) {
+            if let enemy = nearestEnemy(to: pill.pos), let stand = standTile(near: pill.pos) {
                 return (Defence(asset: .pill(number: pill.number), anchor: pill.pos, stand: stand, threatTick: tickCount), enemy)
             }
         }
-        return signThreat(tankTile: tankTile)
+        return signThreat()
     }
 
     /// The distance in tiles from the tank within which it drives home for
@@ -108,7 +108,7 @@ extension TravisBrain {
     /// friendly pillboxes cover it, and the more slow ground lies round it,
     /// the more signs it takes (`homeDefence`). Signs from before the last
     /// visit of the tank do not count.
-    func signThreat(tankTile: TilePos) -> (defence: Defence, enemy: Threat)? {
+    func signThreat() -> (defence: Defence, enemy: Threat)? {
         let weight = Parameters.forts.homeDefence
         guard weight > 0, world.hasOpponents else { return nil }
         let pills = world.pills
@@ -121,7 +121,7 @@ extension TravisBrain {
             }.count
             let pressure = attackWatch.pressure(on: pill.number)
             guard pressure >= weight * Float(max(near, 1)) * (1 + slowGroundShare(around: pill.pos)),
-                  let stand = standTile(near: pill.pos, tankTile: tankTile),
+                  let stand = standTile(near: pill.pos),
                   let sign = attackWatch.signs.last(where: { $0.pill == pill.number }) else { continue }
             var defence = Defence(asset: .pill(number: pill.number), anchor: pill.pos, stand: stand, threatTick: tickCount)
             defence.isSign = true
@@ -172,7 +172,7 @@ extension TravisBrain {
 
     /// Returns the free land tile within 2 tiles of `anchor` that is nearest
     /// to `tankTile`: not water, a wall, forest, a base or a pillbox.
-    private func standTile(near anchor: TilePos, tankTile: TilePos) -> TilePos? {
+    private func standTile(near anchor: TilePos) -> TilePos? {
         var best: TilePos?
         for dy in -2...2 {
             for dx in -2...2 where dx != 0 || dy != 0 {
@@ -191,14 +191,14 @@ extension TravisBrain {
     /// tank threatens, from a state in which the tank works towards a goal of
     /// its own. The tank needs `defendMinArmour` armour and some shells. A tank
     /// that refuels on another base needs the armour to start a fight.
-    func considerDefending(gameState: GSRobotGameState, tankTile: TilePos) {
+    func considerDefending() {
         switch state {
         case .scanning, .exploring, .navigatingToBase, .attackingBase, .gettingTrees, .buildingBoat:
             break
         case .attackingPill:
             guard !state.isUnderPillFire, !isOnSiege else { return }
         case .refueling:
-            guard gameState.tankarmor >= fightMinArmour else { return }
+            guard stocks.armour >= fightMinArmour else { return }
         case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .repairingPill, .spiking, .landingWork, .defending:
             return
         case .shootingBuilder:
@@ -206,8 +206,8 @@ extension TravisBrain {
             // from there would hand the tank back and forth.
             return
         }
-        guard gameState.tankarmor >= defendMinArmour, gameState.tankshells > Int32(kLowShellsThreshold),
-              let threat = threatenedAsset(gameState: gameState, tankTile: tankTile),
+        guard stocks.armour >= defendMinArmour, stocks.shells > Int32(kLowShellsThreshold),
+              let threat = threatenedAsset(),
               !(state.kind == .refueling && threat.defence.stand == state.refuelBase?.pos),
               planPathToTarget(from: tankTile, to: threat.defence.stand) else { return }
         let what: String
@@ -245,7 +245,7 @@ extension TravisBrain {
     /// comes near starts as in other states. The defence ends when the asset
     /// is lost, or when no enemy tank has been near it for `defendHoldTicks`
     /// steps.
-    func handleDefending(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleDefending(cmd: GSRobotCommandState) {
         guard case .defending(var current) = state, stillHolds(current) else {
             NSLog("[Brain] The defended base or pillbox is lost")
             endDefence()
@@ -274,7 +274,7 @@ extension TravisBrain {
         }
         if tankTile == current.stand {
             cmd.decelerate = true
-            aimAtNearestEnemy(cmd: cmd, gameState: gameState)
+            aimAtNearestEnemy(cmd: cmd)
             return
         }
         // Near the stand tile, brake in time to stop on it.

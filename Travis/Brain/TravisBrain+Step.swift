@@ -24,10 +24,10 @@ extension TravisBrain {
     /// Prepares the brain for a new tank, on the first step after a death. The
     /// state machine must not run for a dead tank: its armour and its position
     /// are not valid.
-    func noteDeath(gameState: GSRobotGameState) {
+    func noteDeath() {
         if wasAlive {
             NSLog("[Brain] Tank died — resetting state")
-            NSLog("[Brain] Tank died carrying %d pillboxes and %d trees, builder state %d", stocks.pills, stocks.trees, builderWatch.lastState)
+            NSLog("[Brain] Tank died carrying %d pillboxes and %d trees, builder state %d", stocks.pills, stocks.trees, builderWatch.lastState.rawValue)
             NSLog("[Brain] Chase so far: %@ (hits on the tank: %d by tanks, %d by pillboxes, %d unknown)", chaseWatch.summary,
                   chaseWatch.hitCounts.tanks, chaseWatch.hitCounts.pillboxes, chaseWatch.hitCounts.unknown)
             DangerLog.shared?.recordDeath(tick: gameState.tick, armourBefore: lastArmour)
@@ -42,42 +42,40 @@ extension TravisBrain {
 
     /// Notes a new tank and the loss of the builder. Call this on each step of a
     /// live tank, before the other observations.
-    func noteSpawnAndBuilder(gameState: GSRobotGameState) {
+    func noteSpawnAndBuilder() {
         if !wasAlive {
             // The tank spawned here, at the start or after a death. Its
             // stocks now are those of a new tank.
-            deathRefuel.respawn.noteSpawn(at: tilePosFromVec2f(gameState.tankposition), shells: gameState.tankshells)
+            deathRefuel.respawn.noteSpawn(at: tilePosFromVec2f(gameState.tankposition), shells: stocks.shells)
             lastSpawnTick = tickCount
             if deathRefuel.respawn.lastSpawnShells != nil && deathRefuel.logged != deathRefuel.respawn.deathRefuels {
                 deathRefuel.logged = deathRefuel.respawn.deathRefuels
-                NSLog("[Brain] A new tank has %d shells, so a death %@ the tank", gameState.tankshells,
+                NSLog("[Brain] A new tank has %d shells, so a death %@ the tank", stocks.shells,
                       deathRefuel.respawn.deathRefuels ? "refuels" : "does not refuel")
             }
         }
-        if builderWatch.lastState != 0 && gameState.builderstate == 0 && wasAlive {
+        if builderWatch.lastState != .dead && gameState.builder == .dead && wasAlive {
             NSLog("[Brain] Builder lost")
-            noteOwnBuilderDeath(gameState: gameState)
+            noteOwnBuilderDeath()
         }
-        builderWatch.lastState = gameState.builderstate
+        builderWatch.lastState = gameState.builder
         wasAlive = true
     }
 
     /// Updates the world model and every tracker from the game state.
-    func observeGame(gameState: GSRobotGameState) {
+    func observeGame() {
         route.stepsSincePlan += 1
         let armourBefore = lastArmour
-        if gameState.tankarmor < lastArmour {
+        if stocks.armour < lastArmour {
             lastHitTick = gameState.tick
         }
-        lastArmour = gameState.tankarmor
-        stocks = TankStocks(shells: gameState.tankshells, trees: gameState.tanktrees, pills: gameState.tankpillcount,
-                            armour: gameState.tankarmor, mines: gameState.tankmines)
+        lastArmour = stocks.armour
         builderWatch.position = gameState.builderposition
         lastTankPosition = gameState.tankposition
         world.openBlockedTiles(at: tickCount)
 
         // Update world model
-        world.urgentCrossing = isUrgentCrossing(gameState: gameState)
+        world.urgentCrossing = isUrgentCrossing()
         world.update(from: gameState)
         gameTick = gameState.tick
         exploration.memory.noteView(from: tilePosFromVec2f(gameState.tankposition), at: tickCount)
@@ -88,14 +86,14 @@ extension TravisBrain {
             NSLog("[Brain] A shell flew on past a hostile base at tick %d — it has less than 5 armour", gameState.tick)
         }
         baseAttack.firedAt = nil
-        updateChaseWatch(gameState: gameState)
+        updateChaseWatch()
         for player in enemyWatch.update(gameState: gameState, enemies: world.enemyTanks) {
             NSLog("[Brain] Hit the tank of player %d: about %.0f armour left", player,
                   enemyWatch.armour(of: player, at: gameState.tick))
         }
         threatWatch.update(world: world, tank: gameState.tankposition, step: tickCount)
         posture = Posture.choose(hasOpponents: world.hasOpponents, threats: threatWatch,
-                                 carriedPills: Int(gameState.tankpillcount), at: tickCount,
+                                 carriedPills: Int(stocks.pills), at: tickCount,
                                  alwaysAttrition: PlayStyle.current.alwaysBuildsForts)
         world.risk = posture.risk
         pillHeat.update(pills: world.pills, tick: gameState.tick)
@@ -116,7 +114,7 @@ extension TravisBrain {
 
     /// Searches for a new path when the tank got or lost a boat, because the cost
     /// of water changes.
-    func noteBoatChange(gameState: GSRobotGameState) {
+    func noteBoatChange() {
         let currentHasBoat = gameState.tankhasboat != 0
         if currentHasBoat != lastHadBoat {
             NSLog("[Brain] Boat status changed: %@", currentHasBoat ? "got boat" : "lost boat")
@@ -132,7 +130,7 @@ extension TravisBrain {
 
     /// Notes the drives of the tanks, the forest that enemies cut, and the dangers
     /// to the builder.
-    func observeSurroundings(gameState: GSRobotGameState, tankTile: TilePos) {
+    func observeSurroundings() {
         traffic.record(tankTile, onFoot: gameState.tankhasboat == 0)
         if tickCount % 10 == 0 { attackWatch.update(world: world, tick: tickCount) }
         for enemy in world.enemyTanks {
@@ -147,7 +145,7 @@ extension TravisBrain {
 
     /// Goes back to scanning when the tank is at another place than its goal
     /// assumes, or when it drives but does not move.
-    func abandonGoalWhenLost(gameState: GSRobotGameState, tankTile: TilePos) {
+    func abandonGoalWhenLost() {
         // Detect respawn: tank teleported far away (spawned at a new location).
         let teleported = lastTankTile.x >= 0
             && (abs(tankTile.x - lastTankTile.x) > 5 || abs(tankTile.y - lastTankTile.y) > 5)
@@ -207,29 +205,29 @@ extension TravisBrain {
     /// Weighs a retreat against the current goal, and starts a retreat or a pickup
     /// before it. Under the fire of a pillbox, the attack ends the fight itself: a
     /// turn away costs more armour.
-    func considerSupplies(gameState: GSRobotGameState, tankTile: TilePos) {
+    func considerSupplies() {
         let underPillFire = state.isUnderPillFire
-        fightOrFlight = makeFightOrFlight(gameState: gameState, tankTile: tankTile)
+        fightOrFlight = makeFightOrFlight()
         if let log = FlightLog.shared {
             log.explore(&fightOrFlight, override: &flightOverride, tick: gameState.tick, player: Int(gameState.playernumber))
             log.record(fightOrFlight, tick: gameState.tick, player: Int(gameState.playernumber), state: "\(state.kind)")
         }
-        if let pill = pickupBeforeRefuel(gameState: gameState, tankTile: tankTile) {
+        if let pill = pickupBeforeRefuel() {
             if state.pillAttack?.pill != pill.number {
-                NSLog("[Brain] Picking up the dead pillbox %d before the refuel, with %d armour", pill.number, gameState.tankarmor)
+                NSLog("[Brain] Picking up the dead pillbox %d before the refuel, with %d armour", pill.number, stocks.armour)
                 noteRule("pickupBeforeRefuel")
                 startPillAttack(pill)
             }
-        } else if shouldRetreat(gameState: gameState) && state.kind != .retreatingToRefuel && state.kind != .refueling && !underPillFire
+        } else if shouldRetreat() && state.kind != .retreatingToRefuel && state.kind != .refueling && !underPillFire
             && fightOrFlight.advice != .fight && !finishesWeakPill && !isOnShelterTrip {
-            transitionToRetreat(tankTile: tankTile)
+            transitionToRetreat()
         }
     }
 
     /// Leaves the range of a hot pillbox when the tank is in a boat. One hit sinks
     /// the boat, and the tank drowns. A calm pillbox fires so seldom that a boat
     /// can pass it.
-    func considerLeavingFireInBoat(gameState: GSRobotGameState, tankTile: TilePos) {
+    func considerLeavingFireInBoat() {
         let hotPillFires = world.pillsThreatening(tankTile).contains {
             pillHeat.fireInterval(of: $0.number) < PillHeatTracker.calmInterval
         }
@@ -242,59 +240,59 @@ extension TravisBrain {
     }
 
     /// Runs the handler of the current state.
-    func runState(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func runState(cmd: GSRobotCommandState) {
         switch state {
         case .scanning:
-            handleScanning(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleScanning(cmd: cmd)
         case .navigatingToBase:
-            handleNavigating(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleNavigating(cmd: cmd)
         case .attackingBase:
-            handleAttacking(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleAttacking(cmd: cmd)
         case .retreatingToRefuel:
-            handleRetreating(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleRetreating(cmd: cmd)
         case .refueling:
-            handleRefueling(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleRefueling(cmd: cmd)
         case .exploring:
-            handleExploring(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleExploring(cmd: cmd)
         case .escaping:
-            handleEscaping(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleEscaping(cmd: cmd)
         case .attackingPill:
-            handleAttackingPill(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleAttackingPill(cmd: cmd)
         case .fightingTank:
-            handleFightingTank(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleFightingTank(cmd: cmd)
         case .buildingBoat:
-            handleBuildingBoat(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleBuildingBoat(cmd: cmd)
         case .angeringPill:
-            handleAngeringPill(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleAngeringPill(cmd: cmd)
         case .fetchingBuilder:
-            handleFetchingBuilder(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleFetchingBuilder(cmd: cmd)
         case .repairingPill:
-            handleRepairingPill(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleRepairingPill(cmd: cmd)
         case .spiking:
-            handleSpiking(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleSpiking(cmd: cmd)
         case .landingWork:
-            handleLandingWork(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleLandingWork(cmd: cmd)
         case .gettingTrees:
-            handleGettingTrees(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleGettingTrees(cmd: cmd)
         case .defending:
-            handleDefending(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleDefending(cmd: cmd)
         case .shootingBuilder:
-            handleShootingBuilder(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            handleShootingBuilder(cmd: cmd)
         }
     }
 
     /// Adds the commands that do not depend on the state: the shots at enemy tanks
     /// in the line of fire, the work of the builder and the dodge of shells.
-    func completeCommands(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func completeCommands(cmd: GSRobotCommandState) {
         // Fire at an enemy tank in the line of fire, in any state. The fight
         // controller fires in a fight, and a shot at a builder needs its own
         // gun range.
         if state.kind != .fightingTank && state.kind != .shootingBuilder {
-            fireAtEnemyInLine(cmd: cmd, gameState: gameState)
+            fireAtEnemyInLine(cmd: cmd)
         }
 
-        waitForBuilder(cmd: cmd, gameState: gameState, tankTile: tankTile)
-        useBuilder(cmd: cmd, gameState: gameState, tankTile: tankTile)
+        waitForBuilder(cmd: cmd)
+        useBuilder(cmd: cmd)
 
         // With no goal, stop: the tank keeps its speed until it brakes, and
         // it can coast into the sea.
@@ -306,7 +304,7 @@ extension TravisBrain {
         // the tank faces the pillbox, and a change of speed does not help. The
         // fight controller dodges in a fight.
         if state.kind != .fightingTank && !state.isUnderPillFire && !standsForRefuel {
-            applyShellDodging(cmd: cmd, gameState: gameState)
+            applyShellDodging(cmd: cmd)
         }
 
         // A shell can kill the tank's own builder.

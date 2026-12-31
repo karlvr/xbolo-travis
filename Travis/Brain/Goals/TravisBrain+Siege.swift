@@ -7,7 +7,7 @@ extension TravisBrain {
     /// that the tank attacked last, when the siege rule is on
     /// (`Parameters.goals.besiegePills`), an enemy is in the game, and the tank
     /// may attack the pillbox again now. Throws otherwise.
-    func besiegedPill(tankTile: TilePos) throws(GoalSkip) -> PillInfo {
+    func besiegedPill() throws(GoalSkip) -> PillInfo {
         guard Parameters.goals.besiegePills else { throw .off }
         guard world.hasOpponents,
               let number = pillMemory.lastAttacked, let pill = world.pill(number: number),

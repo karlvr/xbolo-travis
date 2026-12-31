@@ -21,24 +21,23 @@ extension TravisBrain {
     /// trees. Walls and roads for the take use trees, and the forest near a
     /// pillbox is often in its range. After the trip, the brain chooses its
     /// goal again.
-    func startLivePillAttack(_ pill: PillInfo, gameState: GSRobotGameState, tankTile: TilePos) {
+    func startLivePillAttack(_ pill: PillInfo) {
         let stock = Int32(Parameters.trees.pillTreeStock)
         if Parameters.trees.treesBeforeAllPills {
             // `startTreesBeforePillAttack` gets the trees after the scan.
             startPillAttack(pill)
             return
         }
-        if stock > 0, pill.armorLevel > 0, gameState.tanktrees < stock, Parameters.trees.treeDetourTiles > 0 {
+        if stock > 0, pill.armorLevel > 0, stocks.trees < stock, Parameters.trees.treeDetourTiles > 0 {
             startPillAttack(pill)
-            if startTreeTripOnTheWay(to: pill, needed: stock, gameState: gameState, tankTile: tankTile) {
+            if startTreeTripOnTheWay(to: pill, needed: stock) {
                 noteRule("treesOnTheWay")
             }
             return
         }
-        if stock > 0, pill.armorLevel > 0, gameState.tanktrees < stock,
-           startTreeTrip(needed: stock, resumesPillAttack: false, toward: pill.pos, gameState: gameState,
-                         tankTile: tankTile) {
-            NSLog("[Brain] Trees for pillbox %d first: %d trees", pill.number, gameState.tanktrees)
+        if stock > 0, pill.armorLevel > 0, stocks.trees < stock,
+           startTreeTrip(needed: stock, resumesPillAttack: false, toward: pill.pos) {
+            NSLog("[Brain] Trees for pillbox %d first: %d trees", pill.number, stocks.trees)
             noteRule("treesForPill")
             return
         }
@@ -52,18 +51,17 @@ extension TravisBrain {
     /// goes only to forest on the way (`startTreeTripOnTheWay`), else to the
     /// nearest safe forest toward the pillbox. After the trip the attack
     /// goes on. Without a trip the attack starts at once.
-    func startTreesBeforePillAttack(from stateBefore: BrainState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func startTreesBeforePillAttack(from stateBefore: BrainState) {
         let stock = Int32(Parameters.trees.pillTreeStock)
         guard Parameters.trees.treesBeforeAllPills, stock > 0, stateBefore.kind == .scanning,
-              gameState.tanktrees < stock, let attack = state.pillAttack, attack.take == nil,
+              stocks.trees < stock, let attack = state.pillAttack, attack.take == nil,
               let pill = world.pills.first(where: { $0.number == attack.pill }), pill.armorLevel > 0 else { return }
         if Parameters.trees.treeDetourTiles > 0 {
-            if startTreeTripOnTheWay(to: pill, needed: stock, gameState: gameState, tankTile: tankTile) {
+            if startTreeTripOnTheWay(to: pill, needed: stock) {
                 noteRule("treesOnTheWay")
             }
-        } else if startTreeTrip(needed: stock, resumesPillAttack: true, toward: pill.pos, gameState: gameState,
-                                tankTile: tankTile) {
-            NSLog("[Brain] Trees for pillbox %d first: %d trees", pill.number, gameState.tanktrees)
+        } else if startTreeTrip(needed: stock, resumesPillAttack: true, toward: pill.pos) {
+            NSLog("[Brain] Trees for pillbox %d first: %d trees", pill.number, stocks.trees)
             noteRule("treesForPill")
         }
     }
@@ -76,9 +74,8 @@ extension TravisBrain {
     /// when the trip started. It does not start while the builder is out, in
     /// a boat, in the range of a hostile pillbox, or soon after a trip that
     /// failed.
-    func startTreeTripOnTheWay(to pill: PillInfo, needed: Int32, gameState: GSRobotGameState,
-                               tankTile: TilePos) -> Bool {
-        guard tickCount >= treeSupply.tripBlockedUntil, gameState.builderstate == 1, gameState.tankhasboat == 0,
+    func startTreeTripOnTheWay(to pill: PillInfo, needed: Int32) -> Bool {
+        guard tickCount >= treeSupply.tripBlockedUntil, gameState.builder == .inTank, gameState.tankhasboat == 0,
               world.pillsThreatening(tankTile).isEmpty else { return false }
         let detour = Parameters.trees.treeDetourTiles
         let direct = pill.pos.floatDistance(to: tankTile)
@@ -97,7 +94,7 @@ extension TravisBrain {
             guard planPathToTarget(from: tankTile, to: forest), let path = route.path,
                   path.totalCost <= treeTripMaxCost else { continue }
             NSLog("[Brain] Trees at (%d, %d) on the way to pillbox %d: %.1f tiles more, has %d trees", forest.x, forest.y,
-                  pill.number, added(forest), gameState.tanktrees)
+                  pill.number, added(forest), stocks.trees)
             state = .gettingTrees(TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, passingTreeTarget)),
                                            neededTrees: needed, startTick: tickCount, pausedAttack: state.pillAttack))
             return true
@@ -109,10 +106,10 @@ extension TravisBrain {
     /// Returns the live pillbox to attack before a raid because it stands
     /// within `Parameters.goals.homePillTiles` tiles of a friendly base, or
     /// nil. The choice among those pillboxes is that of `pickTargetPill`.
-    func homePill(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+    func homePill() -> PillInfo? {
         let reach = Parameters.goals.homePillTiles
         guard reach > 0, world.hasOpponents else { return nil }
-        return pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) { pill in
+        return pickTargetPill(includeLive: true) { pill in
             pill.armorLevel > 0 && world.friendlyBases.contains { $0.pos.floatDistance(to: pill.pos) <= reach }
         }
     }
@@ -164,9 +161,9 @@ extension TravisBrain {
     /// swamp, rubble or forest that the builder can walk to safely, the one
     /// nearest to the tank. The tank does not mine a base that it raids now,
     /// and needs a mine to lay.
-    func enemyBaseMineSpot(gameState: GSRobotGameState) -> TilePos? {
+    func enemyBaseMineSpot() -> TilePos? {
         let limit = Int(Parameters.forts.mineEnemyBases)
-        guard limit > 0, world.hasOpponents, gameState.tankmines > 0 else { return nil }
+        guard limit > 0, world.hasOpponents, stocks.mines > 0 else { return nil }
         let position = gameState.tankposition
         let minable: [GSTileType] = [.grassTile, .roadTile, .swampTile, .rubbleTile, .forestTile]
         // The base of a raid in progress becomes the player's own.

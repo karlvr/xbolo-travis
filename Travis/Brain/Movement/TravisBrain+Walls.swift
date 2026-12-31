@@ -88,11 +88,11 @@ extension TravisBrain {
 
     /// Follows `path` with the path `tolerance` of `SteeringController`. When a
     /// wall on the path is near, the tank stops and shoots it to rubble first.
-    func followPathBreakingWalls(_ path: PathResult, cmd: GSRobotCommandState, gameState: GSRobotGameState,
+    func followPathBreakingWalls(_ path: PathResult, cmd: GSRobotCommandState,
                                  tolerance: Float) {
-        if roadAhead(on: path, cmd: cmd, gameState: gameState) { return }
-        if shootMineAhead(on: path, cmd: cmd, gameState: gameState) { return }
-        if let wall = nextWall(on: path, gameState: gameState) {
+        if roadAhead(on: path, cmd: cmd) { return }
+        if shootMineAhead(on: path, cmd: cmd) { return }
+        if let wall = nextWall(on: path) {
             let dist = distance(gameState.tankposition, wall.vec2f)
             let clear = gameState.tankhasboat == 0 && world.shellPathIsClear(from: gameState.tankposition, to: wall)
             if Parameters.driving.driveThroughWalls {
@@ -105,7 +105,7 @@ extension TravisBrain {
                     groundWork.wallPressTick = tickCount
                 }
                 if clear && dist <= wallStopDistance && gameState.tankspeed < 0.3 {
-                    shoot(wall: wall, cmd: cmd, gameState: gameState)
+                    shoot(wall: wall, cmd: cmd)
                     return
                 }
                 applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: tolerance), cmd: cmd)
@@ -113,12 +113,12 @@ extension TravisBrain {
                     let aim = aiming.aimAtSolid(tile: wall, gameState: gameState)
                     cmd.gunup = aim.gunup
                     cmd.gundown = aim.gundown
-                    cmd.fire = aim.fire && countedShot(at: wall, gameState: gameState)
+                    cmd.fire = aim.fire && countedShot(at: wall)
                 }
                 return
             }
             if dist <= wallShootDistance && clear {
-                shoot(wall: wall, cmd: cmd, gameState: gameState)
+                shoot(wall: wall, cmd: cmd)
                 return
             }
         }
@@ -128,7 +128,7 @@ extension TravisBrain {
     /// Stops the tank, turns it toward `wall`, sets the gun range and fires
     /// when the gun points at the wall. Call this when a clear line of fire
     /// leads to `wall` and the tank is in range.
-    func shoot(wall: TilePos, cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+    func shoot(wall: TilePos, cmd: GSRobotCommandState) {
         let dist = distance(gameState.tankposition, wall.vec2f)
         cmd.decelerate = true
         let diff = normalizeAngle(angleTo(from: gameState.tankposition, to: wall.vec2f) - gameState.tankangle)
@@ -141,12 +141,12 @@ extension TravisBrain {
         let aim = aiming.aimAtSolid(tile: wall, gameState: gameState)
         cmd.gunup = aim.gunup
         cmd.gundown = aim.gundown
-        cmd.fire = aim.fire && countedShot(at: wall, gameState: gameState)
+        cmd.fire = aim.fire && countedShot(at: wall)
     }
 
     /// Returns true when the tank may fire a shell at `wall` now, and counts
     /// the shell. Call this only when the gun points at the wall.
-    func countedShot(at wall: TilePos, gameState: GSRobotGameState) -> Bool {
+    func countedShot(at wall: TilePos) -> Bool {
         guard Parameters.walls.countWallShells else { return true }
         if groundWork.wallShots?.wall != wall {
             NSLog("[Brain] Shooting the wall at (%d, %d) in state %@", wall.x, wall.y, "\(state.kind)")
@@ -171,7 +171,7 @@ extension TravisBrain {
     /// of its speed on grass. Rubble and swamp slow the tank to the same
     /// speed.
     /// Returns true when the tank waits for the road.
-    func roadAhead(on path: PathResult, cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
+    func roadAhead(on path: PathResult, cmd: GSRobotCommandState) -> Bool {
         guard Parameters.roads.riverRoads || Parameters.roads.rubbleRoads > 0, gameState.tankhasboat == 0 else { return false }
         let position = gameState.tankposition
         let tankTile = tilePosFromVec2f(position)
@@ -205,7 +205,7 @@ extension TravisBrain {
         let waits = !rubble || Parameters.roads.rubbleRoads >= 2
         // A path that takes a boat crosses the water in the boat.
         if ahead.contains(where: { [.boatTile, .seaTile, .minedSeaTile].contains(world.tile(at: $0)) }) { return false }
-        if gameState.builderstate == 2 {
+        if gameState.builder == .outside {
             // The builder is out: wait before the tile while it may be the
             // road.
             if waits && gameState.buildertargetx == Int32(tile.x) && gameState.buildertargety == Int32(tile.y) {
@@ -215,21 +215,21 @@ extension TravisBrain {
             return false
         }
         // An urgent river crossing uses the trees kept for a pillbox.
-        let trees = gameState.tankpillcount > 0 && (rubble || !world.urgentCrossing) ? roadMinTrees : 2
+        let trees = stocks.pills > 0 && (rubble || !world.urgentCrossing) ? roadMinTrees : 2
         // A job that the builder has not started yet stays; ordering it again
         // would restart its check.
         let reason: String? = builderJob != nil ? "the builder has a job"
-            : gameState.builderstate != 1 ? "the builder is out"
-            : gameState.tanktrees < trees ? "too few trees"
+            : gameState.builder != .inTank ? "the builder is out"
+            : stocks.trees < trees ? "too few trees"
             : cmd.buildercommand != .BUILDERNILL ? "the builder has another order"
             : groundWork.failedRoads.contains(tile) ? "a failed road"
-            : !roadIsSafe(at: tile, from: position, gameState: gameState) ? "the builder is not safe"
+            : !roadIsSafe(at: tile, from: position) ? "the builder is not safe"
             : !world.builderCanWalk(from: position, to: tile) ? "the builder cannot walk there"
             : nil
         // A river road without trees: the builder gets them from forest
         // near the tank first, and the tank waits. Each forest tile gives 4
         // trees, 2 road tiles.
-        if reason == "too few trees", !rubble, Parameters.roads.bridgePaths, gameState.builderstate == 1,
+        if reason == "too few trees", !rubble, Parameters.roads.bridgePaths, gameState.builder == .inTank,
            cmd.buildercommand == .BUILDERNILL, builderJob == nil,
            let forest = world.nearestForest(to: tankTile, within: Int(builderReach)),
            !groundWork.failedRoads.contains(forest), builderIsSafe(at: forest), world.builderCanWalk(from: position, to: forest) {
@@ -258,7 +258,7 @@ extension TravisBrain {
     /// Returns true when the builder can lay a road on `tile` ahead of the
     /// tank. A pillbox fires at the tank, not at the builder, so the range
     /// of a pillbox counts only while the tank is under fire.
-    func roadIsSafe(at tile: TilePos, from position: Vec2f, gameState: GSRobotGameState) -> Bool {
+    func roadIsSafe(at tile: TilePos, from position: Vec2f) -> Bool {
         guard Parameters.roads.roadInPillRange else { return builderIsSafe(at: tile, from: position) }
         let underFire = gameState.tick - lastHitTick <= roadHitTicks
         return !hazards.threatens(from: position, to: tile, world: world)
@@ -276,9 +276,9 @@ extension TravisBrain {
     /// refuel, or it has little armour or few shells left. A river road may
     /// then use the trees that the brain keeps for later, as a last shell
     /// may go on a wall in the way to a base.
-    func isUrgentCrossing(gameState: GSRobotGameState) -> Bool {
+    func isUrgentCrossing() -> Bool {
         state.kind == .retreatingToRefuel || state.kind == .escaping
-            || gameState.tankarmor <= Int32(kMaxArmor / 3) || gameState.tankshells <= Int32(kLowShellsThreshold)
+            || stocks.armour <= Int32(kMaxArmor / 3) || stocks.shells <= Int32(kLowShellsThreshold)
     }
 
     /// The nearest distance in tiles from which the tank shoots a mine: the
@@ -292,7 +292,7 @@ extension TravisBrain {
     /// of the range of pillboxes, so that it drives over the crater and not
     /// over the mine. Returns true when the tank shoots. A tank nearer than
     /// `mineShotMinDistance` does not shoot.
-    func shootMineAhead(on path: PathResult, cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
+    func shootMineAhead(on path: PathResult, cmd: GSRobotCommandState) -> Bool {
         guard Parameters.paths.avoidMines, world.canClearMines else { return false }
         let position = gameState.tankposition
         guard let mine = path.waypoints.first(where: { BuilderHazards.isMined(world.tile(at: $0)) }),
@@ -316,7 +316,7 @@ extension TravisBrain {
         return true
     }
 
-    func nextWall(on path: PathResult, gameState: GSRobotGameState) -> TilePos? {
+    func nextWall(on path: PathResult) -> TilePos? {
         for waypoint in path.waypoints where world.isWall(at: waypoint) {
             return distance(gameState.tankposition, waypoint.vec2f) <= wallLookAhead ? waypoint : nil
         }
@@ -326,7 +326,7 @@ extension TravisBrain {
 
     /// Logs the tile when the tank drives on slow ground that its path does
     /// not cross, once for each tile: the steering left the path there.
-    func noteSlowGroundOffPath(gameState: GSRobotGameState, tankTile: TilePos) {
+    func noteSlowGroundOffPath() {
         guard tankTile != lastSlowTile, gameState.tankhasboat == 0, world.tankSpeed(on: tankTile) < kGrassMaxSpeed,
               let path = route.path, !path.waypoints.contains(tankTile) else { return }
         lastSlowTile = tankTile

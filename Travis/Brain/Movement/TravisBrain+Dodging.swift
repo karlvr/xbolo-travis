@@ -12,7 +12,7 @@ extension TravisBrain {
 
     /// Changes the speed when a shell will hit the tank, and keeps the turn
     /// commands of the steering.
-    func applyShellDodging(cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+    func applyShellDodging(cmd: GSRobotCommandState) {
         let current: ShellDodger.SpeedChange
         if cmd.accelerate && !cmd.decelerate {
             current = .accelerate
@@ -60,7 +60,7 @@ extension TravisBrain {
         cmd.right = turn == .right
     }
 
-    func handleEscaping(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleEscaping(cmd: GSRobotCommandState) {
         guard case .escaping(let target) = state,
               !world.pillsThreatening(tankTile).isEmpty || world.isOnFireLine(gameState.tankposition) else {
             state = .scanning
@@ -73,7 +73,7 @@ extension TravisBrain {
            let next = world.nearestSafeTile(from: tankTile), next != target {
             state = .escaping(to: next)
             route.planSoon()
-            return handleEscaping(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            return handleEscaping(cmd: cmd)
         }
         if route.planIsOld {
             planPathToTarget(from: tankTile, to: target)

@@ -31,8 +31,8 @@ extension TravisBrain {
     /// shortage. Use it only where `job` would start or go on with the trees,
     /// so that the log counts the work that the trees stop. It does not
     /// change what the brain does.
-    func hasTrees(_ needed: Int32, for job: TreeJob, gameState: GSRobotGameState) -> Bool {
-        let have = gameState.tanktrees
+    func hasTrees(_ needed: Int32, for job: TreeJob) -> Bool {
+        let have = stocks.trees
         guard have < needed else { return true }
         let last = treeSupply.shortageTicks[job]
         if last.map({ tickCount - $0 > treeShortageGapSteps }) ?? true {

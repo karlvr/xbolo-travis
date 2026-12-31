@@ -85,7 +85,7 @@ extension TravisBrain {
     /// is: on the ground, between `builderShotMinDistance` and
     /// `builderShotMaxDistance` tiles away, with a clear shell path to its
     /// tile, and not paused after a failed shot. The nearest comes first.
-    func builderTarget(gameState: GSRobotGameState) -> EnemyBuilder? {
+    func builderTarget() -> EnemyBuilder? {
         let tank = gameState.tankposition
         // The tank hunts only from travel: a refuelling tank or a defender
         // stays where it is.
@@ -127,7 +127,7 @@ extension TravisBrain {
     /// no hostile pillbox has it in range, and no enemy tank near it has a
     /// clear shot at it. The own builder may be out: the shot keeps its shells
     /// away from it.
-    func considerShootingBuilder(gameState: GSRobotGameState, tankTile: TilePos) {
+    func considerShootingBuilder() {
         switch state {
         case .scanning, .navigatingToBase, .exploring:
             break
@@ -141,13 +141,13 @@ extension TravisBrain {
              .fetchingBuilder, .repairingPill, .spiking, .landingWork, .shootingBuilder:
             return
         }
-        guard gameState.tankhasboat == 0, gameState.tankshells >= builderShotMinShells, gameState.tankarmor >= defendMinArmour,
+        guard gameState.tankhasboat == 0, stocks.shells >= builderShotMinShells, stocks.armour >= defendMinArmour,
               world.pillsThreatening(tankTile).isEmpty,
               !world.enemyTanks.contains(where: {
                   distance($0.position, gameState.tankposition) <= fightEngageDistance
-                      && hasClearShot(at: $0, gameState: gameState)
+                      && hasClearShot(at: $0)
               }),
-              let target = builderTarget(gameState: gameState) else { return }
+              let target = builderTarget() else { return }
         NSLog("[Brain] Shooting the builder of player %d, %.1f tiles away", target.player,
               distance(target.position, gameState.tankposition))
         let resume: BrainState
@@ -169,7 +169,7 @@ extension TravisBrain {
     /// tile. The shot ends when the builder is dead, back in its tank or out
     /// of sight, when it is out of reach, after `builderShotIdleTicks` steps
     /// without a shell, or after `builderShotTicks` steps.
-    func handleShootingBuilder(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleShootingBuilder(cmd: GSRobotCommandState) {
         guard case .shootingBuilder(var shot) = state else { return }
         guard let builder = world.enemyBuilders.first(where: { $0.player == shot.player }), !builder.isParachute else {
             NSLog("[Brain] The builder of player %d is gone", shot.player)
@@ -211,7 +211,7 @@ extension TravisBrain {
                 }
             }
             if let path = route.path, !path.isEmpty {
-                followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
+                followPathBreakingWalls(path, cmd: cmd, tolerance: SteeringController.exactPath)
                 shot.lastFireTick = tickCount
                 state = .shootingBuilder(shot)
                 return
@@ -268,8 +268,7 @@ extension TravisBrain {
         if let solution, tank.gunReady, solution.distance <= fireDistance, abs(diff) < tolerance, rangeIsRight,
            world.shellPathIsClear(from: tank.position, to: meetTile),
            ownBuilderIsSafe(from: meetTile, explosion: Vec2f(x: tank.position.x + cosf(angle) * tank.gunRange,
-                                                             y: tank.position.y - sinf(angle) * tank.gunRange),
-                            gameState: gameState) {
+                                                             y: tank.position.y - sinf(angle) * tank.gunRange)) {
             cmd.fire = true
             shot.lastFireTick = tickCount
             state = .shootingBuilder(shot)
@@ -280,8 +279,8 @@ extension TravisBrain {
     /// solid tile `meetTile`, cannot kill the own builder: the builder is in
     /// the tank, or it and the tile that it goes to are more than
     /// `builderShotOwnBuilderMargin` tiles from both.
-    private func ownBuilderIsSafe(from meetTile: TilePos, explosion: Vec2f, gameState: GSRobotGameState) -> Bool {
-        guard gameState.builderstate != 1 else { return true }
+    private func ownBuilderIsSafe(from meetTile: TilePos, explosion: Vec2f) -> Bool {
+        guard gameState.builder != .inTank else { return true }
         let target = TilePos(x: Int(gameState.buildertargetx), y: Int(gameState.buildertargety))
         for point in [gameState.builderposition, target.vec2f] {
             if distance(point, explosion) < builderShotOwnBuilderMargin

@@ -42,7 +42,7 @@ extension TravisBrain {
     /// pillboxes when it has armour, else the base with the lowest refuel
     /// cost (see `rankedRefuelBases`).
     func refuelBaseCandidate(near tankTile: TilePos) -> BaseInfo? {
-        if let delivery = pillDeliveryBase(tankTile: tankTile), !emptyBases.contains(delivery.number) {
+        if let delivery = pillDeliveryBase(), !emptyBases.contains(delivery.number) {
             return delivery
         }
         return rankedRefuelBases(near: tankTile).first?.base
@@ -61,7 +61,7 @@ extension TravisBrain {
     /// shells on a friendly base. Then exploration waits: a neutral base needs
     /// no shells, but every other target does. A tank whose bases have no
     /// shells to give goes on without them.
-    func needsShellsFirst(tankTile: TilePos) -> Bool {
+    func needsShellsFirst() -> Bool {
         return stocks.shells <= Int32(kLowShellsThreshold) && world.neutralBases.isEmpty
             && (shellsAvailable(near: tankTile) >= RefuelPlanner.goOnShells || baseUnderCalmFire(near: tankTile) != nil)
     }
@@ -79,15 +79,15 @@ extension TravisBrain {
         return candidates.min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
     }
 
-    func handleRefueling(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleRefueling(cmd: GSRobotCommandState) {
         // Stay on the base - brake
         cmd.decelerate = true
-        defendBase(cmd: cmd, gameState: gameState)
+        defendBase(cmd: cmd)
 
         // Make sure we're on the base tile: a base refuels a tank on its
         // tile only.
         if let base = state.refuelBase {
-            if tankTile == base.pos, standsForRefuel { holdParking(on: base, cmd: cmd, gameState: gameState) }
+            if tankTile == base.pos, standsForRefuel { holdParking(on: base, cmd: cmd) }
             if tankTile != base.pos {
                 if refuel.offBaseSince == nil {
                     NSLog("[Brain] Off the base at (%d, %d) on (%d, %d) at %.2f tiles a second", base.pos.x, base.pos.y,
@@ -118,7 +118,7 @@ extension TravisBrain {
             // that it comes. As soon as the tank can fight, it goes to take
             // that pillbox, and does not wait for a full stock under its fire.
             if !world.pillsInRange(base.pos).isEmpty,
-               let pill = guardPillTarget(tankTile: tankTile, gameState: gameState) {
+               let pill = guardPillTarget() {
                 NSLog("[Brain] The base at (%d, %d) is under the pillbox %d — going to take it", base.pos.x, base.pos.y, pill.number)
                 state = .scanning
                 return
@@ -128,12 +128,12 @@ extension TravisBrain {
             // slow refill: go on when the tank has enough, else refuel on a
             // base that serves it better. While the builder puts carried
             // pillboxes down here, stay.
-            let waitsForPill = waitsForHomePill(on: base, tankTile: tankTile)
-            if !waitsForPill, !isPlacingPill(on: base, tankTile: tankTile) {
-                switch decision(onBase: base, tankTile: tankTile) {
+            let waitsForPill = waitsForHomePill(on: base)
+            if !waitsForPill, !isPlacingPill(on: base) {
+                switch decision(onBase: base) {
                 case .stay:
-                    if needsShelter(tankTile: tankTile),
-                       (try? startShelterRefuel(gameState: gameState, tankTile: tankTile)) != nil { return }
+                    if needsShelter(),
+                       (try? startShelterRefuel()) != nil { return }
                 case .goOn:
                     NSLog("[Brain] Base at (%d, %d) has nothing more to give and the tank has enough — going on", base.pos.x, base.pos.y)
                     state = .scanning
@@ -149,19 +149,19 @@ extension TravisBrain {
 
         // Shoot the wall that the builder needs for the next pillbox.
         if let base = state.refuelBase {
-            shootPillWall(on: base, cmd: cmd, gameState: gameState, tankTile: tankTile)
-            shootMoatMine(near: base, cmd: cmd, gameState: gameState, tankTile: tankTile)
+            shootPillWall(on: base, cmd: cmd)
+            shootMoatMine(near: base, cmd: cmd)
         }
 
         // Wait until fully restocked — especially armor, since we
         // retreated because we were damaged. Don't leave early.
         let margin: Int32 = Parameters.refuel.fillToMax && !isInRefuelHurry ? 0 : 2
-        let fullyStocked = gameState.tankshells >= Int32(kMaxShells) - margin
-            && gameState.tankarmor >= Int32(kMaxArmor) - margin
-            && gameState.tankmines >= Int32(kMaxMines / 2)
+        let fullyStocked = stocks.shells >= Int32(kMaxShells) - margin
+            && stocks.armour >= Int32(kMaxArmor) - margin
+            && stocks.mines >= Int32(kMaxMines / 2)
 
         // Stay while the builder can put a carried pillbox down here.
-        let placing = state.refuelBase.map { isPlacingPill(on: $0, tankTile: tankTile) } ?? false
+        let placing = state.refuelBase.map { isPlacingPill(on: $0) } ?? false
             || phasePlan.placementWait != nil
         if fullyStocked && !placing {
             state = .scanning
@@ -170,9 +170,9 @@ extension TravisBrain {
 
     /// Waits safely when the brain has nothing to do: it refuels on a friendly
     /// base that no pillbox covers, or leaves pillbox range, or stops.
-    func park(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func park(cmd: GSRobotCommandState) {
         // A tank with nothing to do gets the trees that its next goals need.
-        if startTreeTripForStock(gameState: gameState, tankTile: tankTile) {
+        if startTreeTripForStock() {
             return
         }
         if let base = refuelBaseCandidate(near: tankTile) {

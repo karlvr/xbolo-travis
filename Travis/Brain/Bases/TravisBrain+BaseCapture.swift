@@ -55,7 +55,7 @@ extension TravisBrain {
     /// seconds).
     var captureTimeLimit: Int32 { 250 }
 
-    func handleNavigating(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleNavigating(cmd: GSRobotCommandState) {
         guard let target = state.targetBase else { return }
 
         // Check if target base ownership changed (someone else captured it)
@@ -64,7 +64,7 @@ extension TravisBrain {
             state = .scanning
             return
         }
-        if handleHiding(cmd: cmd, gameState: gameState, tankTile: tankTile) {
+        if handleHiding(cmd: cmd) {
             return
         }
 
@@ -107,7 +107,7 @@ extension TravisBrain {
             // Re-evaluate: `pickTargetBase` goes by the straight distance, so
             // near water or walls its answer can change with each tile. The
             // tank switches only when the drive to the other base is shorter.
-            if let better = pickTargetBase(tankTile: tankTile), better.pos != target.pos,
+            if let better = pickTargetBase(), better.pos != target.pos,
                isBetterDrive(to: better, than: target, from: tankTile) {
                 state = .navigatingToBase(better)
                 planPathToTarget(from: tankTile, to: better.pos, breakWalls: true)
@@ -121,7 +121,7 @@ extension TravisBrain {
 
         // Follow the path
         if let path = route.path, !path.isEmpty {
-            followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.travelTolerance)
+            followPathBreakingWalls(path, cmd: cmd, tolerance: SteeringController.travelTolerance)
         } else {
             // No path found — stop and wait for the next scheduled replan.
             cmd.decelerate = true
@@ -135,7 +135,7 @@ extension TravisBrain {
         }
     }
 
-    func handleAttacking(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleAttacking(cmd: GSRobotCommandState) {
         guard let target = state.targetBase else { return }
 
         // A tank that carries pillboxes does not attack a base.
@@ -168,7 +168,7 @@ extension TravisBrain {
         let weakened = estimate < BaseArmourEstimates.blockingArmour
         let driveOn = weakened || hostileArmour.hitsSinceTry(of: target.number) >= speculativeCaptureHits
             || baseAttack.captureTry?.base == target.number
-        if driveOn && driveOntoBase(target, cmd: cmd, gameState: gameState) {
+        if driveOn && driveOntoBase(target, cmd: cmd) {
             // The tank drives onto the base and shoots it on the way.
         } else if distToTarget > 4.0 + 1.5 {
             // Stop within firing range. A tank cannot drive backwards, so a
@@ -210,18 +210,18 @@ extension TravisBrain {
 
         // Retreat for shells, unless the shells that are left can bring the
         // base below 10 armour: a capture needs no shells.
-        let shells = gameState.tankshells
+        let shells = stocks.shells
         if shells <= Int32(kLowShellsThreshold)
             && estimate - BaseArmourEstimates.hitDamage * Float(shells) >= BaseArmourEstimates.blockingArmour {
             NSLog("[Brain] Out of shells at a base with about %.0f armour — refuelling", estimate)
-            transitionToRetreat(tankTile: tankTile)
+            transitionToRetreat()
         }
     }
 
     /// Steers the tank onto the hostile base `target` and returns true. When
     /// the base stops the tank or the attempt takes too long, it records that
     /// the base has at least 10 armour and returns false.
-    func driveOntoBase(_ target: BaseInfo, cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
+    func driveOntoBase(_ target: BaseInfo, cmd: GSRobotCommandState) -> Bool {
         if baseAttack.captureTry?.base != target.number {
             baseAttack.captureTry = nil
         }

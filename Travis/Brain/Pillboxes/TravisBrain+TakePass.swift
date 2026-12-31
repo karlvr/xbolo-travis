@@ -35,43 +35,43 @@ extension TravisBrain {
     /// Returns true when the pass drove the tank on this tick. Returns false
     /// when there is no pass, and on the tick on which a pass ends.
     func runTakePass(_ attack: inout PillAttack, pill: PillInfo, dist: Float, otherPillFires: Bool,
-                     cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
+                     cmd: GSRobotCommandState) -> Bool {
         guard Parameters.takePass.takeNet, attack.take == nil else {
             attack.pass = nil
             return false
         }
         let floor = Int32(Parameters.takePass.takeNetFloor)
         if var pass = attack.pass {
-            if gameState.tankarmor < pass.armour {
+            if stocks.armour < pass.armour {
                 pass.lastHitTick = gameState.tick
             }
-            pass.armour = gameState.tankarmor
+            pass.armour = stocks.armour
             if dist <= WorldModel.pillRange {
                 pass.enteredRange = true
             }
             let ticks = gameState.tick - pass.startTick
             let out = pass.enteredRange && dist > pillShellReach
             let lost = !pass.enteredRange && dist > takePassStartDistance + 2
-            let takeBack = otherPillFires || gameState.tankarmor < floor || ticks > takePassTickLimit
+            let takeBack = otherPillFires || stocks.armour < floor || ticks > takePassTickLimit
             if out || lost || takeBack || !gameState.tankalive {
                 NSLog("[Brain] Pass at pillbox %d ends after %d ticks (%@): armour %d, shells %d, pillbox armour %d",
                       pill.number, ticks, out ? "out of range" : lost ? "never in range" : "brain takes over",
-                      gameState.tankarmor, gameState.tankshells, pill.armorLevel)
+                      stocks.armour, stocks.shells, pill.armorLevel)
                 attack.pass = nil
-                var cease = PillAttack.Cease(tick: gameState.tick, distance: dist, armour: gameState.tankarmor)
+                var cease = PillAttack.Cease(tick: gameState.tick, distance: dist, armour: stocks.armour)
                 cease.lastHitTick = pass.lastHitTick
                 attack.phase = .ceasing(cease)
                 attack.endedWithBurst = true
                 return false
             }
-            driveTakePass(&pass, pill: pill, dist: dist, cmd: cmd, gameState: gameState)
+            driveTakePass(&pass, pill: pill, dist: dist, cmd: cmd)
             attack.pass = pass
             return true
         }
         // The armour that the brain needs to go in, as for its own sorties.
         let minArmour = attack.returns == 0 ? pillAttackMinArmour
             : attack.finishing ? 10 : Int(Parameters.sorties.burstRetryArmour)
-        guard gameState.tankarmor > Int32(minArmour) - 10 else { return false }
+        guard stocks.armour > Int32(minArmour) - 10 else { return false }
         guard case .approaching = attack.phase, !otherPillFires else { return false }
         let onLane = isOnWaitLane(attack, pill: pill, tank: gameState.tankposition)
             || isOpenTakeLane(to: pill, from: gameState.tankposition)
@@ -79,20 +79,20 @@ extension TravisBrain {
             // Out of the range of the pillbox, the tank drives to an open
             // lane first, also when the way there passes near the range.
             return dist > WorldModel.pillRange + 0.3
-                && approachTakeLane(&attack, pill: pill, cmd: cmd, gameState: gameState)
+                && approachTakeLane(&attack, pill: pill, cmd: cmd)
         }
         // A pass starts at the edge of the range, as the controller learnt it.
-        guard dist > WorldModel.pillRange - 0.5, gameState.tankarmor >= floor + 10,
-              gameState.tankshells > Int32(kLowShellsThreshold), gameState.tankhasboat == 0 else { return false }
+        guard dist > WorldModel.pillRange - 0.5, stocks.armour >= floor + 10,
+              stocks.shells > Int32(kLowShellsThreshold), gameState.tankhasboat == 0 else { return false }
         NSLog("[Brain] Pass at pillbox %d starts %.1f tiles out: armour %d, shells %d, pillbox armour %d",
-              pill.number, dist, gameState.tankarmor, gameState.tankshells, pill.armorLevel)
-        var pass = TakePass(startTick: gameState.tick, lastHitTick: gameState.tick, armour: gameState.tankarmor,
+              pill.number, dist, stocks.armour, stocks.shells, pill.armorLevel)
+        var pass = TakePass(startTick: gameState.tick, lastHitTick: gameState.tick, armour: stocks.armour,
                             startPillArmour: Int32(pill.armorLevel))
         attack.phase = .firing
-        attack.firingArmour = gameState.tankarmor
+        attack.firingArmour = stocks.armour
         attack.firingPillArmour = Int(pill.armorLevel)
-        attack.firingShells = gameState.tankshells
-        driveTakePass(&pass, pill: pill, dist: dist, cmd: cmd, gameState: gameState)
+        attack.firingShells = stocks.shells
+        driveTakePass(&pass, pill: pill, dist: dist, cmd: cmd)
         attack.pass = pass
         return true
     }
@@ -100,7 +100,7 @@ extension TravisBrain {
     /// Returns true when `pill` has an open lane (see `takeLaneWait`) and
     /// `Parameters.walls.openLaneWalls` is 0 or `Parameters.takePass.takeNet` is
     /// on, so that the attack plans no walls.
-    func skipsWallsOnOpenLane(to pill: PillInfo, gameState: GSRobotGameState) -> Bool {
+    func skipsWallsOnOpenLane(to pill: PillInfo) -> Bool {
         return (!Parameters.walls.openLaneWalls || Parameters.takePass.takeNet)
             && takeLaneWait(for: pill, near: gameState.tankposition) != nil
     }
@@ -179,8 +179,7 @@ extension TravisBrain {
     /// this while the tank approaches from beyond `takePassStartDistance`.
     /// Returns true when it drove the tank, and false when the pillbox has
     /// no open lane or the tank has no path to it.
-    private func approachTakeLane(_ attack: inout PillAttack, pill: PillInfo, cmd: GSRobotCommandState,
-                                  gameState: GSRobotGameState) -> Bool {
+    private func approachTakeLane(_ attack: inout PillAttack, pill: PillInfo, cmd: GSRobotCommandState) -> Bool {
         let tank = gameState.tankposition
         if isOnWaitLane(attack, pill: pill, tank: tank)
             || (isOpenTakeLane(to: pill, from: tank) && distance(tank, pill.pos.vec2f) <= takeLaneWaitDistance + 1.5) {
@@ -201,7 +200,7 @@ extension TravisBrain {
             attack.passWait = wait
         }
         guard let path = route.path, !path.isEmpty else { return false }
-        followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
+        followPathBreakingWalls(path, cmd: cmd, tolerance: SteeringController.exactPath)
         return true
     }
 
@@ -228,8 +227,7 @@ extension TravisBrain {
 
     /// Sets the keys of one tick of `pass` from the pass controller, and
     /// points the gun range at the pillbox.
-    private func driveTakePass(_ pass: inout TakePass, pill: PillInfo, dist: Float, cmd: GSRobotCommandState,
-                               gameState: GSRobotGameState) {
+    private func driveTakePass(_ pass: inout TakePass, pill: PillInfo, dist: Float, cmd: GSRobotCommandState) {
         let aim = aiming.aimAtSolid(tile: pill.pos, gameState: gameState)
         if let age = TakePassSituation.pillShotAge(gameState, pill: pill.pos.vec2f) {
             pass.lastPillShotTick = max(pass.lastPillShotTick ?? .min, gameState.tick - Int32(age.rounded()))
@@ -243,8 +241,8 @@ extension TravisBrain {
             pillArmour: Int(pill.armorLevel),
             fireInterval: pillHeat.fireInterval(of: pill.number),
             inbound: TakePassSituation.inboundShells(gameState),
-            armour: Int(gameState.tankarmor),
-            shells: Int(gameState.tankshells),
+            armour: Int(stocks.armour),
+            shells: Int(stocks.shells),
             ticksSinceHit: Int(gameState.tick - pass.lastHitTick),
             ticksInPass: Int(gameState.tick - pass.startTick),
             gunReaches: aiming.canReach(tile: pill.pos, from: gameState.tankposition),

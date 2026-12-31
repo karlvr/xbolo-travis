@@ -75,7 +75,7 @@ extension TravisBrain {
     /// first, and the numbers of the weak pillboxes for which the tank has too
     /// few shells or too little armour. An entry needs a reachable pillbox and
     /// the stocks for it.
-    func agendaEntries(tankTile: TilePos, gameState: GSRobotGameState) -> (entries: [AgendaEntry], needsStocks: [Int]) {
+    func agendaEntries() -> (entries: [AgendaEntry], needsStocks: [Int]) {
         let dead = world.pills.filter { $0.armorLevel == 0 }
         var entries: [AgendaEntry] = []
         var needsStocks: [Int] = []
@@ -100,7 +100,7 @@ extension TravisBrain {
                 let value = agendaFinishValue * weakness + agendaCoverValue * Float(covered.count) - repairCost(of: pill)
                 entries.append(AgendaEntry(kind: .finish, pill: pill.number, value: value, cost: cost))
             } else if pill.ownership == .friendly, pill.armorLevel > 0, pill.armorLevel <= agendaRepairArmour,
-                      gameState.tanktrees > 0 {
+                      stocks.trees > 0 {
                 let threatened = world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) <= 15 }
                 let value = agendaRepairValue + (threatened ? agendaThreatValue : 0)
                 entries.append(AgendaEntry(kind: .repair, pill: pill.number, value: value, cost: cost))
@@ -119,11 +119,10 @@ extension TravisBrain {
     /// (`Parameters.goals.agenda`): dead, weak and damaged pillboxes.
     func startAgendaGoal(_ scan: GoalScan) throws(GoalSkip) {
         guard Parameters.goals.agenda else { throw .off }
-        let tankTile = scan.tankTile
         // A carried pillbox goes to a home base without cover before the next
         // attack: a death would drop it.
-        let delivers = homeDeliveryBase(tankTile: tankTile) != nil
-        let agenda = agendaEntries(tankTile: tankTile, gameState: scan.gameState)
+        let delivers = homeDeliveryBase() != nil
+        let agenda = agendaEntries()
         for entry in agenda.entries {
             if delivers, entry.kind == .finish { continue }
             guard let pill = world.pill(number: entry.pill), noteAgendaStart(of: pill) else { continue }

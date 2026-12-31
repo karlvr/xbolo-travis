@@ -13,7 +13,7 @@ extension TravisBrain {
     /// Accepts every alliance request: asks to ally with each player who has
     /// asked to ally with this player. Call this on every step, also while
     /// the tank is dead.
-    func acceptAllianceRequests(gameState: GSRobotGameState, cmd: GSRobotCommandState) {
+    func acceptAllianceRequests(cmd: GSRobotCommandState) {
         let requests = Int(gameState.alliancerequests)
         // A player whose request is gone (an ally now, or one who took it
         // back) may ask again later.

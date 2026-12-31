@@ -79,7 +79,7 @@ extension TravisBrain {
     /// `builderReach` that the builder may cut (`mayHarvest`), can walk to
     /// and is safe on. The best rank (`harvestRank`) comes first, and then
     /// the nearest.
-    func baseHarvestForest(tankTile: TilePos, gameState: GSRobotGameState) -> TilePos? {
+    func baseHarvestForest() -> TilePos? {
         let radius = Int(builderReach)
         var best: (tile: TilePos, rank: Int, distance: Float)?
         for dy in -radius...radius {
@@ -135,7 +135,7 @@ extension TravisBrain {
     /// never larger than the estimate. The best rank (`harvestRank`) comes
     /// first, and then the smallest gap. The spare is the margin in tiles to
     /// the leash.
-    func aheadHarvestForest(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, spare: Float)? {
+    func aheadHarvestForest() -> (tile: TilePos, spare: Float)? {
         let reach = Parameters.trees.aheadTreeReach
         guard reach > 0, let waypoints = route.path?.waypoints, !waypoints.isEmpty else { return nil }
         let here = waypoints.firstIndex(of: tankTile)
@@ -228,7 +228,7 @@ extension TravisBrain {
     /// walk to it and is safe on it. Forest that the enemy uses comes first.
     /// Then come lone tiles and edges, because the grass that they leave
     /// grows back last, and then the tiles nearest to the base or harvest.
-    func deforestSpot(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, near: TilePos)? {
+    func deforestSpot() -> (tile: TilePos, near: TilePos)? {
         let tiles = Parameters.trees.deforestTiles
         guard tiles > 0, world.hasOpponents else { return nil }
         let bases = world.bases.filter { $0.ownership == .hostile && $0.pos.floatDistance(to: tankTile) <= builderReach + tiles }
@@ -284,10 +284,10 @@ extension TravisBrain {
     /// base gives 5 armour a second up to 40, and then a shell each 8 steps
     /// up to 40. The walk there and back, the start and the work of the
     /// builder, with `lullMarginSeconds`, must take no longer.
-    func fitsInLull(to tile: TilePos, gameState: GSRobotGameState) -> Bool {
+    func fitsInLull(to tile: TilePos) -> Bool {
         guard Parameters.trees.deforestLulls, state.kind == .refueling else { return true }
-        let armour = Float(max(0, kMaxArmor - Int(gameState.tankarmor))) / 5
-        let shells = Float(max(0, kMaxShells - Int(gameState.tankshells))) * 8 / 50
+        let armour = Float(max(0, kMaxArmor - Int(stocks.armour))) / 5
+        let shells = Float(max(0, kMaxShells - Int(stocks.shells))) * 8 / 50
         let trip = builderStartSeconds + 2 * builderWalkSeconds(from: gameState.tankposition, to: tile.vec2f)
             + builderWorkSeconds + lullMarginSeconds
         return trip <= armour + shells
@@ -304,9 +304,9 @@ extension TravisBrain {
     /// hostile base, and the rubble of walls within `deniedWallReach` of a
     /// hostile pillbox. The tile lies within `builderReach` of the tank, and
     /// the builder can walk to it and is safe on it. The tank keeps 1 mine.
-    func denyMineSpot(gameState: GSRobotGameState, tankTile: TilePos) -> TilePos? {
+    func denyMineSpot() -> TilePos? {
         let limit = Int(Parameters.trees.denyMines)
-        guard limit > 0, forestWar.deniedTiles.count < limit, world.hasOpponents, gameState.tankmines > 1 else { return nil }
+        guard limit > 0, forestWar.deniedTiles.count < limit, world.hasOpponents, stocks.mines > 1 else { return nil }
         let cut = forestWar.cutTiles.filter { $0.floatDistance(to: tankTile) <= builderReach && world.tile(at: $0) == .grassTile }
         let pills = world.pills.filter { $0.ownership == .hostile && $0.pos.floatDistance(to: tankTile) <= builderReach + deniedWallReach }
         var rubble: [TilePos] = []

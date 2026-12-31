@@ -32,9 +32,9 @@ extension TravisBrain {
     /// trees: the builder is in the tank, the tank has no boat, it has shells
     /// and half its armour or more, and no enemy tank or hostile pillbox is
     /// near it.
-    func isReadyForTreeStockTrip(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        gameState.builderstate == 1 && gameState.tankhasboat == 0
-            && gameState.tankshells > Int32(kLowShellsThreshold) && gameState.tankarmor >= treeStockMinArmour
+    func isReadyForTreeStockTrip() -> Bool {
+        gameState.builder == .inTank && gameState.tankhasboat == 0
+            && stocks.shells > Int32(kLowShellsThreshold) && stocks.armour >= treeStockMinArmour
             && isClearOfPills(around: tankTile)
             && !world.enemyTanks.contains(where: { distance($0.position, gameState.tankposition) < treeStockEnemyDistance })
     }
@@ -52,14 +52,13 @@ extension TravisBrain {
     /// and passes no hostile pillbox, and starts a trip there for
     /// `wantedTrees` trees. Returns true when the trip started. When it
     /// returns false, the brain has no current path.
-    func startTreeStockTrip(to forests: [TilePos], tankTile: TilePos, maxCost: Float, wantedTrees: Int32,
-                            gameState: GSRobotGameState) -> Bool {
+    func startTreeStockTrip(to forests: [TilePos], maxCost: Float, wantedTrees: Int32) -> Bool {
         for forest in forests {
             guard planPathToTarget(from: tankTile, to: forest), let path = route.path, path.totalCost <= maxCost,
                   path.waypoints.allSatisfy({ world.pillsThreatening($0).isEmpty })
             else { continue }
             NSLog("[Brain] Stocking trees at (%d, %d): has %d, keeps %d", forest.x, forest.y,
-                  gameState.tanktrees, wantedTrees)
+                  stocks.trees, wantedTrees)
             state = .gettingTrees(TreeTrip(forest: forest, wantedTrees: wantedTrees, neededTrees: 0, startTick: tickCount))
             return true
         }
@@ -71,20 +70,20 @@ extension TravisBrain {
     /// fewer than `treeStockTarget`. The trip goes only to safe forest within
     /// `Parameters.trees.treeStockTiles` tiles, and only while
     /// `isReadyForTreeStockTrip` is true. Throws when no trip starts.
-    func startTreeStockTrip(gameState: GSRobotGameState, tankTile: TilePos) throws(GoalSkip) {
+    func startTreeStockTrip() throws(GoalSkip) {
         guard Parameters.trees.treeStock > 0, Parameters.trees.treeStockTiles > 0 else { throw .off }
         guard stocks.trees < treeStockTarget else { throw GoalSkip("the tank has enough trees") }
         guard tickCount >= treeSupply.stockBlockedUntil, tickCount >= treeSupply.tripBlockedUntil else {
             throw GoalSkip("a trip for trees failed a short time ago")
         }
-        guard isReadyForTreeStockTrip(gameState: gameState, tankTile: tankTile) else {
+        guard isReadyForTreeStockTrip() else {
             throw GoalSkip("the tank cannot leave its way for trees now")
         }
         let forests = treeStockForests(near: tankTile, within: Parameters.trees.treeStockTiles)
         // Forest tiles are slow, so a path into forest costs more than its
         // tiles of grass.
-        guard startTreeStockTrip(to: forests, tankTile: tankTile, maxCost: Parameters.trees.treeStockTiles * 2,
-                                 wantedTrees: treeStockTarget, gameState: gameState)
+        guard startTreeStockTrip(to: forests, maxCost: Parameters.trees.treeStockTiles * 2,
+                                 wantedTrees: treeStockTarget)
         else {
             treeSupply.stockBlockedUntil = tickCount + treeStockRetrySteps
             throw GoalSkip("no safe forest near")
@@ -94,7 +93,7 @@ extension TravisBrain {
     /// Returns the cost of the cheapest path to one of `forests` that costs
     /// at most `maxCost` and passes no hostile pillbox, and that forest, or
     /// nil. It does not change the path of the brain.
-    func cheapestTreeStockPath(to forests: [TilePos], tankTile: TilePos, maxCost: Float) -> (forest: TilePos, cost: Float)? {
+    func cheapestTreeStockPath(to forests: [TilePos], maxCost: Float) -> (forest: TilePos, cost: Float)? {
         forests.compactMap { forest -> (forest: TilePos, cost: Float)? in
             guard let path = pathfinder.findPath(from: tankTile, to: forest), path.totalCost <= maxCost,
                   path.waypoints.allSatisfy({ world.pillsThreatening($0).isEmpty }) else { return nil }

@@ -68,7 +68,7 @@ extension TravisBrain {
     /// Adds a decision record when the goal differs from the goal of the
     /// last step. Call this once per step, after the brain has chosen. It
     /// reads the state of the brain and does not change play.
-    func recordDecision(from previous: BrainState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func recordDecision(from previous: BrainState) {
         guard DecisionRecorder.isEnabled else { return }
         let goal = currentGoal
         defer {
@@ -84,8 +84,8 @@ extension TravisBrain {
             "from": "\(previous.kind)",
             "state": "\(state.kind)",
             "goal": chosen,
-            "situation": decisionSituation(gameState: gameState, tankTile: tankTile),
-            "options": decisionOptions(tankTile: tankTile, gameState: gameState),
+            "situation": decisionSituation(),
+            "options": decisionOptions(),
         ]
         if let rule = decisions.rule { record["rule"] = rule }
         decisions.add(record)
@@ -97,7 +97,7 @@ extension TravisBrain {
     }
 
     /// The situation of the player for a decision record.
-    func decisionSituation(gameState: GSRobotGameState, tankTile: TilePos) -> [String: Any] {
+    func decisionSituation() -> [String: Any] {
         let tank = gameState.tankposition
         let nearest = world.enemyTanks.map { distance($0.position, tank) }.min()
         var situation: [String: Any] = [
@@ -126,7 +126,7 @@ extension TravisBrain {
     /// costs are those of `pickTargetBase`, of the first ranking in
     /// `pickTargetPill` (before the search for a way to shoot) and of
     /// `rankedRefuelBases`.
-    func decisionOptions(tankTile: TilePos, gameState: GSRobotGameState) -> [String: Any] {
+    func decisionOptions() -> [String: Any] {
         func place(_ pos: TilePos) -> [String: Any] {
             ["x": pos.x, "y": pos.y, "distance": rounded(pos.floatDistance(to: tankTile))]
         }
@@ -174,10 +174,10 @@ extension TravisBrain {
             return entry
         }
         let forests = treeStockForests(near: tankTile, within: forcedTreeTripTiles)
-        var stock: [String: Any] = ["ready": isReadyForTreeStockTrip(gameState: gameState, tankTile: tankTile),
+        var stock: [String: Any] = ["ready": isReadyForTreeStockTrip(),
                                     "forests": forests.count]
         if let nearest = forests.first { stock["nearest"] = place(nearest) }
-        if let best = cheapestTreeStockPath(to: forests, tankTile: tankTile, maxCost: forcedTreeTripMaxCost) {
+        if let best = cheapestTreeStockPath(to: forests, maxCost: forcedTreeTripMaxCost) {
             var trip = place(best.forest)
             trip["cost"] = rounded(best.cost)
             stock["trip"] = trip
@@ -204,7 +204,7 @@ extension TravisBrain {
     /// The kind "trees" starts a short trip for trees, with the target as the
     /// trees to get, to safe forest within `forcedTreeTripTiles` tiles. It
     /// needs the same conditions as a trip for the tree stock.
-    func applyForcedGoal(tankTile: TilePos, gameState: GSRobotGameState) {
+    func applyForcedGoal() {
         guard let forced = decisions.forced, gameTick >= forced.tick else { return }
         decisions.forced = nil
         switch forced.kind {
@@ -230,9 +230,9 @@ extension TravisBrain {
             state = tankTile == base.pos ? .refueling(at: base) : .retreatingToRefuel(to: base)
         case "trees":
             let forests = treeStockForests(near: tankTile, within: forcedTreeTripTiles)
-            guard isReadyForTreeStockTrip(gameState: gameState, tankTile: tankTile),
-                  startTreeStockTrip(to: forests, tankTile: tankTile, maxCost: forcedTreeTripMaxCost,
-                                     wantedTrees: Int32(min(forced.target, kMaxTrees)), gameState: gameState)
+            guard isReadyForTreeStockTrip(),
+                  startTreeStockTrip(to: forests, maxCost: forcedTreeTripMaxCost,
+                                     wantedTrees: Int32(min(forced.target, kMaxTrees)))
             else {
                 NSLog("[Brain] Forced goal: no trip for trees")
                 return

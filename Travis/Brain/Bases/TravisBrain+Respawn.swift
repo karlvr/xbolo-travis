@@ -73,7 +73,7 @@ extension TravisBrain {
     /// act and the death costs clearly less than a trip to a base. A tank that carries
     /// pillboxes keeps the careful rules: a pillbox that it carries when it
     /// dies has 0 armour and goes to the enemy.
-    func updateRefuelsByDeath(tankTile: TilePos) {
+    func updateRefuelsByDeath() {
         let cheaper = deathRefuel.respawn.deathRefuels && deathBeatsRefuelTrip(from: tankTile)
         if cheaper != deathRefuel.isCheaper {
             deathRefuel.isCheaper = cheaper
@@ -96,12 +96,12 @@ extension TravisBrain {
     /// pillbox must not close the way out from the tank. A pillbox that stands
     /// is ours also when the tank dies, but one that the tank carries when it
     /// dies goes to the enemy.
-    func fieldPillSpot(gameState: GSRobotGameState, tankTile: TilePos) -> TilePos? {
-        guard world.friendlyBases.isEmpty, gameState.tankpillcount > 0,
+    func fieldPillSpot() -> TilePos? {
+        guard world.friendlyBases.isEmpty, stocks.pills > 0,
               gameState.tankhasboat == 0, gameState.tankspeed <= nearEnemyMaxSpeed,
               world.pills.filter({ $0.ownership == .friendly && $0.armorLevel > 0
                                     && $0.pos.floatDistance(to: tankTile) <= 4 }).count < fieldPillLimit,
-              hasTrees(pillTrees, for: .fieldPill, gameState: gameState) else { return nil }
+              hasTrees(pillTrees, for: .fieldPill) else { return nil }
         let tank = gameState.tankposition
         var best: TilePos?
         var bestWalk = Float.greatestFiniteMagnitude

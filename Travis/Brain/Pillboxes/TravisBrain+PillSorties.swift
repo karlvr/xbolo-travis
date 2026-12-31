@@ -96,11 +96,11 @@ extension TravisBrain {
     /// `pill`, if the pillbox fires each `interval` ticks at the start.
     /// Another tank can take a weak pillbox with a few shells, so the tank
     /// spends its armour on the kill and refuels afterwards.
-    func canFinish(_ pill: PillInfo, interval: Float, gameState: GSRobotGameState) -> Bool {
+    func canFinish(_ pill: PillInfo, interval: Float) -> Bool {
         guard Parameters.sorties.finishWeakPills, pill.armorLevel > 0,
-              Int(gameState.tankshells) > Int(pill.armorLevel) else { return false }
+              Int(stocks.shells) > Int(pill.armorLevel) else { return false }
         return 5 * hitsToFinish(armour: Int(pill.armorLevel), interval: interval) + Parameters.sorties.finishReserve
-            <= Float(gameState.tankarmor)
+            <= Float(stocks.armour)
     }
 
     /// True when the tank is on an attack that finishes a weak pillbox. It
@@ -113,29 +113,28 @@ extension TravisBrain {
     /// shells in flight can kill the pillbox, or the tank took its hits or is
     /// down to `burstMinArmour`, or a shell will hit it. When a few more shells can kill the pillbox, the
     /// tank stays and fires them (`Parameters.sorties.burstFinishShells`).
-    func burstIsOver(_ attack: PillAttack, pill: PillInfo, dist: Float, gameState: GSRobotGameState) -> Bool {
+    func burstIsOver(_ attack: PillAttack, pill: PillInfo, dist: Float) -> Bool {
         guard Parameters.sorties.burstHits > 0, Int(pill.armorLevel) < attack.firingPillArmour,
               WorldModel.pillRange - dist <= pillCeaseMaxDepth else { return false }
         if Parameters.sorties.burstFinishShells > 0 {
-            let shellsToKill = attack.firingPillArmour - Int(attack.firingShells - gameState.tankshells)
+            let shellsToKill = attack.firingPillArmour - Int(attack.firingShells - stocks.shells)
             if shellsToKill <= 0 { return true }
             if shellsToKill <= Int(Parameters.sorties.burstFinishShells) { return false }
         }
-        return gameState.tankarmor <= attack.firingArmour - Int32(5 * Parameters.sorties.burstHits)
-            || (Parameters.sorties.burstMinArmour > 0 && Float(gameState.tankarmor) <= Parameters.sorties.burstMinArmour)
+        return stocks.armour <= attack.firingArmour - Int32(5 * Parameters.sorties.burstHits)
+            || (Parameters.sorties.burstMinArmour > 0 && Float(stocks.armour) <= Parameters.sorties.burstMinArmour)
             || (Parameters.sorties.burstEarlyExit && dodger.hitIsComing(gameState: gameState, current: .brake))
     }
 
     /// Ends the fire on `pill`. Near the edge of the pillbox's range, the tank
     /// stands still and a few hits push it out of range. Farther in, the hits
     /// cost too much, so the tank drives out of range.
-    func endPillSortie(_ attack: inout PillAttack, pill: PillInfo, dist: Float, reason: String,
-                       gameState: GSRobotGameState, tankTile: TilePos) {
+    func endPillSortie(_ attack: inout PillAttack, pill: PillInfo, dist: Float, reason: String) {
         NSLog("[Brain] Sortie on pillbox %d ends (%@): the tank has %d armour and %d shells, the pillbox %d armour at %.1f tiles",
-              pill.number, reason, gameState.tankarmor, gameState.tankshells, pill.armorLevel, dist)
+              pill.number, reason, stocks.armour, stocks.shells, pill.armorLevel, dist)
         attack.endedWithBurst = reason == burstReason
         if WorldModel.pillRange - dist <= pillCeaseMaxDepth {
-            var cease = PillAttack.Cease(tick: gameState.tick, distance: dist, armour: gameState.tankarmor)
+            var cease = PillAttack.Cease(tick: gameState.tick, distance: dist, armour: stocks.armour)
             if reason == burstReason {
                 // After a burst the tank turns less far: a sharper turn
                 // keeps it longer in the fire of the angry pillbox.
@@ -148,13 +147,13 @@ extension TravisBrain {
             planPathToTarget(from: tankTile, to: safe)
             state = .escaping(to: safe)
         } else {
-            attack.phase = .ceasing(PillAttack.Cease(tick: gameState.tick, distance: dist, armour: gameState.tankarmor))
+            attack.phase = .ceasing(PillAttack.Cease(tick: gameState.tick, distance: dist, armour: stocks.armour))
         }
     }
 
     /// Returns true when a shell that `pill` fired is in flight: a shell
     /// within the reach of its shells that flies away from the pillbox.
-    func pillShellsInFlight(from pill: PillInfo, gameState: GSRobotGameState) -> Bool {
+    func pillShellsInFlight(from pill: PillInfo) -> Bool {
         guard gameState.shellscount > 0 else { return false }
         let shells = gameState.shells
         let centre = pill.pos.vec2f
@@ -173,7 +172,7 @@ extension TravisBrain {
     /// turn to the left of the line from the pillbox to the tank, -1 for the
     /// right. The tank turns through a half circle, so the brain picks the
     /// side where the tank can drive further across the line.
-    func dodgeSide(from pill: PillInfo, gameState: GSRobotGameState) -> Float {
+    func dodgeSide(from pill: PillInfo) -> Float {
         let away = angleTo(from: pill.pos.vec2f, to: gameState.tankposition)
         func room(_ side: Float) -> Int {
             let heading = away + side * Float.pi / 2
@@ -197,7 +196,7 @@ extension TravisBrain {
     /// from the pillbox to the tank, and keeps the heading that the tank
     /// takes. Set its side first.
     func dodgeOut(from pill: PillInfo, cease: inout PillAttack.Cease,
-                  cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+                  cmd: GSRobotCommandState) {
         let away = angleTo(from: pill.pos.vec2f, to: gameState.tankposition)
         let side = cease.side
         let base = cease.dodgeAngle

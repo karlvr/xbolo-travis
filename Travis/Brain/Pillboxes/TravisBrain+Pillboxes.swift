@@ -247,7 +247,7 @@ extension TravisBrain {
     /// Shoots the target pillbox from a firing spot until its armour is 0,
     /// and then drives over it to pick it up. The retreat rule takes the tank
     /// to refuel when its armour is low, and the attack goes on after that.
-    func handleAttackingPill(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleAttackingPill(cmd: GSRobotCommandState) {
         guard var attack = state.pillAttack, let pill = world.pill(number: attack.pill),
               pill.ownership == .hostile || pill.armorLevel == 0 else {
             // The pillbox is ours and alive, or the map no longer shows it.
@@ -257,14 +257,14 @@ extension TravisBrain {
         defer { savePillAttack(attack) }
 
         if pill.armorLevel == 0 {
-            pickUpDeadPill(pill, attack: &attack, cmd: cmd, gameState: gameState, tankTile: tankTile)
+            pickUpDeadPill(pill, attack: &attack, cmd: cmd)
             return
         }
 
         if case .buildingWalls(let startTick) = attack.phase {
-            buildWalls(&attack, pill: pill, startTick: startTick, cmd: cmd, gameState: gameState, tankTile: tankTile)
+            buildWalls(&attack, pill: pill, startTick: startTick, cmd: cmd)
             if let take = attack.take {
-                setGunRange(distance(take.spot.vec2f, pill.pos.vec2f) + 0.5, cmd: cmd, gameState: gameState)
+                setGunRange(distance(take.spot.vec2f, pill.pos.vec2f) + 0.5, cmd: cmd)
             }
             return
         }
@@ -274,7 +274,7 @@ extension TravisBrain {
 
         if case .cooling(let startTick) = attack.phase {
             waitForCooling(&attack, pill: pill, startTick: startTick, dist: dist, otherPillFires: otherPillFires,
-                           cmd: cmd, gameState: gameState)
+                           cmd: cmd)
             return
         }
         // Another pillbox that covers the way in and is no stronger comes
@@ -288,56 +288,52 @@ extension TravisBrain {
             return
         }
 
-        if runTakePass(&attack, pill: pill, dist: dist, otherPillFires: otherPillFires, cmd: cmd, gameState: gameState) {
+        if runTakePass(&attack, pill: pill, dist: dist, otherPillFires: otherPillFires, cmd: cmd) {
             return
         }
 
         if case .ceasing(let cease) = attack.phase {
-            leavePillRange(of: pill, cease: cease, attack: &attack, dist: dist, otherPillFires: otherPillFires, cmd: cmd,
-                           gameState: gameState, tankTile: tankTile)
+            leavePillRange(of: pill, cease: cease, attack: &attack, dist: dist, otherPillFires: otherPillFires, cmd: cmd)
             return
         }
 
-        if firesAtPill(pill, attack: &attack, dist: dist, otherPillFires: otherPillFires, cmd: cmd, gameState: gameState,
-                       tankTile: tankTile) { return }
-        if plansWalls(for: pill, attack: &attack, gameState: gameState, tankTile: tankTile) { return }
+        if firesAtPill(pill, attack: &attack, dist: dist, otherPillFires: otherPillFires, cmd: cmd) { return }
+        if plansWalls(for: pill, attack: &attack) { return }
 
         // The walls can fall before the tank fires, when the pillbox is hot.
         if Parameters.sorties.dodgeExit, dist <= pillFireReach, let take = attack.take, attack.spot != nil,
            wallsAreSpent(take, pill: pill) {
-            endPillSortie(&attack, pill: pill, dist: dist, reason: "the walls fell before the tank fired",
-                          gameState: gameState, tankTile: tankTile)
+            endPillSortie(&attack, pill: pill, dist: dist, reason: "the walls fell before the tank fired")
             return
         }
 
-        driveToFiringSpot(of: pill, attack: &attack, cmd: cmd, gameState: gameState, tankTile: tankTile)
+        driveToFiringSpot(of: pill, attack: &attack, cmd: cmd)
     }
 
     /// Drives over a dead pillbox to pick it up. The tank first keeps out of the
     /// way of the shells that the pillbox fired before it died.
-    func pickUpDeadPill(_ pill: PillInfo, attack: inout PillAttack, cmd: GSRobotCommandState, gameState: GSRobotGameState,
-                        tankTile: TilePos) {
+    func pickUpDeadPill(_ pill: PillInfo, attack: inout PillAttack, cmd: GSRobotCommandState) {
         // The shells that the pillbox fired before it died still fly.
         // The tank keeps out of their way until they land.
         if Parameters.sorties.dodgeExit,
            distance(gameState.tankposition, pill.pos.vec2f) <= pillShellReach + 0.5,
-           pillShellsInFlight(from: pill, gameState: gameState) {
+           pillShellsInFlight(from: pill) {
             var cease: PillAttack.Cease
             if case .ceasing(let current) = attack.phase {
                 cease = current
             } else {
                 cease = PillAttack.Cease(tick: gameState.tick, distance: distance(gameState.tankposition, pill.pos.vec2f),
-                                         armour: gameState.tankarmor)
+                                         armour: stocks.armour)
             }
             if cease.side == 0 {
-                cease.side = dodgeSide(from: pill, gameState: gameState)
+                cease.side = dodgeSide(from: pill)
             }
             attack.phase = .ceasing(cease)
-            dodgeOut(from: pill, cease: &cease, cmd: cmd, gameState: gameState)
+            dodgeOut(from: pill, cease: &cease, cmd: cmd)
             attack.phase = .ceasing(cease)
             return
         }
-        if shieldedPickup(&attack, dead: pill, cmd: cmd, gameState: gameState, tankTile: tankTile) {
+        if shieldedPickup(&attack, dead: pill, cmd: cmd) {
             return
         }
         // A dead pillbox: drive over it to pick it up.
@@ -360,7 +356,7 @@ extension TravisBrain {
             }
         }
         if let path = route.path, !path.isEmpty {
-            followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
+            followPathBreakingWalls(path, cmd: cmd, tolerance: SteeringController.exactPath)
         }
         return
     }
@@ -368,16 +364,16 @@ extension TravisBrain {
     /// Brings the tank out of the range of `pill` after a sortie. Then the brain
     /// chooses how the attack goes on.
     func leavePillRange(of pill: PillInfo, cease started: PillAttack.Cease, attack: inout PillAttack, dist: Float,
-                        otherPillFires: Bool, cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+                        otherPillFires: Bool, cmd: GSRobotCommandState) {
         var cease = started
         // Stand still and let the hits push the tank out of range. The
         // shells in flight reach `pillShellReach` tiles, so wait until the tank is out
         // of their reach too, or until they had time to land. Then the
         // brain refuels, and attacks again when the pillbox is cool.
-        if gameState.tankarmor < cease.armour {
+        if stocks.armour < cease.armour {
             cease.lastHitTick = gameState.tick
         }
-        cease.armour = gameState.tankarmor
+        cease.armour = stocks.armour
         attack.phase = .ceasing(cease)
         let quietTicks = gameState.tick - cease.lastHitTick
         let outOfRange = dist > WorldModel.pillRange
@@ -388,15 +384,15 @@ extension TravisBrain {
                 cmd.decelerate = true
                 return
             }
-            chooseAfterSortie(against: pill, attack: &attack, otherPillFires: otherPillFires, gameState: gameState, tankTile: tankTile)
+            chooseAfterSortie(against: pill, attack: &attack, otherPillFires: otherPillFires)
             return
         }
         if Parameters.sorties.dodgeExit {
             if cease.side == 0 {
-                cease.side = dodgeSide(from: pill, gameState: gameState)
+                cease.side = dodgeSide(from: pill)
                 attack.phase = .ceasing(cease)
             }
-            dodgeOut(from: pill, cease: &cease, cmd: cmd, gameState: gameState)
+            dodgeOut(from: pill, cease: &cease, cmd: cmd)
             attack.phase = .ceasing(cease)
             return
         }
@@ -419,22 +415,21 @@ extension TravisBrain {
 
     /// Chooses what the tank does out of range after a sortie: another pillbox,
     /// new walls, a wait until `pill` is cool, or another goal.
-    func chooseAfterSortie(against pill: PillInfo, attack: inout PillAttack, otherPillFires: Bool,
-                           gameState: GSRobotGameState, tankTile: TilePos) {
+    func chooseAfterSortie(against pill: PillInfo, attack: inout PillAttack, otherPillFires: Bool) {
         NSLog("[Brain] Out of range of pillbox %d (armour %d)", pill.number, pill.armorLevel)
         attack.phase = .approaching
-        if attack.endedWithBurst, !otherPillFires, canReturnAfterBurst(gameState: gameState),
-           let partner = coolPartner(of: pill, tankTile: tankTile, gameState: gameState) {
+        if attack.endedWithBurst, !otherPillFires, canReturnAfterBurst(),
+           let partner = coolPartner(of: pill) {
             // Another pillbox near is cool: the tank attacks it while
             // this one cools, and comes back to this one after.
             NSLog("[Brain] Pillbox %d while pillbox %d cools", partner.number, pill.number)
             startPillAttack(partner)
             return
         }
-        if attack.endedWithBurst, !otherPillFires, canWallWhileCooling(pill: pill, gameState: gameState) {
+        if attack.endedWithBurst, !otherPillFires, canWallWhileCooling(pill: pill) {
             // The builder builds the walls for the next sortie while
             // the pillbox cools, and the tank goes back in behind them.
-            NSLog("[Brain] Walls for pillbox %d while it cools: the tank has %d armour", pill.number, gameState.tankarmor)
+            NSLog("[Brain] Walls for pillbox %d while it cools: the tank has %d armour", pill.number, stocks.armour)
             attack.returns += 1
             attack.take = nil
             attack.spot = nil
@@ -444,13 +439,13 @@ extension TravisBrain {
             route.restart()
             return
         }
-        if attack.endedWithBurst, !otherPillFires, canReturnAfterBurst(gameState: gameState) {
-            NSLog("[Brain] Waiting for pillbox %d to cool: the tank has %d armour", pill.number, gameState.tankarmor)
+        if attack.endedWithBurst, !otherPillFires, canReturnAfterBurst() {
+            NSLog("[Brain] Waiting for pillbox %d to cool: the tank has %d armour", pill.number, stocks.armour)
             attack.phase = .cooling(startTick: tickCount)
             return
         }
         if Parameters.walls.walledRetry, attack.take != nil, !otherPillFires,
-           gameState.tankarmor >= Int32(pillRetryArmour), gameState.tankshells > Int32(kLowShellsThreshold) {
+           stocks.armour >= Int32(pillRetryArmour), stocks.shells > Int32(kLowShellsThreshold) {
             // Build the walls again and attack again when the
             // pillbox is cool enough (see buildWalls).
             NSLog("[Brain] Walls again for pillbox %d", pill.number)
@@ -461,9 +456,9 @@ extension TravisBrain {
             return
         }
         if !otherPillFires, attack.returns < finishReturnsLimit,
-           canFinish(pill, interval: PillHeatTracker.calmInterval, gameState: gameState) {
+           canFinish(pill, interval: PillHeatTracker.calmInterval) {
             NSLog("[Brain] Staying to finish pillbox %d: the tank has %d armour, the pillbox %d",
-                  pill.number, gameState.tankarmor, pill.armorLevel)
+                  pill.number, stocks.armour, pill.armorLevel)
             attack.phase = .cooling(startTick: tickCount)
             attack.finishing = true
             return
@@ -476,7 +471,7 @@ extension TravisBrain {
     /// tank that fires back to the spot. Returns true when it did, or when the
     /// attack ends here, and false when the tank must drive to a spot first.
     func firesAtPill(_ pill: PillInfo, attack: inout PillAttack, dist: Float, otherPillFires: Bool,
-                     cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+                     cmd: GSRobotCommandState) -> Bool {
         // A shell from a boat explodes on land, so the tank fires from land.
         let onLand = gameState.tankhasboat == 0 && !world.isWaterTile(at: tankTile)
         // Behind walls, the tank aims past them at a part of the pillbox
@@ -500,7 +495,7 @@ extension TravisBrain {
         // In the range of a pillbox that it passes, a tank that turns back
         // stays in the fire longer than one that drives on.
         let passesPill = Parameters.sorties.driveOnPastPills && otherPillFires
-        if !firing && gameState.tankarmor <= Int32(minArmour) - 10 && !deathRefuel.isActive && !passesPill {
+        if !firing && stocks.armour <= Int32(minArmour) - 10 && !deathRefuel.isActive && !passesPill {
             // Hits on the way cost too much armour: refuel first.
             NSLog("[Brain] Armour too low to attack pillbox %d", pill.number)
             attack.phase = .approaching
@@ -532,15 +527,15 @@ extension TravisBrain {
         if canFire && atSpot && (firing || (dist - stopping <= pillFiringDistance && !tooNear)) {
             // Stand, turn the gun to the pillbox and fire.
             if !firing {
-                attack.firingArmour = gameState.tankarmor
+                attack.firingArmour = stocks.armour
                 attack.firingPillArmour = Int(pill.armorLevel)
-                attack.firingShells = gameState.tankshells
+                attack.firingShells = stocks.shells
             }
             attack.phase = .firing
             attack.blockedSteps = 0
             cmd.decelerate = true
-            aim(at: pill, through: window, dist: dist, startsNow: !firing, cmd: cmd, gameState: gameState)
-            endSortieWhenSpent(against: pill, attack: &attack, dist: dist, gameState: gameState, tankTile: tankTile)
+            aim(at: pill, through: window, dist: dist, startsNow: !firing, cmd: cmd)
+            endSortieWhenSpent(against: pill, attack: &attack, dist: dist)
             return true
         }
         if firing && dist <= pillFireReach && onLand {
@@ -572,7 +567,7 @@ extension TravisBrain {
                take.allWalls.allSatisfy({ world.isShellBlock(at: $0) }) {
                 stepBackArmour = min(stepBackArmour, 10 + pillHomeReserve)
             }
-            if canStepBack && (deathRefuel.isActive || attack.finishing || gameState.tankarmor > stepBackArmour) {
+            if canStepBack && (deathRefuel.isActive || attack.finishing || stocks.armour > stepBackArmour) {
                 applySteeringToCmd(steering.steerToward(target: pill.pos.vec2f, gameState: gameState), cmd: cmd)
                 return true
             }
@@ -580,8 +575,7 @@ extension TravisBrain {
                           reason: otherPillFires ? "another pillbox fires"
                               : (reaches ? "no clear shot"
                                  : (canStepBack ? "pushed out of the reach of the gun, the way back in needs \(stepBackArmour) armour"
-                                    : "pushed out of the reach of the gun")),
-                          gameState: gameState, tankTile: tankTile)
+                                    : "pushed out of the reach of the gun")))
             cmd.decelerate = true
             return true
         }
@@ -590,14 +584,13 @@ extension TravisBrain {
 
     /// Turns the gun to `pill` and fires, through `window` when the tank stands
     /// behind walls.
-    func aim(at pill: PillInfo, through window: AimWindow?, dist: Float, startsNow: Bool, cmd: GSRobotCommandState,
-             gameState: GSRobotGameState) {
+    func aim(at pill: PillInfo, through window: AimWindow?, dist: Float, startsNow: Bool, cmd: GSRobotCommandState) {
         if let window = window {
             if startsNow {
                 NSLog("[Brain] Firing at pillbox %d behind walls: %@, window %.3f", pill.number,
                       world.wallsProtect(from: gameState.tankposition, pill: pill.pos) ? "protected" : "open", window.halfWidth)
             }
-            aimThrough(window, cmd: cmd, gameState: gameState)
+            aimThrough(window, cmd: cmd)
         } else {
             let diff = normalizeAngle(angleTo(from: gameState.tankposition, to: pill.pos.vec2f) - gameState.tankangle)
             let turnThreshold = aiming.hitTolerance(distance: dist) / 2
@@ -615,8 +608,7 @@ extension TravisBrain {
 
     /// Ends the sortie when the armour, the shells, the walls or the burst of
     /// the tank are spent.
-    func endSortieWhenSpent(against pill: PillInfo, attack: inout PillAttack, dist: Float,
-                            gameState: GSRobotGameState, tankTile: TilePos) {
+    func endSortieWhenSpent(against pill: PillInfo, attack: inout PillAttack, dist: Float) {
         // Stop firing while the armour still covers the hits that push
         // the tank out of the reach of the pillbox's shells.
         // Deeper in the range, the tank drives out (see endPillSortie), so
@@ -624,7 +616,7 @@ extension TravisBrain {
         // A tank that came back for another burst drives out at once after
         // the burst, so it keeps less.
         let ceaseArmour = attack.finishing ? 0 : attack.returns > 0 ? Int32(pillCeaseArmour) : pillCeaseArmourLevel(atDistance: dist)
-        let outOfShells = gameState.tankshells <= Int32(kLowShellsThreshold)
+        let outOfShells = stocks.shells <= Int32(kLowShellsThreshold)
         if deathRefuel.isActive {
             // A tank that a death refuels keeps firing: it has no trip to a
             // base to save its armour for. Without shells it stays in the
@@ -638,55 +630,53 @@ extension TravisBrain {
                     attack.deathWaitSince = nil
                 }
             }
-        } else if gameState.tankarmor <= ceaseArmour || outOfShells {
+        } else if stocks.armour <= ceaseArmour || outOfShells {
             endPillSortie(&attack, pill: pill, dist: dist,
-                          reason: gameState.tankarmor <= ceaseArmour ? "armour" : "shells",
-                          gameState: gameState, tankTile: tankTile)
+                          reason: stocks.armour <= ceaseArmour ? "armour" : "shells")
         } else if let take = attack.take, wallsAreSpent(take, pill: pill) {
-            endPillSortie(&attack, pill: pill, dist: dist, reason: "walls", gameState: gameState, tankTile: tankTile)
-        } else if attack.take == nil, !attack.finishing, burstIsOver(attack, pill: pill, dist: dist, gameState: gameState) {
+            endPillSortie(&attack, pill: pill, dist: dist, reason: "walls")
+        } else if attack.take == nil, !attack.finishing, burstIsOver(attack, pill: pill, dist: dist) {
             // Without walls, the hits come faster with each hit on the
             // pillbox. The tank leaves after a burst, while its shells are
             // still in flight.
-            endPillSortie(&attack, pill: pill, dist: dist, reason: burstReason, gameState: gameState, tankTile: tankTile)
+            endPillSortie(&attack, pill: pill, dist: dist, reason: burstReason)
         }
     }
 
     /// Plans the walls for the attack when it needs them, and gets the trees for
     /// them. Returns true when the brain did one of these, and the drive to the
     /// firing spot must wait.
-    func plansWalls(for pill: PillInfo, attack: inout PillAttack, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+    func plansWalls(for pill: PillInfo, attack: inout PillAttack) -> Bool {
         // Plan walls when one sortie without them cannot kill the pillbox.
         // Plan walls too when no tile out of the range of other pillboxes is
         // free to fire from: walls can shut those pillboxes out.
         // When the tank has too few trees for the walls, it gets them first.
-        let needsWalls = !attack.wallsPlanned && attack.spot == nil && gameState.builderstate != 0
-            && !skipsWallsOnOpenLane(to: pill, gameState: gameState)
+        let needsWalls = !attack.wallsPlanned && attack.spot == nil && gameState.builder != .dead
+            && !skipsWallsOnOpenLane(to: pill)
             && !opensWithoutWalls(attack, pill: pill)
-            && (attack.wantsWalls || wantsWallTake(pill: pill, gameState: gameState, ignoringTrees: true)
+            && (attack.wantsWalls || wantsWallTake(pill: pill, ignoringTrees: true)
                 || attackSpot(for: pill, near: tankTile).map { hasSlowWayOut(from: $0.tile, pill: pill) } ?? true)
         let needsWallTrees = needsWalls && requiresWallTrees(for: pill)
-        if needsWalls, startTreeTripForTake(toward: pill.pos, goesFar: needsWallTrees, gameState: gameState,
-                                            tankTile: tankTile) {
+        if needsWalls, startTreeTripForTake(toward: pill.pos, goesFar: needsWallTrees) {
             return true
         }
-        if needsWallTrees, gameState.tanktrees < Int32(2 * wallTakeWalls), gameState.builderstate == 1 {
+        if needsWallTrees, stocks.trees < Int32(2 * wallTakeWalls), gameState.builder == .inTank {
             NSLog("[Brain] Pillbox %d waits: %d trees are too few for walls, and its owner defends it", pill.number,
-                  gameState.tanktrees)
+                  stocks.trees)
             pillMemory.paused.pause(pill.pos, for: treeTripRetrySteps, at: tickCount)
             route.path = nil
             state = .scanning
             return true
         }
-        if needsWalls, hasTrees(Int32(2 * wallTakeWalls), for: .takeWalls, gameState: gameState) {
+        if needsWalls, hasTrees(Int32(2 * wallTakeWalls), for: .takeWalls) {
             attack.wallsPlanned = true
-            attack.take = wallPlan(for: pill, gameState: gameState, tankTile: tankTile)
+            attack.take = wallPlan(for: pill)
             // A causeway over water costs more trees than the walls alone:
             // the tank gets them first, and plans again.
             // A plan that needs more trees than the tank holds is built in
             // stages: the tank fills up, and gets more when it runs out.
-            if let take = attack.take, Int32(min(treesToBuild(take), kMaxTrees)) > gameState.tanktrees,
-               startTreeTrip(needed: Int32(min(treesToBuild(take), kMaxTrees)), resumesPillAttack: true, gameState: gameState, tankTile: tankTile) {
+            if let take = attack.take, Int32(min(treesToBuild(take), kMaxTrees)) > stocks.trees,
+               startTreeTrip(needed: Int32(min(treesToBuild(take), kMaxTrees)), resumesPillAttack: true) {
                 NSLog("[Brain] Trees for a causeway of %d tiles to the walls of pillbox %d", take.causeway.count, pill.number)
                 attack.wallsPlanned = false
                 attack.take = nil
@@ -694,7 +684,7 @@ extension TravisBrain {
             }
         }
         if attack.take == nil, attack.spot == nil {
-            let reason = reasonForNoWalls(attack, needsWalls: needsWalls, gameState: gameState, tankTile: tankTile)
+            let reason = reasonForNoWalls(attack, needsWalls: needsWalls)
             NSLog("[Brain] No walls for pillbox %d: %@", pill.number, reason)
         }
         if let take = attack.take, attack.spot == nil {
@@ -710,10 +700,10 @@ extension TravisBrain {
     }
 
     /// Returns the best plan for walls against `pill`, or nil when there is none.
-    func wallPlan(for pill: PillInfo, gameState: GSRobotGameState, tankTile: TilePos) -> WallTake? {
+    func wallPlan(for pill: PillInfo) -> WallTake? {
         // A lane take needs a carried pillbox for space #3: with two
         // walls alone it costs more armour than the other wall takes.
-        let lane = Parameters.walls.laneTake && gameState.tankpillcount > 0
+        let lane = Parameters.walls.laneTake && stocks.pills > 0
         // A friendly pillbox next to the target, such as a blocker from
         // an earlier pickup, is a wall already: the plan fires from
         // behind it, from any side, and may clear a forest spot.
@@ -739,24 +729,23 @@ extension TravisBrain {
     }
 
     /// Returns the reason for an attack without walls, for the log.
-    func reasonForNoWalls(_ attack: PillAttack, needsWalls: Bool, gameState: GSRobotGameState, tankTile: TilePos) -> String {
-        return gameState.builderstate == 0 ? "the builder is dead"
+    func reasonForNoWalls(_ attack: PillAttack, needsWalls: Bool) -> String {
+        return gameState.builder == .dead ? "the builder is dead"
             : attack.wallsPlanned && needsWalls ? "the planner found no walls"
             : attack.wallsPlanned ? "walls were planned before"
             : !needsWalls ? "walls are not needed"
             : tickCount < treeSupply.tripBlockedUntil ? "too few trees, a trip failed lately"
             : !world.pillsThreatening(tankTile).isEmpty ? "too few trees, in range of a pillbox"
-            : gameState.builderstate != 1 ? "too few trees, the builder is out"
+            : gameState.builder != .inTank ? "too few trees, the builder is out"
             : "too few trees, no forest in reach"
     }
 
     /// Chooses a firing spot when the attack has none, and drives to it.
-    func driveToFiringSpot(of pill: PillInfo, attack: inout PillAttack, cmd: GSRobotCommandState, gameState: GSRobotGameState,
-                           tankTile: TilePos) {
+    func driveToFiringSpot(of pill: PillInfo, attack: inout PillAttack, cmd: GSRobotCommandState) {
         // Drive to a firing spot.
         attack.phase = .approaching
         if let take = attack.take {
-            setGunRange(distance(take.spot.vec2f, pill.pos.vec2f) + 0.5, cmd: cmd, gameState: gameState)
+            setGunRange(distance(take.spot.vec2f, pill.pos.vec2f) + 0.5, cmd: cmd)
         }
         if attack.spot == nil || route.needsPlan {
             // Without a new spot, the last spot of an attack on the pillbox
@@ -766,7 +755,7 @@ extension TravisBrain {
             guard let spot = found?.tile else {
                 NSLog("[Brain] Pillbox %d: %@", pill.number,
                       world.spotRingReport(at: pill, minDistance: pillSpotMinDistance, maxDistance: pillSpotMaxDistance).description)
-                abandonPillAttack(pill, reason: gameState.tanktrees < 2 ? "no firing spot, and no trees for walls" : "no firing spot")
+                abandonPillAttack(pill, reason: stocks.trees < 2 ? "no firing spot, and no trees for walls" : "no firing spot")
                 return
             }
             guard planPathToTarget(from: tankTile, to: spot, breakWalls: true) else {
@@ -783,11 +772,11 @@ extension TravisBrain {
             // the tile centre and the place where the tank stands.
             attack.coverLimit = (found?.coverShells ?? 0) > 0 ? found!.coverShells + 1 : 0
         }
-        if let spot = attack.spot, paveSpot(spot, pill: pill, cmd: cmd, gameState: gameState, tankTile: tankTile) {
+        if let spot = attack.spot, paveSpot(spot, pill: pill, cmd: cmd) {
             return
         }
         if let path = route.path, !path.isEmpty {
-            followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
+            followPathBreakingWalls(path, cmd: cmd, tolerance: SteeringController.exactPath)
         } else {
             cmd.decelerate = true
         }
@@ -885,7 +874,7 @@ extension TravisBrain {
     /// Turns the gun toward a range of `range` tiles, at most the reach of
     /// the gun, so that the tank can fire as soon as it stands on its spot.
     /// The gun changes its range slowly.
-    func setGunRange(_ range: Float, cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+    func setGunRange(_ range: Float, cmd: GSRobotCommandState) {
         let wanted = min(range, kMaxRange)
         if gameState.gunrange < wanted - 0.25 {
             cmd.gunup = true
@@ -897,7 +886,7 @@ extension TravisBrain {
     /// Turns the tank into the middle of `window`, sets the gun range to
     /// reach the pillbox tile, and fires when the tank points inside the
     /// window.
-    func aimThrough(_ window: AimWindow, cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+    func aimThrough(_ window: AimWindow, cmd: GSRobotCommandState) {
         let diff = normalizeAngle(window.centre - gameState.tankangle)
         let threshold = max(window.halfWidth / 3, 0.004)
         if diff > threshold {

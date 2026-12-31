@@ -23,8 +23,7 @@ extension TravisBrain {
     /// no enemy tank is near. A wall costs a trip of the builder, and it
     /// keeps the live pillbox calm for its own take. Returns false when the
     /// brain does not use a wall: then the tank drives in at once.
-    func shieldedPickup(_ attack: inout PillAttack, dead: PillInfo, cmd: GSRobotCommandState,
-                        gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+    func shieldedPickup(_ attack: inout PillAttack, dead: PillInfo, cmd: GSRobotCommandState) -> Bool {
         let covers = world.pillsThreatening(dead.pos)
         guard Parameters.pickup.shieldPickup, covers.count == 1, let cover = covers.first,
               !world.enemyTanks.contains(where: { distance($0.position, dead.pos.vec2f) < pickupUrgencyDistance })
@@ -32,8 +31,8 @@ extension TravisBrain {
         if !attack.shieldPlanned {
             attack.shieldPlanned = true
             guard pillHeat.fireInterval(of: cover.number) >= hotPillInterval,
-                  gameState.builderstate == 1, let plan = world.shieldedPickup(of: dead.pos, from: cover),
-                  hasTrees(2, for: .shieldWall, gameState: gameState) else { return false }
+                  gameState.builder == .inTank, let plan = world.shieldedPickup(of: dead.pos, from: cover),
+                  hasTrees(2, for: .shieldWall) else { return false }
             NSLog("[Brain] Wall at (%d, %d) against pillbox %d for the pickup of pillbox %d",
                   plan.walls[0].x, plan.walls[0].y, cover.number, dead.number)
             attack.take = plan
@@ -43,7 +42,7 @@ extension TravisBrain {
         }
         guard let take = attack.take, take.spot == dead.pos else { return false }
         if case .buildingWalls(let startTick) = attack.phase {
-            buildWalls(&attack, pill: cover, startTick: startTick, cmd: cmd, gameState: gameState, tankTile: tankTile)
+            buildWalls(&attack, pill: cover, startTick: startTick, cmd: cmd)
             return true
         }
         // The wall stands, or the builder could not build it.
@@ -57,7 +56,7 @@ extension TravisBrain {
     /// tank that dies drops its pillboxes with 0 armour, and any tank can pick
     /// up a dead pillbox, the friendly ones too. Pillboxes are hard to
     /// capture, so a dead one near the tank comes first.
-    func nearDeadPill(tankTile: TilePos) -> PillInfo? {
+    func nearDeadPill() -> PillInfo? {
         let candidates = world.pills.filter { pill in
             // A pillbox that the tank dropped when it died stays the
             // player's until another tank takes it: the tank goes back for it
@@ -77,9 +76,9 @@ extension TravisBrain {
     /// that has started goes on until the tank has the pillbox. In both cases
     /// the pillbox must be nearer to the tank than to each enemy tank in
     /// sight.
-    func pickupBeforeRefuel(gameState: GSRobotGameState, tankTile: TilePos) -> PillInfo? {
+    func pickupBeforeRefuel() -> PillInfo? {
         let reach = Parameters.pickup.pickupReach
-        guard reach > 0, state.kind == .retreatingToRefuel || shouldRetreat(gameState: gameState),
+        guard reach > 0, state.kind == .retreatingToRefuel || shouldRetreat(),
               !state.isUnderPillFire else { return nil }
         func isNearest(_ pill: PillInfo) -> Bool {
             let dist = pill.pos.floatDistance(to: tankTile)
@@ -88,7 +87,7 @@ extension TravisBrain {
         if let started = state.pillAttack.flatMap({ world.pill(number: $0.pill) }), started.armorLevel == 0 {
             return isNearest(started) ? started : nil
         }
-        guard gameState.tankhasboat == 0, let pill = nearDeadPill(tankTile: tankTile), isNearest(pill),
+        guard gameState.tankhasboat == 0, let pill = nearDeadPill(), isNearest(pill),
               pill.pos.floatDistance(to: tankTile) <= reach else { return nil }
         return pill
     }

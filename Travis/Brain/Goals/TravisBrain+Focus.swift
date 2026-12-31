@@ -47,9 +47,9 @@ extension TravisBrain {
     /// `base` while the focus is on pillboxes, or nil. The pillbox is the
     /// choice of `pickTargetPill`, and it comes first when its cost less
     /// `focusTiles` is below the cost of the raid (`hostileTargetCost`).
-    func focusPill(before base: BaseInfo, tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+    func focusPill(before base: BaseInfo) -> PillInfo? {
         guard playFocus == .pills, base.ownership == .hostile,
-              let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true),
+              let pill = pickTargetPill(includeLive: true),
               pill.armorLevel > 0 else { return nil }
         return plainCost(of: pill, from: tankTile) - focusTiles < hostileTargetCost(base, from: tankTile) ? pill : nil
     }

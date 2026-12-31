@@ -45,7 +45,7 @@ extension TravisBrain {
     }
 
     /// Returns the number of pillboxes that the tank of `player` carries.
-    func pillsCarried(by player: Int, gameState: GSRobotGameState) -> Int {
+    func pillsCarried(by player: Int) -> Int {
         return UnsafeBufferPointer(start: gameState.pills, count: Int(gameState.pillscount))
             .filter { $0.carried && !$0.friendly && Int($0.owner) == player }.count
     }
@@ -71,7 +71,7 @@ extension TravisBrain {
 
     /// Returns true when the tank can shoot `enemy` now: the line of fire is
     /// clear, and the enemy is not on a base, which would stop the shells.
-    func hasClearShot(at enemy: EnemyTank, gameState: GSRobotGameState) -> Bool {
+    func hasClearShot(at enemy: EnemyTank) -> Bool {
         let enemyTile = tilePosFromVec2f(enemy.position)
         return world.base(at: enemyTile) == nil
             && world.shellPathIsClear(from: gameState.tankposition, to: enemyTile)
@@ -101,7 +101,7 @@ extension TravisBrain {
     /// Records the hits on the tank and the enemy tanks that chase it
     /// (`ChaseWatch`). A tank in the state `fightingTank` fights back, so it
     /// is not chased. Call this once on each game state.
-    func updateChaseWatch(gameState: GSRobotGameState) {
+    func updateChaseWatch() {
         let tank = gameState.tankposition
         let chasers = Set(world.enemyTanks.filter {
             FightOrFlight.isHunter(distance: distance($0.position, tank), approach: approachSpeed(of: $0, toward: tank))
@@ -130,7 +130,7 @@ extension TravisBrain {
     /// stands under a pillbox's fire goes on with that, a weak tank on a base
     /// fires from the base (`defendBase`), and a tank in a boat does not
     /// fight.
-    func considerFight(gameState: GSRobotGameState) {
+    func considerFight() {
         // A fight that the tank can win, or that costs less than the way to a
         // base, starts also during a retreat and with little armour.
         let mustFight = fightOrFlight.advice == .fight
@@ -143,7 +143,7 @@ extension TravisBrain {
             return
         case .attackingPill where isOnSiege && !mustFight:
             return
-        case .refueling where gameState.tankarmor < fightMinArmour:
+        case .refueling where stocks.armour < fightMinArmour:
             // A weak tank on a base stays on it and fires from there
             // (`defendBase`).
             return
@@ -153,7 +153,7 @@ extension TravisBrain {
         // With `fightMinShells`, a fight that the tank need not take waits
         // until it has the shells for a pillbox too.
         let fightShells = mustFight ? Int32(kLowShellsThreshold) : max(Int32(kLowShellsThreshold), Int32(Parameters.fights.fightMinShells))
-        guard mustFight || gameState.tankarmor >= fightMinArmour, gameState.tankshells > fightShells,
+        guard mustFight || stocks.armour >= fightMinArmour, stocks.shells > fightShells,
               gameState.tankhasboat == 0, mustFight || gameState.tick >= fight.cooldownUntil else { return }
         // An enemy tank that carries pillboxes drops them when it dies, so the
         // tank fights it from farther away. A tank drops the pillboxes that it
@@ -163,18 +163,18 @@ extension TravisBrain {
         let carrierReach = Parameters.fights.huntCarriers
         let near = world.enemyTanks
             .map { (tank: $0, dist: distance(gameState.tankposition, $0.position),
-                    carries: carrierReach > 0 && pillsCarried(by: $0.player, gameState: gameState) > 0) }
+                    carries: carrierReach > 0 && pillsCarried(by: $0.player) > 0) }
             .filter { $0.dist <= ($0.carries ? max(carrierReach, fightEngageDistance) : fightEngageDistance)
-                && hasClearShot(at: $0.tank, gameState: gameState) }
+                && hasClearShot(at: $0.tank) }
             .filter { mustFight || !posture.carriesPills || ($0.carries && fightOrFlight.isAsStrong) }
             .min { $0.dist < $1.dist }
         guard let enemy = near else { return }
         if enemy.carries {
             NSLog("[Brain] The tank of player %d carries %d pillboxes", enemy.tank.player,
-                  pillsCarried(by: enemy.tank.player, gameState: gameState))
+                  pillsCarried(by: enemy.tank.player))
         }
         NSLog("[Brain] Fighting the tank of player %d with %d armour against about %.0f (%@)", enemy.tank.player,
-              gameState.tankarmor, enemy.tank.player == fightOrFlight.threat?.player ? fightOrFlight.threat?.armour ?? -1 : -1,
+              stocks.armour, enemy.tank.player == fightOrFlight.threat?.player ? fightOrFlight.threat?.armour ?? -1 : -1,
               !mustFight ? "enough armour" : (fightOrFlight.isAsStrong ? "as strong as the enemy" : "the flight costs more than the armour lasts"))
         fight.clearTick = gameState.tick
         route.path = nil
@@ -187,22 +187,22 @@ extension TravisBrain {
     /// enemy, fires, and keeps a distance. This method ends the fight when the
     /// enemy is far or out of sight, or when the tank has no clear shot for
     /// `fightBlockedTicks` ticks or too few shells.
-    func handleFightingTank(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        if let enemy = fightTarget, hasClearShot(at: enemy, gameState: gameState) {
+    func handleFightingTank(cmd: GSRobotCommandState) {
+        if let enemy = fightTarget, hasClearShot(at: enemy) {
             fight.clearTick = gameState.tick
         }
         if let enemy = fightTarget {
             fight.sighting = FightSighting(player: enemy.player, position: enemy.position, velocity: enemy.velocity,
                                           tick: gameState.tick)
-        } else if shootIntoForest(cmd: cmd, gameState: gameState) {
+        } else if shootIntoForest(cmd: cmd) {
             return
         }
-        let carries = pillsCarried(by: state.opponent ?? -1, gameState: gameState) > 0 && Parameters.fights.huntCarriers > 0
+        let carries = pillsCarried(by: state.opponent ?? -1) > 0 && Parameters.fights.huntCarriers > 0
         let reach = carries ? max(fightDisengageDistance, Parameters.fights.huntCarriers + 2.5) : fightDisengageDistance
         guard let enemy = fightTarget,
               distance(gameState.tankposition, enemy.position) <= reach,
               gameState.tick - fight.clearTick < fightBlockedTicks,
-              gameState.tankshells > Int32(kLowShellsThreshold) else {
+              stocks.shells > Int32(kLowShellsThreshold) else {
             fight.sighting = nil
             fight.cooldownUntil = gameState.tick + fightCooldownTicks
             state = .scanning
@@ -222,11 +222,11 @@ extension TravisBrain {
     /// Forest stops a shell, and the shell cuts the forest tile, so the shots
     /// clear the forest round the hidden tank or hit it. The tank keeps the
     /// shells to kill the target. Returns true while the tank shoots.
-    func shootIntoForest(cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
+    func shootIntoForest(cmd: GSRobotCommandState) -> Bool {
         let seconds = Parameters.fights.forestShots
         guard seconds > 0, let seen = fight.sighting, seen.player == state.opponent,
               Float(gameState.tick - seen.tick) <= seconds * 50,
-              gameState.tankshells > shellsToKill(player: seen.player) else { return false }
+              stocks.shells > shellsToKill(player: seen.player) else { return false }
         // The hidden tank went on for about half a second into the forest.
         // The shots cut the forest where they land, so forest next to the
         // point counts too.
@@ -264,18 +264,18 @@ extension TravisBrain {
     /// for `defendBaseTicks` ticks after a hit. It stays on the base: the base
     /// gives 5 armour each 50 ticks, and a tank that leaves it gets none. Use
     /// this in a state where the tank waits on a base.
-    func defendBase(cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+    func defendBase(cmd: GSRobotCommandState) {
         guard gameState.tick - lastHitTick < defendBaseTicks else { return }
-        aimAtNearestEnemy(cmd: cmd, gameState: gameState)
+        aimAtNearestEnemy(cmd: cmd)
     }
 
     /// Turns the tank to the nearest enemy tank in gun range that it can
     /// shoot, and sets the gun range for it. The tank fires when the gun
     /// points at the enemy (`fireAtEnemyInLine`).
-    func aimAtNearestEnemy(cmd: GSRobotCommandState, gameState: GSRobotGameState) {
-        guard gameState.tankshells > 0, gameState.tankhasboat == 0 else { return }
+    func aimAtNearestEnemy(cmd: GSRobotCommandState) {
+        guard stocks.shells > 0, gameState.tankhasboat == 0 else { return }
         let target = world.enemyTanks
-            .filter { distance($0.position, gameState.tankposition) <= kMaxRange && hasClearShot(at: $0, gameState: gameState) }
+            .filter { distance($0.position, gameState.tankposition) <= kMaxRange && hasClearShot(at: $0) }
             .min { distance($0.position, gameState.tankposition) < distance($1.position, gameState.tankposition) }
         guard let enemy = target else { return }
         var action = FightAction()
@@ -287,7 +287,7 @@ extension TravisBrain {
 
     /// Fires when a shell from the gun as it points now meets an enemy tank,
     /// and sets the gun range for the nearest enemy in reach.
-    func fireAtEnemyInLine(cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+    func fireAtEnemyInLine(cmd: GSRobotCommandState) {
         guard !cmd.fire, gameState.gunready, gameState.tankhasboat == 0, !world.enemyTanks.isEmpty else { return }
         var action = FightAction(gunDown: cmd.gundown)
         let world = self.world

@@ -15,24 +15,24 @@ extension TravisBrain {
     /// `coolWalls` is on, the tank has a builder, trees for a wall, more
     /// than twice the low shell count, and at least `coolWallArmour` armour,
     /// and the pillbox is still alive.
-    func canWallWhileCooling(pill: PillInfo, gameState: GSRobotGameState) -> Bool {
-        return Parameters.walls.coolWalls && pill.armorLevel > 0 && gameState.builderstate != 0
-            && gameState.tanktrees >= 2 && Float(gameState.tankarmor) >= Parameters.walls.coolWallArmour
-            && gameState.tankshells > 2 * Int32(kLowShellsThreshold)
+    func canWallWhileCooling(pill: PillInfo) -> Bool {
+        return Parameters.walls.coolWalls && pill.armorLevel > 0 && gameState.builder != .dead
+            && stocks.trees >= 2 && Float(stocks.armour) >= Parameters.walls.coolWallArmour
+            && stocks.shells > 2 * Int32(kLowShellsThreshold)
     }
 
-    func canReturnAfterBurst(gameState: GSRobotGameState) -> Bool {
+    func canReturnAfterBurst() -> Bool {
         let armour = Parameters.sorties.burstRetryArmour
-        return armour > 0 && Float(gameState.tankarmor) >= armour && gameState.tankshells > 2 * Int32(kLowShellsThreshold)
+        return armour > 0 && Float(stocks.armour) >= armour && stocks.shells > 2 * Int32(kLowShellsThreshold)
     }
 
     /// Returns a cool hostile pillbox within `coolPartnerDistance` tiles of
     /// the tank that the tank can attack while `pill` cools, or nil. A
     /// pillbox in the range of `pill` does not
     /// count, because the tank would fight both.
-    func coolPartner(of pill: PillInfo, tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+    func coolPartner(of pill: PillInfo) -> PillInfo? {
         guard Parameters.sorties.coolPartners else { return nil }
-        return pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) { other in
+        return pickTargetPill(includeLive: true) { other in
             other.number != pill.number && other.armorLevel > 0
                 && other.pos.floatDistance(to: tankTile) <= self.coolPartnerDistance
                 && other.pos.floatDistance(to: pill.pos) > WorldModel.pillRange + 1
@@ -43,21 +43,21 @@ extension TravisBrain {
     /// the next burst, and then starts the way back in. A tank that lost
     /// more armour, or that another pillbox fires at, ends the attack.
     func waitForCooling(_ attack: inout PillAttack, pill: PillInfo, startTick: Int, dist: Float, otherPillFires: Bool,
-                        cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+                        cmd: GSRobotCommandState) {
         cmd.decelerate = true
-        let finishes = canFinish(pill, interval: PillHeatTracker.calmInterval, gameState: gameState)
-        guard !otherPillFires, canReturnAfterBurst(gameState: gameState) || finishes else {
+        let finishes = canFinish(pill, interval: PillHeatTracker.calmInterval)
+        guard !otherPillFires, canReturnAfterBurst() || finishes else {
             attack.finishing = false
             attack.phase = .approaching
             state = .scanning
             return
         }
         if dist <= WorldModel.pillRange {
-            attack.phase = .ceasing(PillAttack.Cease(tick: gameState.tick, distance: dist, armour: gameState.tankarmor))
+            attack.phase = .ceasing(PillAttack.Cease(tick: gameState.tick, distance: dist, armour: stocks.armour))
             return
         }
         let interval = pillHeat.fireInterval(of: pill.number)
-        if canFinish(pill, interval: interval, gameState: gameState) {
+        if canFinish(pill, interval: interval) {
             attack.finishing = true
         } else if finishes {
             // The pillbox is weak enough to finish: wait until it is cool
@@ -71,9 +71,9 @@ extension TravisBrain {
         }
         // The builder comes back before the tank goes in, for a while: a
         // builder can be stuck, and a dead one takes long to come back.
-        if gameState.builderstate == 2, tickCount - startTick <= builderReturnWait { return }
+        if gameState.builder == .outside, tickCount - startTick <= builderReturnWait { return }
         NSLog("[Brain] Back in for another burst on pillbox %d: the tank has %d armour, the pillbox %d",
-              pill.number, gameState.tankarmor, pill.armorLevel)
+              pill.number, stocks.armour, pill.armorLevel)
         attack.returns += 1
         if attack.take != nil || attack.wallsPlanned {
             // The walls of the last sortie are spent, or the builder did not

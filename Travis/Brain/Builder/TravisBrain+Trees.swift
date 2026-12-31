@@ -163,22 +163,21 @@ extension TravisBrain {
     /// - Parameter target: The pillbox that the tank attacks. Forest near it
     ///   is on the way, so a trip there may cost more.
     /// - Parameter goesFar: True when the trip may also go to far forest.
-    func startTreeTripForTake(toward target: TilePos, goesFar: Bool = false, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        let needed = gameState.tankpillcount > 0 ? pillTrees : Int32(2 * wallTakeWalls)
-        guard gameState.tanktrees < needed else { return false }
-        return startTreeTrip(needed: needed, resumesPillAttack: true, isIdle: goesFar, toward: target, gameState: gameState,
-                             tankTile: tankTile)
+    func startTreeTripForTake(toward target: TilePos, goesFar: Bool = false) -> Bool {
+        let needed = stocks.pills > 0 ? pillTrees : Int32(2 * wallTakeWalls)
+        guard stocks.trees < needed else { return false }
+        return startTreeTrip(needed: needed, resumesPillAttack: true, isIdle: goesFar, toward: target)
     }
 
     /// Starts a trip for trees when the tank carries pillboxes that the
     /// builder can put down, and has fewer trees than they cost. Returns true
     /// when the trip started. In quick expansion, the pillbox that the tank
     /// keeps to block shells does not count.
-    func startTreeTripForPills(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        let spare = gameState.tankpillcount - (posture.keepsBlocker && !isSecuringHome ? 1 : 0)
-        let needed = min(Int32(kMaxTrees), gameState.tankpillcount * pillTrees)
-        guard spare > 0, gameState.tanktrees < needed, !world.friendlyBases.isEmpty else { return false }
-        return startTreeTrip(needed: needed, resumesPillAttack: false, gameState: gameState, tankTile: tankTile)
+    func startTreeTripForPills() -> Bool {
+        let spare = stocks.pills - (posture.keepsBlocker && !isSecuringHome ? 1 : 0)
+        let needed = min(Int32(kMaxTrees), stocks.pills * pillTrees)
+        guard spare > 0, stocks.trees < needed, !world.friendlyBases.isEmpty else { return false }
+        return startTreeTrip(needed: needed, resumesPillAttack: false)
     }
 
     /// Starts a trip for trees when the tank has fewer than `treeBudget`
@@ -186,11 +185,11 @@ extension TravisBrain {
     /// game with opponents, a tank that waits stays near its base, so no
     /// trip starts, except in a style that gets trees while no enemy tank is
     /// in sight.
-    func startTreeTripForStock(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        guard gameState.tanktrees < treeBudget, gameState.tankshells > Int32(kLowShellsThreshold),
+    func startTreeTripForStock() -> Bool {
+        guard stocks.trees < treeBudget, stocks.shells > Int32(kLowShellsThreshold),
               !world.hasOpponents || (PlayStyle.current.getsTreesNearOpponents && world.enemyTanks.isEmpty)
         else { return false }
-        return startTreeTrip(needed: treeBudget, resumesPillAttack: false, isIdle: true, gameState: gameState, tankTile: tankTile)
+        return startTreeTrip(needed: treeBudget, resumesPillAttack: false, isIdle: true)
     }
 
     /// Starts a trip for trees when the tank has fewer than
@@ -199,11 +198,11 @@ extension TravisBrain {
     /// (`treeTripMaxCost`) and fills the tank to `treeBudget`. Returns true
     /// when the trip started. Trees build the walls, roads and pillboxes
     /// that every other goal uses.
-    func startTreeRefill(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+    func startTreeRefill() -> Bool {
         let below = Parameters.trees.treeRefill
-        guard below > 0, Float(gameState.tanktrees) < below, gameState.tankshells > Int32(kLowShellsThreshold)
+        guard below > 0, Float(stocks.trees) < below, stocks.shells > Int32(kLowShellsThreshold)
         else { return false }
-        return startTreeTrip(needed: treeBudget, resumesPillAttack: false, gameState: gameState, tankTile: tankTile)
+        return startTreeTrip(needed: treeBudget, resumesPillAttack: false)
     }
 
     /// Starts a trip to the nearest safe forest that the tank reaches, to
@@ -216,9 +215,8 @@ extension TravisBrain {
     /// - Parameter target: The place that the tank drives to after the trip,
     ///   or nil. Safe forest within `treeStopReach` tiles of it is on the
     ///   way: the trip may cost as much more as the drive to the target.
-    func startTreeTrip(needed: Int32, resumesPillAttack: Bool, isIdle: Bool = false, toward target: TilePos? = nil,
-                       gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        guard tickCount >= treeSupply.tripBlockedUntil, gameState.builderstate == 1, gameState.tankhasboat == 0,
+    func startTreeTrip(needed: Int32, resumesPillAttack: Bool, isIdle: Bool = false, toward target: TilePos? = nil) -> Bool {
+        guard tickCount >= treeSupply.tripBlockedUntil, gameState.builder == .inTank, gameState.tankhasboat == 0,
               world.pillsThreatening(tankTile).isEmpty else { return false }
         let candidates = world.forestTiles(near: tankTile, within: treeTripReach)
             .filter { !groundWork.failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }
@@ -241,7 +239,7 @@ extension TravisBrain {
             guard planPathToTarget(from: tankTile, to: forest), let path = route.path else { continue }
             cheapest = min(cheapest, path.totalCost)
             guard path.totalCost <= maxCost else { continue }
-            NSLog("[Brain] Going for trees at (%d, %d), has %d, needs %d", forest.x, forest.y, gameState.tanktrees, needed)
+            NSLog("[Brain] Going for trees at (%d, %d), has %d, needs %d", forest.x, forest.y, stocks.trees, needed)
             state = .gettingTrees(TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, treeBudget)),
                                            neededTrees: needed, startTick: tickCount,
                                            pausedAttack: resumesPillAttack ? state.pillAttack : nil))
@@ -271,15 +269,15 @@ extension TravisBrain {
 
     /// Drives to forest, stops next to it and sends the builder for trees
     /// until the tank has the trees that the trip wants.
-    func handleGettingTrees(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleGettingTrees(cmd: GSRobotCommandState) {
         guard case .gettingTrees(var trip) = state else { return }
         // On the way, the tank may cross the range of a pillbox. It does not
         // stop there to wait for its builder.
-        let crosses = Parameters.trees.treeTripCrossing && gameState.tankarmor > treeTripMinArmour
+        let crosses = Parameters.trees.treeTripCrossing && stocks.armour > treeTripMinArmour
             && distance(trip.forest.vec2f, gameState.tankposition) > treeTripStopDistance
-        guard gameState.tanktrees < trip.wantedTrees, tickCount - trip.startTick <= treeTripTimeout,
-              gameState.builderstate != 0, crosses || world.pillsThreatening(tankTile).isEmpty else {
-            finishTreeTrip(trip, gameState: gameState)
+        guard stocks.trees < trip.wantedTrees, tickCount - trip.startTick <= treeTripTimeout,
+              gameState.builder != .dead, crosses || world.pillsThreatening(tankTile).isEmpty else {
+            finishTreeTrip(trip)
             return
         }
         if world.tile(at: trip.forest) != .forestTile || groundWork.failedRoads.contains(trip.forest)
@@ -287,7 +285,7 @@ extension TravisBrain {
             // The builder took the trees of this tile, or cannot take them.
             guard let next = world.forestTiles(near: tankTile, within: treeTripReach)
                 .first(where: { !groundWork.failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }) else {
-                finishTreeTrip(trip, gameState: gameState)
+                finishTreeTrip(trip)
                 return
             }
             trip.forest = next
@@ -296,10 +294,10 @@ extension TravisBrain {
         }
         if distance(trip.forest.vec2f, gameState.tankposition) <= treeTripStopDistance {
             cmd.decelerate = true
-            if gameState.builderstate == 1, world.builderCanWalk(from: gameState.tankposition, to: trip.forest) {
+            if gameState.builder == .inTank, world.builderCanWalk(from: gameState.tankposition, to: trip.forest) {
                 builderJob = .road(tile: trip.forest, before: world.tile(at: trip.forest))
                 cmd.sendBuilder(.BUILDERTREE, to: trip.forest)
-            } else if gameState.builderstate == 1 {
+            } else if gameState.builder == .inTank {
                 groundWork.failedRoads.insert(trip.forest)
             }
             return
@@ -319,9 +317,9 @@ extension TravisBrain {
 
     /// Ends the trip for trees. The brain goes back to the pillbox attack
     /// that the trip served, or chooses its goal again.
-    private func finishTreeTrip(_ trip: TreeTrip, gameState: GSRobotGameState) {
-        NSLog("[Brain] Trees: %d after the trip for %d", gameState.tanktrees, trip.neededTrees)
-        if gameState.tanktrees < trip.neededTrees {
+    private func finishTreeTrip(_ trip: TreeTrip) {
+        NSLog("[Brain] Trees: %d after the trip for %d", stocks.trees, trip.neededTrees)
+        if stocks.trees < trip.neededTrees {
             treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
         }
         route.restart()

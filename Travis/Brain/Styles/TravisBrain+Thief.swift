@@ -13,17 +13,17 @@ extension TravisBrain {
     /// Looks for the next goal of a brain that steals pillboxes: a pillbox with
     /// `weak` armour or less, then a few neutral bases to refuel on. Without
     /// a goal, the tank waits on a base.
-    func handleThiefScanning(weak: Int, cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        if let pill = nearDeadPill(tankTile: tankTile)
-            ?? pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true, relaxed: true,
+    func handleThiefScanning(weak: Int, cmd: GSRobotCommandState) {
+        if let pill = nearDeadPill()
+            ?? pickTargetPill(includeLive: true, relaxed: true,
                               where: { Int($0.armorLevel) <= weak }) {
             NSLog("[Brain] Stealing pillbox %d with %d armour", pill.number, pill.armorLevel)
             startPillAttack(pill)
         } else if world.friendlyBases.count < PlayStyle.current.thiefBases,
-                  let target = pickTargetBase(tankTile: tankTile), target.ownership == .neutral {
+                  let target = pickTargetBase(), target.ownership == .neutral {
             planPathToTarget(from: tankTile, to: target.pos, breakWalls: true)
             state = .navigatingToBase(target)
-        } else if let lurk = lurkingTile(tankTile: tankTile) {
+        } else if let lurk = lurkingTile() {
             if lurk == tankTile {
                 cmd.decelerate = true
             } else {
@@ -31,9 +31,9 @@ extension TravisBrain {
                 state = .escaping(to: lurk)
             }
         } else if world.friendlyBases.isEmpty, hasUnseenTargetsToFind {
-            transitionToExploring(tankTile: tankTile)
+            transitionToExploring()
         } else {
-            park(cmd: cmd, gameState: gameState, tankTile: tankTile)
+            park(cmd: cmd)
         }
     }
 
@@ -41,7 +41,7 @@ extension TravisBrain {
     /// another tank damaged, where the tank waits for it to get weak, or nil
     /// when no hostile pillbox is damaged. It is `tankTile` when the tank is
     /// there.
-    func lurkingTile(tankTile: TilePos) -> TilePos? {
+    func lurkingTile() -> TilePos? {
         /// Out of the range of the pillbox, with room for the tank to stop.
         let lurkDistance: Float = 12
         let fullArmour = 15

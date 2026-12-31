@@ -73,7 +73,7 @@ extension TravisBrain {
         return ChunkPos(cx: pos.x / chunkSize, cy: pos.y / chunkSize)
     }
 
-    func transitionToExploring(tankTile: TilePos) {
+    func transitionToExploring() {
         state = .exploring(nil)
         exploration.failCount = 0
         route.path = nil
@@ -91,12 +91,12 @@ extension TravisBrain {
     /// it has not seen for a long time. This needs opponents, because only
     /// they change the map, and a map that the first round of exploration has
     /// finished. The tank first refuels when it has a base for it.
-    func mayRevisit(tankTile: TilePos) -> Bool {
+    func mayRevisit() -> Bool {
         guard world.hasOpponents, exploration.reachableMapSeen || world.unseenTargets == 0 else { return false }
         guard stocks.armour >= Int32(pillAttackMinArmour) || world.nearestSafeFriendlyBase(to: tankTile) == nil else {
             return false
         }
-        return pickRevisitTarget(tankTile: tankTile) != nil
+        return pickRevisitTarget() != nil
     }
 
     /// Returns the place that the tank saw longest ago, at least
@@ -104,7 +104,7 @@ extension TravisBrain {
     /// place must be land that the tank can drive to, or water when it has a
     /// boat, and no hostile pillbox may cover it. A place whose chunk the tank
     /// could not reach lately does not count.
-    func pickRevisitTarget(tankTile: TilePos) -> TilePos? {
+    func pickRevisitTarget() -> TilePos? {
         var best: TilePos?
         var bestScore: Float = 0
         let spacing = ExplorationMemory.placeSpacing
@@ -133,7 +133,7 @@ extension TravisBrain {
     /// places are on a grid. A place from which the tank sees no known land
     /// counts less, because it is likely open sea. A place on water counts
     /// only when the tank may take a boat.
-    func pickExploreTarget(tankTile: TilePos) -> TilePos? {
+    func pickExploreTarget() -> TilePos? {
         let counter = world.unknownTileCounter()
         var best: TilePos?
         var bestScore: Float = 0
@@ -172,14 +172,14 @@ extension TravisBrain {
         return world.unknownTileCounter().unknown(around: target.tile, radius: viewRadius) < minExploreGain
     }
 
-    func handleExploring(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        if needsShellsFirst(tankTile: tankTile) {
+    func handleExploring(cmd: GSRobotCommandState) {
+        if needsShellsFirst() {
             NSLog("[Brain] Out of shells — refuelling before exploring")
             state = .scanning
             return
         }
         // Check if a base target has appeared while exploring
-        if let target = pickTargetBase(tankTile: tankTile) {
+        if let target = pickTargetBase() {
             planPathToTarget(from: tankTile, to: target.pos, breakWalls: true)
             state = .navigatingToBase(target)
             return
@@ -193,7 +193,7 @@ extension TravisBrain {
         }
 
         if state.explorePlace == nil {
-            if hasUnseenTargetsToFind, let target = pickExploreTarget(tankTile: tankTile) {
+            if hasUnseenTargetsToFind, let target = pickExploreTarget() {
                 state = .exploring(ExplorePlace(tile: target, isRevisit: false))
                 exploration.failCount = 0
                 NSLog("[Brain] Explore target: (%d, %d)", target.x, target.y)
@@ -217,7 +217,7 @@ extension TravisBrain {
                 }
                 state = .scanning
                 return
-            } else if mayRevisit(tankTile: tankTile), let target = pickRevisitTarget(tankTile: tankTile) {
+            } else if mayRevisit(), let target = pickRevisitTarget() {
                 state = .exploring(ExplorePlace(tile: target, isRevisit: true))
                 exploration.failCount = 0
                 // The brain chooses its goal again each second, so the same
@@ -248,7 +248,7 @@ extension TravisBrain {
         // Replan periodically
         if route.planIsOld, let target = state.explorePlace?.tile {
             // Also re-check for bases each replan
-            if let base = pickTargetBase(tankTile: tankTile) {
+            if let base = pickTargetBase() {
                 planPathToTarget(from: tankTile, to: base.pos, breakWalls: true)
                 state = .navigatingToBase(base)
                 return
@@ -260,7 +260,7 @@ extension TravisBrain {
 
         // Follow the path
         if let path = route.path, !path.isEmpty {
-            followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.travelTolerance)
+            followPathBreakingWalls(path, cmd: cmd, tolerance: SteeringController.travelTolerance)
         } else {
             // Can't reach explore target — wait for replan. exploreFailCount
             // is incremented in planPathToTarget when pathfinding fails.

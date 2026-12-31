@@ -86,7 +86,7 @@ extension TravisBrain {
     /// returns true count. With `relaxed` true, a pillbox needs no safe
     /// friendly base: the tank takes pillboxes that endanger its own bases,
     /// and those bases are not safe until it does.
-    func pickTargetPill(tankTile: TilePos, gameState: GSRobotGameState, includeLive: Bool, relaxed: Bool = false,
+    func pickTargetPill(includeLive: Bool, relaxed: Bool = false,
                         where isWanted: (PillInfo) -> Bool = { _ in true }) -> PillInfo? {
         let hasRefuelBase = world.nearestSafeFriendlyBase(to: tankTile) != nil
         let readyToFight = readyToAttackPills
@@ -132,7 +132,7 @@ extension TravisBrain {
             if let best = best, base >= best.total { break }
             var total = base
             if pill.armorLevel > 0 {
-                guard let way = attackWay(for: pill, near: tankTile, gameState: gameState) else { continue }
+                guard let way = attackWay(for: pill, near: tankTile) else { continue }
                 total += way.extraCost
                 let pathWeight = Parameters.pillChoice.targetPathWeight
                 if pathWeight > 0, best == nil || total < best!.total {
@@ -148,7 +148,7 @@ extension TravisBrain {
             }
         }
         guard let target = best?.pill, target.armorLevel > 0 else { return best?.pill }
-        return gatePill(onWayTo: target, from: tankTile, among: candidates, gameState: gameState) ?? target
+        return gatePill(onWayTo: target, from: tankTile, among: candidates) ?? target
     }
 
     /// Returns true when the capture of `pill` opens a friendly base for
@@ -172,8 +172,7 @@ extension TravisBrain {
     /// to a part of the map. The tank takes the pillboxes at the road first,
     /// and then uses the road without fire. Only a pillbox of `candidates`
     /// that the tank has a way to shoot counts.
-    func gatePill(onWayTo target: PillInfo, from tankTile: TilePos, among candidates: [PillInfo],
-                  gameState: GSRobotGameState) -> PillInfo? {
+    func gatePill(onWayTo target: PillInfo, from tankTile: TilePos, among candidates: [PillInfo]) -> PillInfo? {
         let reach = Parameters.pillChoice.gateDistance
         guard reach > 0, let path = pathfinder.findPath(from: tankTile, to: target.pos, breakWalls: true) else { return nil }
         let gates = candidates.filter { $0.number != target.number && $0.armorLevel > 0 }
@@ -181,7 +180,7 @@ extension TravisBrain {
             // Near the target, the tank stops at its firing spot.
             if tile.floatDistance(to: target.pos) <= pillFiringDistance { return nil }
             guard let gate = gates.first(where: { $0.pos.floatDistance(to: tile) <= reach }) else { continue }
-            guard attackWay(for: gate, near: tankTile, gameState: gameState) != nil else { return nil }
+            guard attackWay(for: gate, near: tankTile) != nil else { return nil }
             NSLog("[Brain] Pillbox %d is on the way to pillbox %d — taking it first", gate.number, target.number)
             return gate
         }
@@ -195,7 +194,7 @@ extension TravisBrain {
     /// at the tank each time that it refuels there, and at each tank of the
     /// player that drives to the base. When no way gets a firing spot for it,
     /// the pillboxes that cover its firing tiles come first.
-    func guardPillTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+    func guardPillTarget() -> PillInfo? {
         var guards: [PillInfo] = []
         for base in world.friendlyBases {
             for pill in world.pillsInRange(base.pos) where !guards.contains(where: { $0.number == pill.number }) {
@@ -206,14 +205,14 @@ extension TravisBrain {
         guard enemiesAreFar else { return nil }
         var wanted = Set(guards.map(\.number))
         for pill in guards {
-            if attackWay(for: pill, near: tankTile, gameState: gameState) == nil {
+            if attackWay(for: pill, near: tankTile) == nil {
                 for other in world.pillsCoveringRing(of: pill, minDistance: pillSpotMinDistance,
                                                      maxDistance: pillSpotMaxDistance) {
                     wanted.insert(other.number)
                 }
             }
         }
-        return pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true, relaxed: true) {
+        return pickTargetPill(includeLive: true, relaxed: true) {
             wanted.contains($0.number)
         }
     }
@@ -221,44 +220,44 @@ extension TravisBrain {
     /// Returns true when the tank can take another pillbox that is more than
     /// `Parameters.pillChoice.guardLead` tiles nearer than `pill`. The drive across
     /// the map to a pillbox costs more than the pillbox next door.
-    func hasMuchNearerPill(than pill: PillInfo, tankTile: TilePos, gameState: GSRobotGameState) -> Bool {
+    func hasMuchNearerPill(than pill: PillInfo) -> Bool {
         let lead = Parameters.pillChoice.guardLead
-        guard lead >= 0, let other = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) else { return false }
+        guard lead >= 0, let other = pickTargetPill(includeLive: true) else { return false }
         return other.pos.floatDistance(to: tankTile) + lead < pill.pos.floatDistance(to: tankTile)
     }
 
     /// Returns a live hostile pillbox to shoot through heavy cover, or nil
     /// when there is none. Use this when the tank has no other goal: it adds
     /// each pillbox that the tank had no way to shoot to `pillMemory.heavyCover`.
-    func heavyCoverPillTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+    func heavyCoverPillTarget() -> PillInfo? {
         guard pillHeavyCoverShellsLimit > pillCoverShellsLimit, enemiesAreFar else { return nil }
         let closed = world.pills.filter {
             $0.ownership == .hostile && $0.armorLevel > 0 && !pillMemory.heavyCover.contains($0.number)
-                && attackWay(for: $0, near: tankTile, gameState: gameState) == nil
+                && attackWay(for: $0, near: tankTile) == nil
         }
         guard !closed.isEmpty else { return nil }
         for pill in closed {
             pillMemory.heavyCover.insert(pill.number)
             pillMemory.attackWays[pill.number] = nil
         }
-        return pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true)
+        return pickTargetPill(includeLive: true)
     }
 
     /// Returns the nearest hostile pillbox with `damagedPillArmour` armour or
     /// less within `damagedPillDistance` tiles that the tank can finish
     /// with its armour and shells. Throws when there is none.
-    func damagedPillTarget(tankTile: TilePos, gameState: GSRobotGameState) throws(GoalSkip) -> PillInfo {
+    func damagedPillTarget() throws(GoalSkip) -> PillInfo {
         // The attack itself refuses a tank with too little armour. The tank
         // needs the shells to finish the pillbox. A pillbox whose attack the
         // tank abandoned waits as for any target.
         guard Parameters.pillChoice.damagedPillsFirst else { throw .off }
-        guard gameState.tankarmor > Int32(pillAttackMinArmour) - 10 else { throw GoalSkip("too little armour") }
+        guard stocks.armour > Int32(pillAttackMinArmour) - 10 else { throw GoalSkip("too little armour") }
         let nearest = world.pills
             .filter { $0.ownership == .hostile && $0.armorLevel > 0 && $0.armorLevel <= damagedPillArmour
                 && $0.pos.floatDistance(to: tankTile) <= damagedPillDistance
-                && gameState.tankshells >= Int32($0.armorLevel) + Int32(kLowShellsThreshold) + 2
+                && stocks.shells >= Int32($0.armorLevel) + Int32(kLowShellsThreshold) + 2
                 && !pillMemory.paused.isPaused($0.pos, at: tickCount)
-                && canFinish($0, interval: PillHeatTracker.calmInterval, gameState: gameState) }
+                && canFinish($0, interval: PillHeatTracker.calmInterval) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
         guard let nearest else { throw GoalSkip("no damaged pillbox near that the tank can finish") }
         return nearest
@@ -270,19 +269,19 @@ extension TravisBrain {
     /// walls (or forest round the pillbox), and it went back in fewer than
     /// `Parameters.walls.wallReturn` times since it last filled up. Returns nil
     /// otherwise.
-    func wallReturnTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+    func wallReturnTarget() -> PillInfo? {
         let limit = Int(Parameters.walls.wallReturn)
-        if gameState.tankarmor >= Int32(kMaxArmor) - 2 { pillMemory.wallReturns.removeAll() }
-        guard limit > 0, let number = pillMemory.lastAttacked, gameState.builderstate != 0,
-              gameState.tankarmor >= 20, (pillMemory.wallReturns[number] ?? 0) < limit,
+        if stocks.armour >= Int32(kMaxArmor) - 2 { pillMemory.wallReturns.removeAll() }
+        guard limit > 0, let number = pillMemory.lastAttacked, gameState.builder != .dead,
+              stocks.armour >= 20, (pillMemory.wallReturns[number] ?? 0) < limit,
               let pill = world.pills.first(where: { $0.number == number }),
               pill.ownership == .hostile, pill.armorLevel > 0,
               pill.pos.floatDistance(to: tankTile) <= 15,
-              gameState.tankshells >= Int32(pill.armorLevel) + Int32(kLowShellsThreshold) + 2,
+              stocks.shells >= Int32(pill.armorLevel) + Int32(kLowShellsThreshold) + 2,
               world.pillsThreatening(tankTile).isEmpty else { return nil }
         let forest = (-2...2).flatMap { dy in (-2...2).map { dx in TilePos(x: pill.pos.x + dx, y: pill.pos.y + dy) } }
             .filter { world.isForestTile(at: $0) }.count
-        guard gameState.tanktrees >= Int32(2 * wallTakeWalls) || (Parameters.walls.forestLanes > 0 && forest >= 6)
+        guard stocks.trees >= Int32(2 * wallTakeWalls) || (Parameters.walls.forestLanes > 0 && forest >= 6)
         else { return nil }
         return pill
     }
@@ -295,14 +294,14 @@ extension TravisBrain {
     /// is ready to attack comes first, and then this returns nil: it has no
     /// pillbox of its own side next to it and no tank of an owner near, so it
     /// is an easier target. The last goal takes it (`pickTargetPill`).
-    func siegePillTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+    func siegePillTarget() -> PillInfo? {
         let guarded = world.hostileBases.filter { !world.pillsInRange($0.pos).isEmpty }
         guard !guarded.isEmpty else { return nil }
-        if pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true,
+        if pickTargetPill(includeLive: true,
                           where: { $0.owner < 0 && $0.armorLevel > 0 }) != nil {
             return nil
         }
-        return pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) { pill in
+        return pickTargetPill(includeLive: true) { pill in
             pill.armorLevel > 0 && pill.owner >= 0
                 && guarded.contains { $0.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange }
         }
@@ -312,14 +311,14 @@ extension TravisBrain {
     /// there is none: a plain spot, a spot behind cover that the shells clear,
     /// or a spot behind walls that the builder builds. The brain keeps the
     /// answer for `attackWayCacheSteps` steps.
-    func attackWay(for pill: PillInfo, near tankTile: TilePos, gameState: GSRobotGameState) -> PillAttackWay? {
+    func attackWay(for pill: PillInfo, near tankTile: TilePos) -> PillAttackWay? {
         if let cached = pillMemory.attackWays[pill.number], tickCount - cached.tick < attackWayCacheSteps {
             return cached.way
         }
         let way: PillAttackWay?
         if let spot = attackSpot(for: pill, near: tankTile) {
             way = spot.coverShells == 0 ? .plain : .throughCover(shells: spot.coverShells)
-        } else if enemiesAreFar, gameState.builderstate != 0,
+        } else if enemiesAreFar, gameState.builder != .dead,
                   let take = world.wallTake(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
                                             maxDistance: pillSpotMaxDistance, wallCount: wallTakeWalls) {
             way = .behindWalls(trees: world.treesLeft(for: take))

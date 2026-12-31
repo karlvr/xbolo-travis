@@ -24,7 +24,7 @@ extension TravisBrain {
     /// for bases and has a neutral one to go to, or when no base has the
     /// shells.
     /// - Parameter target: The base that the tank would go to otherwise.
-    func startEmptyRefuel(before target: BaseInfo?, tankTile: TilePos) throws(GoalSkip) {
+    func startEmptyRefuel(before target: BaseInfo?) throws(GoalSkip) {
         guard Parameters.refuel.emptyCare > 0 else { throw .off }
         // A raid needs more shells than a defence does.
         let needed = target?.ownership == .hostile
@@ -141,7 +141,7 @@ extension TravisBrain {
     /// Keeps the tank at the parking point of `base` between the hits of a
     /// pillbox: it drives back as soon as a hit moves it, and faces the
     /// pillbox, so that the next way back is straight ahead.
-    func holdParking(on base: BaseInfo, cmd: GSRobotCommandState, gameState: GSRobotGameState) {
+    func holdParking(on base: BaseInfo, cmd: GSRobotCommandState) {
         guard let pill = world.pillsThreatening(base.pos).first else { return }
         let point = parkingPoint(on: base)
         let heading = headingToRadians(Int(gameState.tankheading))

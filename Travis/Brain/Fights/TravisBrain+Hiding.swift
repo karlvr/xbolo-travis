@@ -61,7 +61,7 @@ extension TravisBrain {
     /// near for `hidingQuietSteps` steps, after `hidingLimitSteps` steps, or
     /// when an enemy tank comes within the range at which the forest does not
     /// hide it.
-    func handleHiding(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+    func handleHiding(cmd: GSRobotCommandState) -> Bool {
         let enemyNear = world.enemyTanks.contains { distance($0.position, gameState.tankposition) <= hidingEnemyDistance }
         if var spot = hiding.spot {
             if enemyNear { spot.lastEnemyTick = tickCount }
@@ -97,13 +97,13 @@ extension TravisBrain {
             return true
         }
         guard tickCount >= hiding.blockedUntil, fightOrFlight.isHunted, fightOrFlight.advice != .fight,
-              (fightOrFlight.baseTiles ?? 0) > hidingBaseDistance || Float(gameState.tankarmor) <= Parameters.fights.hideArmour,
+              (fightOrFlight.baseTiles ?? 0) > hidingBaseDistance || Float(stocks.armour) <= Parameters.fights.hideArmour,
               gameState.tankhasboat == 0, !world.isDeepForest(at: tankTile) else { return false }
         let enemies = world.enemyTanks.map(\.position)
         guard let tile = world.nearestHidingTile(to: tankTile, within: hidingSearchRadius, clearance: hidingClearance,
                                                  avoiding: enemies) else { return false }
         NSLog("[Brain] Hiding in the forest at (%d, %d) from the enemy tank with %d armour, the base is %.0f tiles away",
-              tile.x, tile.y, gameState.tankarmor, fightOrFlight.baseTiles ?? -1)
+              tile.x, tile.y, stocks.armour, fightOrFlight.baseTiles ?? -1)
         hiding.spot = HidingSpot(tile: tile, startTick: tickCount, arrivedTick: nil, lastEnemyTick: tickCount)
         route.restart()
         return true

@@ -98,7 +98,7 @@ struct BuilderHazards {
     /// builder: the builder is out and near the point where the shell lands,
     /// on the first tile that stops it or at the gunsight.
     func shotEndangersBuilder(gameState: GSRobotGameState, world: WorldModel) -> Bool {
-        guard gameState.builderstate == 2 else { return false }
+        guard gameState.builder == .outside else { return false }
         let start = gameState.tankposition
         let angle = gameState.tankangle
         let direction = Vec2f(x: cosf(angle), y: -sinf(angle))

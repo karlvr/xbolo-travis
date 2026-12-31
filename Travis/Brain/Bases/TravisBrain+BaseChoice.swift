@@ -36,7 +36,7 @@ extension TravisBrain {
         base.ownership == .neutral || (base.ownership == .hostile && Parameters.goals.ratioHostile)
     }
 
-    func pickTargetBase(tankTile: TilePos) -> BaseInfo? {
+    func pickTargetBase() -> BaseInfo? {
         // Expire old blacklist entries
 
         func isReachable(_ base: BaseInfo) -> Bool {
@@ -155,7 +155,7 @@ extension TravisBrain {
     /// way costs little, and it refuels the tank. Without a path to the base,
     /// the tank goes on with its goal, and leaves the base alone for
     /// `Route.unreachableCooldown` steps.
-    func considerBaseOnTheWay(tankTile: TilePos) {
+    func considerBaseOnTheWay() {
         let last = (state.targetBase ?? baseAttack.lastTarget)?.pos
         let near = world.neutralBases.first { $0.pos.floatDistance(to: tankTile) <= baseOnTheWayTiles && $0.pos != last }
         if let near, near.pos != baseAttack.lastPassed {

@@ -39,22 +39,21 @@ extension TravisBrain {
     /// Returns true when the tank needs a new boat to explore: it has no
     /// boat, it has the trees for one, and it cannot walk to a boat. With
     /// `ignoringTrees`, the trees do not count.
-    func needsBoat(gameState: GSRobotGameState, tankTile: TilePos, ignoringTrees: Bool = false) -> Bool {
-        guard gameState.tankhasboat == 0, ignoringTrees || gameState.tanktrees >= boatTrees else { return false }
+    func needsBoat(ignoringTrees: Bool = false) -> Bool {
+        guard gameState.tankhasboat == 0, ignoringTrees || stocks.trees >= boatTrees else { return false }
         return !world.boatTiles().contains { pathfinder.findPath(from: tankTile, to: $0, allowBoats: false) != nil }
     }
 
     /// Starts to build a boat at `site` when the tank has the trees for it,
     /// and else starts a trip for the trees. Returns true when either
     /// started.
-    func startBuildingBoatOrGetTrees(at site: (river: TilePos, stand: TilePos), gameState: GSRobotGameState,
-                                     tankTile: TilePos) -> Bool {
+    func startBuildingBoatOrGetTrees(at site: (river: TilePos, stand: TilePos)) -> Bool {
         boat.neededUntil = tickCount + boatNeedSteps
-        if gameState.tanktrees >= boatTrees {
+        if stocks.trees >= boatTrees {
             startBuildingBoat(at: site)
             return true
         }
-        return startTreeTrip(needed: boatTrees, resumesPillAttack: false, gameState: gameState, tankTile: tankTile)
+        return startTreeTrip(needed: boatTrees, resumesPillAttack: false)
     }
 
     func startBuildingBoat(at site: (river: TilePos, stand: TilePos)) {
@@ -67,7 +66,7 @@ extension TravisBrain {
     /// Drives to the land tile next to the river, and sends the builder to
     /// build a boat on the river. The game turns the river tile into a boat
     /// tile, which paths can then board.
-    func handleBuildingBoat(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleBuildingBoat(cmd: GSRobotCommandState) {
         guard case .buildingBoat(let site) = state else { return }
         if gameState.tankhasboat != 0 || world.tile(at: site.river) == .boatTile {
             NSLog("[Brain] The boat at (%d, %d) is ready", site.river.x, site.river.y)
@@ -85,14 +84,14 @@ extension TravisBrain {
                 planPathToTarget(from: tankTile, to: site.stand, breakWalls: true, allowBoats: false)
             }
             if let path = route.path, !path.isEmpty {
-                followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
+                followPathBreakingWalls(path, cmd: cmd, tolerance: SteeringController.exactPath)
             } else {
                 cmd.decelerate = true
             }
             return
         }
         cmd.decelerate = true
-        if gameState.builderstate == 1 && gameState.tanktrees >= boatTrees {
+        if gameState.builder == .inTank && stocks.trees >= boatTrees {
             cmd.sendBuilder(.BUILDERWALL, to: site.river)
         }
     }

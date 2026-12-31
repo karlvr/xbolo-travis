@@ -32,15 +32,15 @@ extension TravisBrain {
 
     /// Returns true when the tank needs to refuel and a friendly base exists
     /// to refuel on. Without such a base, the brain goes on and avoids danger.
-    func shouldRetreat(gameState: GSRobotGameState) -> Bool {
-        return (Float(gameState.tankarmor) <= fightOrFlight.retreatArmour || fightOrFlight.advice == .retreat)
+    func shouldRetreat() -> Bool {
+        return (Float(stocks.armour) <= fightOrFlight.retreatArmour || fightOrFlight.advice == .retreat)
             && !deathRefuel.isActive
             && world.nearestSafeFriendlyBase(to: tilePosFromVec2f(gameState.tankposition)) != nil
     }
 
     /// Returns the weighing of a retreat against a fight for the enemy tank
     /// that is nearest to the tank, with the distance to the best refuel base.
-    func makeFightOrFlight(gameState: GSRobotGameState, tankTile: TilePos) -> FightOrFlight {
+    func makeFightOrFlight() -> FightOrFlight {
         let tank = gameState.tankposition
         var threat: TankThreat?
         var baseTiles: Float?
@@ -51,16 +51,16 @@ extension TravisBrain {
                 threat = TankThreat(player: enemy.player, distance: dist, approach: approach,
                                     armour: enemyWatch.armour(of: enemy.player, at: gameState.tick),
                                     chaseRate: huntersRate,
-                                    canShoot: dist <= fightEngageDistance && hasClearShot(at: enemy, gameState: gameState)
+                                    canShoot: dist <= fightEngageDistance && hasClearShot(at: enemy)
                                         && gameState.tankhasboat == 0)
                 baseTiles = rankedRefuelBases(near: tankTile).first.map { $0.base.pos.floatDistance(to: tankTile) * 1.25 }
             }
         }
-        return FightOrFlight(armour: Float(gameState.tankarmor), shells: Float(gameState.tankshells), threat: threat,
+        return FightOrFlight(armour: Float(stocks.armour), shells: Float(stocks.shells), threat: threat,
                              baseTiles: baseTiles, profileRetreatArmour: Float(world.risk.retreatArmour))
     }
 
-    func transitionToRetreat(tankTile: TilePos) {
+    func transitionToRetreat() {
         noteRule("retreat")
         state = .retreatingToRefuel(to: nil)
         refuel.calmCrossingTick = nil
@@ -94,7 +94,7 @@ extension TravisBrain {
         return otherCost + baseSwitchMargin < currentCost
     }
 
-    func handleRetreating(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+    func handleRetreating(cmd: GSRobotCommandState) {
         guard let base = state.refuelBase else {
             // No friendly base known - scan for one
             if let fb = refuelBaseCandidate(near: tankTile) {
@@ -109,10 +109,10 @@ extension TravisBrain {
 
         let distToBase = distance(gameState.tankposition, base.pos.vec2f)
 
-        if handleShelter(cmd: cmd, gameState: gameState, tankTile: tankTile) {
+        if handleShelter(cmd: cmd) {
             return
         }
-        if handleHiding(cmd: cmd, gameState: gameState, tankTile: tankTile) {
+        if handleHiding(cmd: cmd) {
             return
         }
 
@@ -136,7 +136,7 @@ extension TravisBrain {
         // The stocks of a base that the tank passes can differ from the
         // estimate. Change to a base that serves the tank better.
         if route.planIsOld, distToBase > 3,
-           pillDeliveryBase(tankTile: tankTile)?.number != base.number,
+           pillDeliveryBase()?.number != base.number,
            let better = betterBase(than: base, near: tankTile) {
             logRefuelChoice("Changing the refuel base to", base: better)
             state = .retreatingToRefuel(to: better)
@@ -151,7 +151,7 @@ extension TravisBrain {
         let shootsWalls = fightOrFlight.threat == nil && stocksOf(base, at: gameTick).shells >= retreatWallBaseShells
         // A tank that already shoots its way through a wall keeps going
         // while it has shells: the way round costs more time than the shells.
-        let isShootingWall = route.path.flatMap { nextWall(on: $0, gameState: gameState) } != nil
+        let isShootingWall = route.path.flatMap { nextWall(on: $0) } != nil
         if route.planIsOld
             && !planPathToTarget(from: tankTile, to: base.pos, breakWalls: shootsWalls, avoidingTanks: true,
                                  wallShells: isShootingWall ? 1 : retreatWallShells),
@@ -168,7 +168,7 @@ extension TravisBrain {
 
         // A tank that one more hit kills waits out of range until a hot
         // pillbox on its way is calm.
-        if waitsForCalmCrossing(gameState: gameState, tankTile: tankTile) {
+        if waitsForCalmCrossing() {
             cmd.decelerate = true
             return
         }
@@ -176,7 +176,7 @@ extension TravisBrain {
 
         // Follow path to friendly base
         if let path = route.path, !path.isEmpty {
-            followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.travelTolerance)
+            followPathBreakingWalls(path, cmd: cmd, tolerance: SteeringController.travelTolerance)
         } else {
             // No path to friendly base — stop and wait for the next scheduled replan
             cmd.decelerate = true
@@ -188,8 +188,8 @@ extension TravisBrain {
     /// next tiles of its path lie in the range of a hot pillbox. Walls do not
     /// count as cover: shells break them. The tank waits at
     /// most `calmCrossingSteps`.
-    func waitsForCalmCrossing(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        guard Parameters.refuel.calmCrossing, gameState.tankarmor < 5,
+    func waitsForCalmCrossing() -> Bool {
+        guard Parameters.refuel.calmCrossing, stocks.armour < 5,
               world.pillsInRange(tankTile).isEmpty, let path = route.path else { return false }
         if let start = refuel.calmCrossingTick, tickCount - start > calmCrossingSteps { return false }
         let ahead = path.waypoints.prefix(10)
