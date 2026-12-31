@@ -64,6 +64,7 @@ extension TravisBrain {
         noteRule("retreat")
         state = .retreatingToRefuel(to: nil)
         refuel.calmCrossingTick = nil
+        refuel.waitsForCalm = false
         if let threat = fightOrFlight.threat, fightOrFlight.isHunted {
             NSLog("[Brain] Retreating at %.0f armour from the tank of player %d, %.1f tiles away, with about %.0f armour, "
                   + "which hits %.2f times a second; the retreat armour is %.0f, the profile %.0f",
@@ -95,6 +96,7 @@ extension TravisBrain {
     }
 
     func handleRetreating(cmd: GSRobotCommandState) {
+        refuel.waitsForCalm = false
         guard let base = state.refuelBase else {
             // No friendly base known - scan for one
             if let fb = refuelBaseCandidate(near: tankTile) {
@@ -168,11 +170,11 @@ extension TravisBrain {
 
         // A tank that one more hit kills waits out of range until a hot
         // pillbox on its way is calm.
-        if waitsForCalmCrossing() {
+        refuel.waitsForCalm = waitsForCalmCrossing()
+        if refuel.waitsForCalm {
             cmd.decelerate = true
             return
         }
-        refuel.calmCrossingTick = nil
 
         // Follow path to friendly base
         if let path = route.path, !path.isEmpty {
@@ -187,14 +189,17 @@ extension TravisBrain {
     /// more hit kills it, it is out of the range of every pillbox, and the
     /// next tiles of its path lie in the range of a hot pillbox. Walls do not
     /// count as cover: shells break them. The tank waits at
-    /// most `calmCrossingSteps`.
+    /// most `calmCrossingSteps` in one retreat, and then drives on.
     func waitsForCalmCrossing() -> Bool {
         guard Parameters.refuel.calmCrossing, stocks.armour < 5,
               world.pillsInRange(tankTile).isEmpty, let path = route.path else { return false }
         if let start = refuel.calmCrossingTick, tickCount - start > calmCrossingSteps { return false }
         let ahead = path.waypoints.prefix(10)
         guard let hot = ahead.lazy.flatMap({ self.world.pillsInRange($0) })
-            .first(where: { self.pillHeat.fireInterval(of: $0.number) < PillHeatTracker.calmInterval }) else { return false }
+            .first(where: { self.pillHeat.fireInterval(of: $0.number) < PillHeatTracker.calmInterval }) else {
+            refuel.calmCrossingTick = nil
+            return false
+        }
         if refuel.calmCrossingTick == nil {
             NSLog("[Brain] Waiting for pillbox %d to calm down before the way to the base", hot.number)
             refuel.calmCrossingTick = tickCount

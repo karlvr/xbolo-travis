@@ -36,6 +36,8 @@ extension TravisBrain {
     /// when there is no pass, and on the tick on which a pass ends.
     func runTakePass(_ attack: inout PillAttack, pill: PillInfo, dist: Float, otherPillFires: Bool,
                      cmd: GSRobotCommandState) -> Bool {
+        // A carried pillbox is the best cover, so the attack plans its walls first.
+        if plansCoverFirst(attack, pill: pill) { return false }
         guard Parameters.takePass.takeNet, attack.take == nil else {
             attack.pass = nil
             return false
@@ -98,6 +100,14 @@ extension TravisBrain {
         driveTakePass(&pass, pill: pill, dist: dist, cmd: cmd)
         attack.pass = pass
         return true
+    }
+
+    /// Returns true when the tank carries a pillbox that can be cover, and the
+    /// attack has neither planned its walls nor chosen a firing spot yet. A
+    /// pillbox that dies with hardly a hit needs no cover.
+    func plansCoverFirst(_ attack: PillAttack, pill: PillInfo) -> Bool {
+        return Parameters.pickup.protectCarriedPills && stocks.pills > 0 && gameState.builder != .dead
+            && !attack.wallsPlanned && attack.spot == nil && attack.pass == nil && !isSafeTakeInTheOpen(pill)
     }
 
     /// Returns true when `pill` has an open lane (see `takeLaneWait`) and

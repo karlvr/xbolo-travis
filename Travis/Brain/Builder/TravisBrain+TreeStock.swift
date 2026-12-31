@@ -66,9 +66,16 @@ extension TravisBrain {
         return false
     }
 
+    /// The distance in tiles within which a stock trip looks for forest:
+    /// `Parameters.trees.treeStockTiles`, or `Parameters.trees.scarceTreeTiles` for a
+    /// tank with too few trees for one wall, one road and one repair.
+    var treeStockReach: Float {
+        stocks.trees < 8 ? max(Parameters.trees.treeStockTiles, Parameters.trees.scarceTreeTiles) : Parameters.trees.treeStockTiles
+    }
+
     /// Starts a short trip for trees when the stock is on and the tank has
     /// fewer than `treeStockTarget`. The trip goes only to safe forest within
-    /// `Parameters.trees.treeStockTiles` tiles, and only while
+    /// `treeStockReach` tiles, and only while
     /// `isReadyForTreeStockTrip` is true. Throws when no trip starts.
     func startTreeStockTrip() throws(GoalSkip) {
         guard Parameters.trees.treeStock > 0, Parameters.trees.treeStockTiles > 0 else { throw .off }
@@ -79,10 +86,10 @@ extension TravisBrain {
         guard isReadyForTreeStockTrip() else {
             throw GoalSkip("the tank cannot leave its way for trees now")
         }
-        let forests = treeStockForests(near: tankTile, within: Parameters.trees.treeStockTiles)
+        let forests = treeStockForests(near: tankTile, within: treeStockReach)
         // Forest tiles are slow, so a path into forest costs more than its
         // tiles of grass.
-        guard startTreeStockTrip(to: forests, maxCost: Parameters.trees.treeStockTiles * 2,
+        guard startTreeStockTrip(to: forests, maxCost: treeStockReach * 2,
                                  wantedTrees: treeStockTarget)
         else {
             treeSupply.stockBlockedUntil = tickCount + treeStockRetrySteps

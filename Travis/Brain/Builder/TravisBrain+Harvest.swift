@@ -57,9 +57,35 @@ extension TravisBrain {
     /// Returns true when the builder may cut the forest at `tile`. Near a
     /// friendly base (`Parameters.trees.baseForestTiles`), it cuts only a tile
     /// with at least `keptForestNeighbours` forest neighbours, which grows
-    /// back soon. Elsewhere it cuts any tile.
+    /// back soon. Elsewhere it cuts any tile. With
+    /// `Parameters.trees.nearestTreesFirst` it cuts any tile everywhere.
     func mayHarvest(_ tile: TilePos) -> Bool {
-        !isNearFriendlyBase(tile) || forestNeighbours(of: tile) >= keptForestNeighbours
+        Parameters.trees.nearestTreesFirst || !isThinHomeForest(tile)
+    }
+
+    /// Returns true when the forest at `tile` is near a friendly base and has
+    /// fewer than `keptForestNeighbours` forest neighbours, so that it grows
+    /// back late.
+    private func isThinHomeForest(_ tile: TilePos) -> Bool {
+        isNearFriendlyBase(tile) && forestNeighbours(of: tile) < keptForestNeighbours
+    }
+
+    /// The tiles of walk that thick forest is worth against lone forest.
+    private var regrowthTiles: Float { 1 }
+    /// The tiles of walk that thick forest is worth against thin forest near a
+    /// friendly base (`isThinHomeForest`).
+    private var thinHomeForestTiles: Float { 3 }
+
+    /// Returns the cost of a harvest at `tile`, lower first. With
+    /// `Parameters.trees.nearestTreesFirst`, it is the walk of the builder from the
+    /// tank, in tiles of road that take as long, plus a little for forest that
+    /// grows back late. Otherwise `harvestRank` comes first, and then
+    /// `distance`.
+    private func harvestCost(_ tile: TilePos, distance: Float) -> Float {
+        guard Parameters.trees.nearestTreesFirst else { return 100 * Float(harvestRank(tile)) + distance }
+        return builderWalkSeconds(from: gameState.tankposition, to: tile.vec2f) * BuilderForecast.walkSpeed
+            + regrowthTiles * Float(8 - forestNeighbours(of: tile)) / 8
+            + (isThinHomeForest(tile) ? thinHomeForestTiles : 0)
     }
 
     /// Returns the rank of the forest at `tile` for a harvest, lower first.
@@ -76,24 +102,33 @@ extension TravisBrain {
         return isNearHostileBase(tile) ? neighbours - 9 : 8 - neighbours
     }
 
-    /// Returns the forest that the builder harvests while the tank waits on a
-    /// friendly base, or nil when there is none: unmined forest within
-    /// `builderReach` that the builder may cut (`mayHarvest`), can walk to
-    /// and is safe on. The best rank (`harvestRank`) comes first, and then
-    /// the nearest.
-    func baseHarvestForest() -> TilePos? {
-        let radius = Int(builderReach)
-        var best: (tile: TilePos, rank: Int, distance: Float)?
+    /// Returns true when the builder can cut the forest at `tile` from a tank
+    /// that stands. A pillbox fires only at tanks, so with
+    /// `Parameters.trees.fillsWhileWaiting` a pillbox near the forest does not count
+    /// while the tank is out of the range of every pillbox.
+    func builderCanCut(_ tile: TilePos) -> Bool {
+        builderIsSafe(at: tile)
+            || (Parameters.trees.fillsWhileWaiting && world.pillsInRange(tankTile).isEmpty && avoidsBuilderHazards(at: tile))
+    }
+
+    /// Returns the forest that the builder harvests while the tank waits, on a
+    /// friendly base for example, or nil when there is none: unmined forest within
+    /// `reach` tiles of the tank, `builderReach` by default, that the builder may cut (`mayHarvest`), can walk to
+    /// and is safe on. The lowest `harvestCost` comes first.
+    func baseHarvestForest(within reach: Float? = nil) -> TilePos? {
+        let reach = reach ?? builderReach
+        let radius = Int(reach.rounded(.up))
+        var best: (tile: TilePos, cost: Float)?
         for dy in -radius...radius {
             for dx in -radius...radius {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 let d = spot.floatDistance(to: tankTile)
-                guard d <= builderReach, world.tile(at: spot) == .forestTile, !groundWork.failedRoads.contains(spot),
+                guard d <= reach, world.tile(at: spot) == .forestTile, !groundWork.failedRoads.contains(spot),
                       mayHarvest(spot) else { continue }
-                let rank = harvestRank(spot)
-                if let current = best, (current.rank, current.distance) <= (rank, d) { continue }
-                guard world.builderCanWalk(from: gameState.tankposition, to: spot), builderIsSafe(at: spot) else { continue }
-                best = (spot, rank, d)
+                let cost = harvestCost(spot, distance: d)
+                if let current = best, current.cost <= cost { continue }
+                guard world.builderCanWalk(from: gameState.tankposition, to: spot), builderCanCut(spot) else { continue }
+                best = (spot, cost)
             }
         }
         return best?.tile
@@ -134,9 +169,9 @@ extension TravisBrain {
     /// `builderLeash` less `aheadTreeMargin` tiles until the work ends. After
     /// the work the builder walks after the tank, and it closes the gap off
     /// road. Top speed is the most that the tank can drive, so the gap is
-    /// never larger than the estimate. The best rank (`harvestRank`) comes
-    /// first, and then the smallest gap. The spare is the margin in tiles to
-    /// the leash.
+    /// never larger than the estimate. The lowest `harvestCost` comes first,
+    /// with the gap as the distance. The spare is the margin in tiles to the
+    /// leash.
     func aheadHarvestForest() -> (tile: TilePos, spare: Float)? {
         let reach = Parameters.trees.aheadTreeReach
         guard reach > 0, let waypoints = route.path?.waypoints, !waypoints.isEmpty else { return nil }
@@ -158,14 +193,12 @@ extension TravisBrain {
         }
         let limit = builderLeash - aheadTreeMargin
         let radius = Int(reach.rounded(.up))
-        var best: (tile: TilePos, rank: Int, gap: Float)?
+        var best: (tile: TilePos, cost: Float, gap: Float)?
         for dy in -radius...radius {
             for dx in -radius...radius {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 guard distance(spot.vec2f, gameState.tankposition) <= reach, world.tile(at: spot) == .forestTile,
                       !groundWork.failedRoads.contains(spot), mayHarvest(spot) else { continue }
-                let rank = harvestRank(spot)
-                if let current = best, current.rank < rank { continue }
                 // The builder walks to the forest, and stays there for its work.
                 let walk = builderWalkSeconds(from: gameState.tankposition, to: spot.vec2f)
                 let start = builderStartSeconds
@@ -179,9 +212,10 @@ extension TravisBrain {
                 }
                 gap = max(gap, distance(spot.vec2f, tankPosition(at: start + walk + builderWorkSeconds)))
                 guard gap <= limit else { continue }
-                if let current = best, current.rank == rank, current.gap <= gap { continue }
+                let cost = harvestCost(spot, distance: gap)
+                if let current = best, current.cost <= cost { continue }
                 guard world.builderCanWalk(from: gameState.tankposition, to: spot), builderIsSafe(at: spot) else { continue }
-                best = (spot, rank, gap)
+                best = (spot, cost, gap)
             }
         }
         return best.map { ($0.tile, builderLeash - $0.gap) }

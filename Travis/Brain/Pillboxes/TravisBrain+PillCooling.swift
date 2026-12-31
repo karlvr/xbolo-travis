@@ -32,7 +32,8 @@ extension TravisBrain {
     /// count, because the tank would fight both.
     func coolPartner(of pill: PillInfo) -> PillInfo? {
         guard Parameters.sorties.coolPartners else { return nil }
-        return pickTargetPill(includeLive: true) { other in
+        let isReady = Parameters.sorties.partnersAfterBurst && canReturnAfterBurst()
+        return pickTargetPill(includeLive: true, isReady: isReady) { other in
             other.number != pill.number && other.armorLevel > 0
                 && other.pos.floatDistance(to: tankTile) <= self.coolPartnerDistance
                 && other.pos.floatDistance(to: pill.pos) > WorldModel.pillRange + 1

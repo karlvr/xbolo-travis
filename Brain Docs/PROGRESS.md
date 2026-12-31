@@ -3406,6 +3406,34 @@ Paired, that is +0.94 ± 0.26 pillboxes and +0.13 ± 0.11 deaths. Three sets of 
 
 Everard Island has only 16 start positions. Solo games without `--vary-starts` share their openings, so one early death counts many times. Use `--vary-starts` for solo numbers.
 
+### Waits, trees, bridges and blockers, from a play-test
+
+The log of a game of the user showed the cause of most remarks. `Simulator/build-play.sh` now prints a command that saves the log, also when Travis drives the tank of the player.
+
+| Remark | Cause | Now |
+|---|---|---|
+| Stands still in the open | With almost no armour, the tank waits for a pillbox to calm, and the time limit of the wait started again when it ended. | One wait of at most 40 s in a retreat. |
+| Stands still for minutes with full stocks | It kept a carried pillbox as a blocker for a pillbox that it never attacked. | `releaseIdleBlocker`: with no other goal, it takes the pillbox to a base, or attacks. |
+| Has no trees | A stop at forest ended when the next tree was in the range of a pillbox, and half of the stops ended within 2 s. Pillboxes fire only at tanks. | `builderCanCut`: the range does not count while the tank is out of it. With fewer than 8 trees, a trip goes up to `scarceTreeTiles`. |
+| The builder walks far for trees | On a base, regrowth came before distance. | `nearestTreesFirst`: the walk time comes first, and regrowth counts for a tile or so. |
+| Waits for a pillbox and leaves another one alone | A switch needed 30 armour, a return to the same pillbox 20. | `partnersAfterBurst`: 20 for both. |
+| Attacks without cover with a pillbox on board | A fast pass on an open lane started before the plan for walls. | `plansCoverFirst`. |
+| Repairs a blocker | The repair rule did not know blockers. | `mayRepair`: only near a friendly base, or when an enemy tank may take it. |
+| Stops for bridges | The tank braked as soon as the builder went out. | `drivesToBridges`: it brakes only at the bank. It stands 0.7 s before a road on water, not 1.4 s. |
+
+The full test found two loops, each in 1 of 128 games. In swamp against a wall with the path behind it, the tank changed between a left and a right turn (`keepTurningRound`). Behind a friendly pillbox, a tank that nothing can hit ended its sortie for its armour, and started it again.
+
+Against the version before the new driving:
+
+| | Before | Now |
+|---|---|---|
+| Pillboxes taken alone, 128 games with varied starts | 13.10 ± 0.21 | 14.02 ± 0.20 |
+| Deaths alone | 0.62 ± 0.07 | 0.84 ± 0.08 |
+
+64 duels: +0.51 ± 0.18 pillboxes held, +0.38 ± 0.14 defended bases, +0.22 ± 0.30 bases held, 378 deaths against 384, builders lost 1.14 against 1.08 a game.
+
+Open: the deaths alone rose (+0.23 ± 0.10, paired), mostly at pillbox 9 (26 deaths in 128 games, 13 before the last changes), where the planner rarely finds walls.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

@@ -240,7 +240,8 @@ extension TravisBrain {
         let drains = world.tile(at: tankTile) == .riverTile && gameState.tankspeed <= kRubbleMaxSpeed
             && Parameters.roads.roadUnderTank && !groundWork.failedRoads.contains(tankTile)
         guard let index = ahead.firstIndex(where: { ($0 != tankTile || drains) && wanted($0) }),
-              distance(ahead[index].vec2f, position) <= roadAheadDistance else { return false }
+              distance(ahead[index].vec2f, position) <= (world.tile(at: ahead[index]) == .riverTile
+                                                            ? riverRoadDistance : roadAheadDistance) else { return false }
         let tile = ahead[index]
         let rubble = world.tile(at: tile) != .riverTile
         // True when the tank brakes before the tile until the road is down.
@@ -251,8 +252,7 @@ extension TravisBrain {
             // The builder is out: wait before the tile while it may be the
             // road.
             if waits && gameState.buildertargetx == Int32(tile.x) && gameState.buildertargety == Int32(tile.y) {
-                cmd.decelerate = true
-                return true
+                return brakes(before: tile, cmd: cmd)
             }
             return false
         }
@@ -278,8 +278,7 @@ extension TravisBrain {
             NSLog("[Brain] Builder: trees at (%d, %d) for the river road at (%d, %d)", forest.x, forest.y, tile.x, tile.y)
             builderJob = .road(tile: forest, before: world.tile(at: forest))
             cmd.sendBuilder(.BUILDERTREE, to: forest)
-            cmd.decelerate = true
-            return true
+            return brakes(before: tile, cmd: cmd)
         }
         if let reason {
             if !rubble, tile != groundWork.lastSkippedRoad {
@@ -292,7 +291,32 @@ extension TravisBrain {
               world.tile(at: tile) == .swampTile ? "swamp" : (rubble ? "rubble" : "river"))
         builderJob = .road(tile: tile, before: world.tile(at: tile))
         cmd.sendBuilder(.BUILDERROAD, to: tile)
-        guard waits else { return false }
+        return waits && brakes(before: tile, cmd: cmd)
+    }
+
+    /// The distance in tiles from the tank to a river tile at which the builder
+    /// goes out for the road: the builder is faster than a tank on grass, so
+    /// the road can be down before the tank is there.
+    var riverRoadDistance: Float { Parameters.roads.drivesToBridges ? 6 : roadAheadDistance }
+
+    /// The distance in tiles that the tank keeps from the edge of a tile that
+    /// it stops before.
+    private var brakeMargin: Float { 0.4 }
+
+    /// Returns true when the tank must brake now to stop before `tile`. With
+    /// `Parameters.roads.drivesToBridges` false, it always must.
+    func mustBrake(before tile: TilePos) -> Bool {
+        guard Parameters.roads.drivesToBridges else { return true }
+        // The tile reaches half a tile from its centre, along either axis.
+        let position = gameState.tankposition
+        let gap = max(abs(tile.vec2f.x - position.x), abs(tile.vec2f.y - position.y)) - 0.5
+        return gap <= stoppingDistance(speed: gameState.tankspeed) + brakeMargin
+    }
+
+    /// Brakes when the tank must stop before `tile` now. Returns true when it
+    /// brakes, and false when the tank drives on.
+    private func brakes(before tile: TilePos, cmd: GSRobotCommandState) -> Bool {
+        guard mustBrake(before: tile) else { return false }
         cmd.decelerate = true
         return true
     }

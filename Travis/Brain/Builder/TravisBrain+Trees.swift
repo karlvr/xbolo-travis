@@ -63,7 +63,8 @@ extension TravisBrain {
     private func canStopForTrees() -> Bool {
         guard Parameters.trees.forestStopTrees > 0, tickCount >= treeSupply.forestStopBlockedUntil,
               gameState.builder != .dead, fightOrFlight.threat == nil,
-              world.pillsThreatening(tankTile).isEmpty, !goesOnWater() else { return false }
+              world.pillsThreatening(tankTile).isEmpty, gameState.tankhasboat == 0,
+              !world.isWaterTile(at: tankTile) else { return false }
         if let attack = state.pillAttack {
             guard case .approaching = attack.phase, attack.take == nil,
                   let pill = world.pill(number: attack.pill) else { return false }
@@ -77,8 +78,9 @@ extension TravisBrain {
     /// `Parameters.trees.forestStopTrees` and ends it at `forestStopFill`.
     func forestStopTile() -> TilePos? {
         let limit = treeSupply.forestStopTick == nil ? Parameters.trees.forestStopTrees : Parameters.trees.forestStopFill
-        guard Float(stocks.trees) < limit, canStopForTrees(),
-              let forest = world.nearestForest(to: tankTile, within: Int(forestStopReach.rounded(.up))),
+        guard Float(stocks.trees) < limit, canStopForTrees() else { return nil }
+        if Parameters.trees.fillsWhileWaiting { return baseHarvestForest(within: forestStopReach) }
+        guard let forest = world.nearestForest(to: tankTile, within: Int(forestStopReach.rounded(.up))),
               distance(forest.vec2f, gameState.tankposition) <= forestStopReach,
               !groundWork.failedRoads.contains(forest), mayHarvest(forest), builderIsSafe(at: forest) else { return nil }
         return forest
@@ -90,7 +92,9 @@ extension TravisBrain {
         guard let start = treeSupply.forestStopTick else { return }
         let isDone = gameState.builder == .inTank && builderJob == nil && forestStopTile() == nil
         if isDone || !canStopForTrees() || tickCount - start > forestStopTimeout {
-            NSLog("[Brain] Stopped %d steps at forest: %d trees", tickCount - start, stocks.trees)
+            let reason = Float(stocks.trees) >= Parameters.trees.forestStopFill ? "enough trees"
+                : isDone ? "no forest in reach" : canStopForTrees() ? "time" : "the tank cannot wait, \(state.kind)"
+            NSLog("[Brain] Stopped %d steps at forest: %d trees, %@", tickCount - start, stocks.trees, reason)
             treeSupply.forestStopTick = nil
             treeSupply.forestStopBlockedUntil = tickCount + forestStopPause
             return

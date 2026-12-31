@@ -490,6 +490,7 @@ extension TravisBrain {
 
     private func startParkGoal(_ scan: GoalScan) throws(GoalSkip) {
         noteRule("park")
+        releaseIdleBlocker()
         park(cmd: scan.cmd)
     }
 

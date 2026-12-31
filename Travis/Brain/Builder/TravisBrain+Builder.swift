@@ -140,7 +140,7 @@ extension TravisBrain {
         } else if let base = world.base(at: tankTile), base.ownership == .friendly {
             useBuilderOnBase(base, cmd: cmd)
         } else if buildsForts || Parameters.forts.repairsBlockers, state.kind != .angeringPill, let damaged = world.pills.first(where: { pill in
-            pill.ownership == .friendly && pill.armorLevel < pillRepairBelow && !isRetrieving(pill.number)
+            pill.ownership == .friendly && pill.armorLevel < pillRepairBelow && mayRepair(pill)
                 && distance(pill.pos.vec2f, gameState.tankposition) <= builderReach
                 && builderCanRepair(pill) && world.builderCanWalk(from: gameState.tankposition, to: pill.pos)
         }), hasTrees(1, for: .repairPill) {
@@ -251,18 +251,41 @@ extension TravisBrain {
         return attack.take == nil
     }
 
-    /// True when the tank waits out of the range of a pillbox for it to cool.
+    /// True when the tank waits out of the range of a pillbox for it to cool:
+    /// between two sorties, behind walls that stand, or before the way to a
+    /// base.
     var isCoolingPill: Bool {
-        guard let attack = state.pillAttack, case .cooling = attack.phase else { return false }
-        return Parameters.sorties.coolingWork
+        guard Parameters.sorties.coolingWork else { return false }
+        if state.kind == .retreatingToRefuel {
+            return Parameters.trees.fillsWhileWaiting && refuel.waitsForCalm
+        }
+        guard let attack = state.pillAttack else { return false }
+        switch attack.phase {
+        case .cooling:
+            return true
+        case .buildingWalls:
+            // Behind walls that stand, the tank waits only for the pillbox.
+            guard Parameters.trees.fillsWhileWaiting, let take = attack.take,
+                  world.pillsInRange(tankTile).isEmpty else { return false }
+            return wallProgress(of: take).missing.isEmpty
+        default:
+            return false
+        }
     }
 
     /// Sends the builder for trees from the forest within `builderReach`
-    /// when the tank has fewer than `treeBudget`, or else for a road on a
-    /// busy slow tile. Returns true when the builder goes out.
+    /// until the tank is full with `Parameters.trees.fillsWhileWaiting`, else up
+    /// to `treeBudget`, or else for a road on a busy slow tile. Returns true
+    /// when the builder goes out.
     func startCoolingWork(cmd: GSRobotCommandState) -> Bool {
         let position = gameState.tankposition
-        if stocks.trees < treeBudget,
+        if Parameters.trees.fillsWhileWaiting, stocks.trees < Int32(kMaxTrees) - 1, let forest = baseHarvestForest() {
+            NSLog("[Brain] Builder: trees at (%d, %d) while a pillbox cools, %d trees", forest.x, forest.y, stocks.trees)
+            builderJob = .road(tile: forest, before: world.tile(at: forest))
+            send(.BUILDERTREE, to: forest, cmd: cmd)
+            return true
+        }
+        if !Parameters.trees.fillsWhileWaiting, stocks.trees < treeBudget,
            let forest = roadSpot(from: position, forestOnly: true)
             ?? world.nearestForest(to: tankTile, within: Int(builderReach)),
            !groundWork.failedRoads.contains(forest), builderIsSafe(at: forest),
@@ -306,7 +329,7 @@ extension TravisBrain {
            startPillWork(on: spot, cmd: cmd) {
             // The builder is out for the pillbox or for the work before it.
         } else if let damaged = world.pills.first(where: { pill in
-            pill.ownership == .friendly && pill.armorLevel < pillRepairBelow && !isRetrieving(pill.number)
+            pill.ownership == .friendly && pill.armorLevel < pillRepairBelow && mayRepair(pill)
                 && pill.pos.floatDistance(to: base.pos) <= pillRepairDistance
                 && builderIsSafe(at: pill.pos) && world.builderCanWalk(from: position, to: pill.pos)
         }), hasTrees(1, for: .repairPill) {
@@ -490,6 +513,24 @@ extension TravisBrain {
         return waypoints[(here + 1)..<min(here + 3, waypoints.count)].contains { world.isWaterTile(at: $0) }
     }
 
+    /// Returns the first water tile of the next two tiles of the path, or nil
+    /// when there is none or the tank is on water already.
+    private func firstWaterAhead() -> TilePos? {
+        guard gameState.tankhasboat == 0, !world.isWaterTile(at: tankTile),
+              let waypoints = route.path?.waypoints, !waypoints.isEmpty else { return nil }
+        let here = waypoints.firstIndex(of: tankTile)
+            ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
+        return waypoints[min(here + 1, waypoints.count)..<min(here + 3, waypoints.count)].first { world.isWaterTile(at: $0) }
+    }
+
+    /// Returns true when the builder is out for a road on a river tile of the
+    /// path that is not built yet.
+    private func layingRiverRoadAhead() -> Bool {
+        guard case .road(let tile, let before)? = builderJob, before == .riverTile,
+              world.tile(at: tile) == .riverTile else { return false }
+        return route.path?.waypoints.contains(tile) ?? false
+    }
+
     /// Waits while `keepsBuilder` holds and the builder is more than
     /// `builderLeash` tiles away, cannot walk to the tank, or would stay
     /// behind on land when the tank goes on water. The builder walks to the
@@ -509,8 +550,15 @@ extension TravisBrain {
             builderWaitSince = nil
             return
         }
+        // The builder lays the road on the water ahead: the tank drives on, and
+        // `roadAhead` stops it at the bank.
+        if Parameters.roads.drivesToBridges, layingRiverRoadAhead() {
+            builderWaitSince = nil
+            return
+        }
         let far = distance(gameState.builderposition, gameState.tankposition) > builderLeash
-        guard far || builderWatch.blockedSince != nil || goesOnWater() else {
+        let reachesWater = goesOnWater() && (firstWaterAhead().map { mustBrake(before: $0) } ?? true)
+        guard far || builderWatch.blockedSince != nil || reachesWater else {
             builderWaitSince = nil
             return
         }
@@ -817,7 +865,7 @@ extension TravisBrain {
 
     /// Returns true when no enemy tank, shell, mine or fire line endangers a
     /// builder that walks from `origin` to `tile` and works there.
-    private func avoidsBuilderHazards(at tile: TilePos, from origin: Vec2f? = nil) -> Bool {
+    func avoidsBuilderHazards(at tile: TilePos, from origin: Vec2f? = nil) -> Bool {
         return !hazards.threatens(from: origin ?? lastTankPosition, to: tile, world: world)
             && !world.enemyTanks.contains { distance($0.position, tile.vec2f) < builderEnemyDistance }
             && !world.routeCrossesFireLine(from: origin ?? lastTankPosition, to: tile.vec2f)

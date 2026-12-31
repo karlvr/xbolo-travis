@@ -32,8 +32,12 @@ struct RefuelMemory {
     /// not refuel there for a while.
     var deadlyBases = Cooldowns<Int>()
     /// The step at which the tank began to wait for a hot pillbox on its way
-    /// to calm down, or nil while it does not wait.
+    /// to calm down, or nil when it did not wait yet in this retreat. It stays
+    /// after the wait, so that one retreat has one wait.
     var calmCrossingTick: Int?
+    /// True while the tank stands and waits for a hot pillbox on its way to a
+    /// base.
+    var waitsForCalm = false
 }
 
 extension TravisBrain {

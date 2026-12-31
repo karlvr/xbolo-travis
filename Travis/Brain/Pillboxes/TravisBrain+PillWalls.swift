@@ -232,6 +232,10 @@ extension TravisBrain {
         // A builder still out on a wall gets twice the time: the walk can
         // be long, and a tank that leaves it behind attacks without the wall.
         let builderOut = Parameters.walls.waitForWallBuilder && gameState.builder == .outside
+        // A builder that gets trees during the wait comes back first.
+        if progress.missing.isEmpty, Parameters.trees.fillsWhileWaiting, gameState.builder == .outside,
+           case .road(let tile, let before)? = builderJob, before == .forestTile, tile != take.spot,
+           tickCount - startTick <= pillCoolingTimeout + builderReturnWait { return false }
         let limit = progress.missing.isEmpty && cooling ? pillCoolingTimeout : buildTimeout * (builderOut ? 2 : 1)
         let timedOut = tickCount - startTick > limit
         // With `bigWallPlans`, a tank out of trees gets more and comes back
@@ -239,7 +243,7 @@ extension TravisBrain {
         if outOfTrees, !progress.missing.isEmpty, !timedOut, Parameters.walls.bigWallPlans,
            startTreeTrip(needed: Int32(min(treesToBuild(take), kMaxTrees)), resumesPillAttack: true,
                          toward: pill.pos) {
-            NSLog("[Brain] Trees for the rest of the walls of pillbox %d: %d of %d progress.built", pill.number, progress.built,
+            NSLog("[Brain] Trees for the rest of the walls of pillbox %d: %d of %d built", pill.number, progress.built,
                   take.allWalls.count)
             attack.take = nil
             attack.spot = nil
@@ -269,7 +273,7 @@ extension TravisBrain {
                 if !outOfTrees, attack.wallReplans < 1 {
                     attack.wallReplans += 1
                     attack.wallsPlanned = false
-                    NSLog("[Brain] No wall progress.built for pillbox %d in time — planning the walls again", pill.number)
+                    NSLog("[Brain] No wall built for pillbox %d in time — planning the walls again", pill.number)
                 }
             }
             attack.phase = .approaching

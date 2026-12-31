@@ -40,11 +40,13 @@ extension TravisBrain {
     /// is false while the tank waits on purpose, for example on a base to
     /// refuel or in range of a base that it attacks.
     var isMovingState: Bool {
+        // A tank that fills up with trees at forest stands on purpose.
+        if treeSupply.forestStopTick != nil { return false }
         switch state {
         case .retreatingToRefuel:
             // A tank that hides in forest, or that waits for a pillbox to
             // calm down, waits on purpose.
-            return hiding.spot?.arrivedTick == nil && refuel.calmCrossingTick == nil && (shelterWork.plan?.orders ?? 0) == 0
+            return hiding.spot?.arrivedTick == nil && !refuel.waitsForCalm && (shelterWork.plan?.orders ?? 0) == 0
         case .navigatingToBase, .exploring, .escaping, .fetchingBuilder, .repairingPill:
             return true
         case .spiking(let plan):

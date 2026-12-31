@@ -41,6 +41,9 @@ class SteeringController {
     /// tank did not have to turn, and the game tick of it. An older turn does
     /// not count.
     private var lastTurn: (direction: Float, tick: Int32) = (0, 0)
+    /// The turn round to a path behind the tank that is in progress, and the
+    /// last tick of it.
+    private var turnRound: (direction: Float, tick: Int32) = (0, 0)
 
     /// Steer the tank toward a target position.
     /// Returns steering commands (accelerate/brake/turn).
@@ -153,6 +156,38 @@ class SteeringController {
     /// `travelTolerance` for plain travel. Near walls the tank follows the path
     /// exactly, whatever the tolerance.
     func followPath(_ path: PathResult, gameState: GSRobotGameState, tolerance: Float) -> SteeringOutput {
+        let output = steerAlong(path, gameState: gameState, tolerance: tolerance)
+        return keepTurningRound(output, path: path, gameState: gameState)
+    }
+
+    /// The angle in radians between the heading of the tank and its path above
+    /// which the tank turns round.
+    private let turnRoundAngle: Float = 0.6 * .pi
+
+    /// Returns `output` with the turn that the tank started, while its path leads
+    /// back behind it. Both ways round take about as long, so without this a
+    /// tank on slow ground can change between them and never get round.
+    private func keepTurningRound(_ output: SteeringOutput, path: PathResult, gameState: GSRobotGameState) -> SteeringOutput {
+        let waypoints = path.waypoints
+        guard gameState.tankhasboat == 0, waypoints.count > 1 else { return output }
+        let next = waypoints[min(lastSegmentIdx + 2, waypoints.count - 1)].vec2f
+        let angle = normalizeAngle(angleTo(from: gameState.tankposition, to: next) - gameState.tankangle)
+        guard abs(angle) > turnRoundAngle, distance(next, gameState.tankposition) > 0.5 else {
+            turnRound.direction = 0
+            return output
+        }
+        let wanted: Float = output.left ? 1 : output.right ? -1 : 0
+        if turnRound.direction == 0 || gameState.tick - turnRound.tick > 5 { turnRound.direction = wanted }
+        turnRound.tick = gameState.tick
+        guard turnRound.direction != 0 else { return output }
+        var kept = output
+        kept.left = turnRound.direction > 0
+        kept.right = turnRound.direction < 0
+        return kept
+    }
+
+    /// Returns the keys along `path`, without a memory of the last turn.
+    private func steerAlong(_ path: PathResult, gameState: GSRobotGameState, tolerance: Float) -> SteeringOutput {
         let tankPos = gameState.tankposition
         let waypoints = path.waypoints
 

@@ -242,11 +242,7 @@ extension TravisBrain {
                 landings.blockers[tile] = nil
                 continue
             }
-            // A target that the player no longer sees on the map is carried.
-            guard world.pill(number: target).map({ $0.ownership == .friendly }) ?? true, pill.armorLevel > 0,
-                  stocks.shells >= Int32(pill.armorLevel) + Int32(kLowShellsThreshold) + 2,
-                  !world.bases.contains(where: { $0.ownership == .friendly && $0.pos.floatDistance(to: tile) <= 4.5 }),
-                  tile.floatDistance(to: tankTile) <= landingWorkDistance else { continue }
+            guard isDoneBlocker(pill, target: target) else { continue }
             let d = distance(gameState.tankposition, tile.vec2f)
             if d >= 1.5, d <= coverShotDistance, world.pillsInRange(tankTile).isEmpty,
                world.shellPathIsClear(from: gameState.tankposition, to: tile) {
@@ -259,9 +255,47 @@ extension TravisBrain {
         return best.map { ($0.pill, $0.firing) }
     }
 
+    /// Returns true when the friendly `pill` has done its work as a blocker
+    /// against the pillbox with the number `target`, and the tank is near it
+    /// with the shells to shoot it down (see `blockerToRetrieve`).
+    private func isDoneBlocker(_ pill: PillInfo, target: Int) -> Bool {
+        // A target that the player no longer sees on the map is carried.
+        return (world.pill(number: target).map { $0.ownership == .friendly } ?? true) && pill.armorLevel > 0
+            && stocks.shells >= Int32(pill.armorLevel) + Int32(kLowShellsThreshold) + 2
+            && !guardsBase(pill) && !enemyMayTake(pill)
+            && pill.pos.floatDistance(to: tankTile) <= landingWorkDistance
+    }
+
+    /// Returns true when `pill` stands near a friendly base, where it guards the
+    /// base.
+    private func guardsBase(_ pill: PillInfo) -> Bool {
+        world.bases.contains { $0.ownership == .friendly && $0.pos.floatDistance(to: pill.pos) <= 4.5 }
+    }
+
+    /// The distance in tiles from an enemy tank to a pillbox within which the
+    /// tank may shoot it down and pick it up soon.
+    private var blockerEnemyDistance: Float { 14 }
+
+    /// Returns true when an enemy tank is near enough to take `pill` soon.
+    private func enemyMayTake(_ pill: PillInfo) -> Bool {
+        world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) <= blockerEnemyDistance }
+    }
+
+    /// Returns true when the builder may repair the friendly `pill` outside the
+    /// wall work of an attack. A blocker is only repaired near a friendly base,
+    /// where it stays, or when an enemy tank may take it. Any other blocker is
+    /// to be picked up again, and armour on it only costs shells.
+    func mayRepair(_ pill: PillInfo) -> Bool {
+        guard !isRetrieving(pill.number) else { return false }
+        guard Parameters.walls.retrieveBlockers, landings.blockers[pill.pos] != nil else { return true }
+        return guardsBase(pill) || enemyMayTake(pill)
+    }
+
     /// Returns true when the brain shoots down the friendly pillbox with
-    /// `number` to pick it up, so the builder does not repair it.
+    /// `number` to pick it up, now or soon, so the builder does not repair it.
     func isRetrieving(_ number: Int) -> Bool {
+        if Parameters.walls.retrieveBlockers, let pill = world.pill(number: number), pill.ownership == .friendly,
+           let target = landings.blockers[pill.pos], isDoneBlocker(pill, target: target) { return true }
         if case .retrieve(let pill)? = (state.landingWork ?? landings.interrupted)?.kind, pill == number { return true }
         return landings.retrievedBlockers[number].map { tickCount - $0 <= landingWorkSteps } ?? false
     }

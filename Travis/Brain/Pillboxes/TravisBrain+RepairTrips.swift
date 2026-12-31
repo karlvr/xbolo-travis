@@ -54,7 +54,7 @@ extension TravisBrain {
     func checkRepairTrip(to pill: PillInfo, isStart: Bool) throws(GoalSkip) {
         guard pill.ownership == .friendly else { throw GoalSkip("the pillbox is lost") }
         guard pill.armorLevel <= repairTripArmour else { throw GoalSkip("the pillbox is repaired") }
-        guard !isRetrieving(pill.number) else { throw GoalSkip("the tank picks the pillbox up") }
+        guard mayRepair(pill) else { throw GoalSkip("the tank picks the pillbox up") }
         if isStart {
             guard !repairs.paused.isPaused(pill.number, at: tickCount) else { throw GoalSkip("a drive there ended lately") }
             guard distance(pill.pos.vec2f, gameState.tankposition) > builderReach else {

@@ -9,6 +9,12 @@ import Foundation
 
 /// The supply of trees, and the forest that the builder cuts.
 final class TreeParameters {
+    /// True when the builder takes the forest that it reaches first, and the
+    /// regrowth of the forest only decides between tiles about as far away.
+    @Parameter var nearestTreesFirst = true
+    /// True when the builder fills the tank up with trees while the tank waits
+    /// for a pillbox to cool, behind walls too.
+    @Parameter var fillsWhileWaiting = true
     /// Below this number of trees, a tank that passes forest stops there, and the
     /// builder gets trees up to `forestStopFill`. 0 never stops.
     @Parameter var forestStopTrees: Float = 16
@@ -57,6 +63,8 @@ final class TreeParameters {
     /// The greatest distance in tiles of the forest of a trip for the tree stock.
     /// With 0, the stock makes no trips.
     @Parameter var treeStockTiles: Float = 10
+    /// As `treeStockTiles`, for a tank that has nearly no trees.
+    @Parameter var scarceTreeTiles: Float = 20
     /// Above 0, the builder chooses the forest for its harvest on the way by time:
     /// forest within this many tiles of the tank that it can cut while the tank
     /// drives on, without a wait of the tank.
@@ -102,6 +110,9 @@ final class RoadParameters {
     @Parameter var laneRoads = true
     /// True when the builder lays road on a river tile on the path ahead.
     @Parameter var riverRoads = true
+    /// True when the tank drives on to the bank while its builder lays a road
+    /// on the water ahead, and brakes only to stop there.
+    @Parameter var drivesToBridges = true
     /// 1 makes the builder lay road on a rubble tile on the path ahead while the
     /// tank drives on; 2 also makes the tank wait for the road; 0 lays no road on
     /// rubble.

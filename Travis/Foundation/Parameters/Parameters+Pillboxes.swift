@@ -173,6 +173,10 @@ final class SortieParameters {
     /// True when the tank attacks a cool pillbox near while the pillbox that it
     /// attacked cools.
     @Parameter var coolPartners = true
+    /// True when the tank attacks such a pillbox with the armour and the shells
+    /// that a return to the first pillbox needs, and not with those of a new
+    /// attack.
+    @Parameter var partnersAfterBurst = true
     /// The fire interval in ticks to which a weak pillbox cools before the tank
     /// goes back in to finish it.
     @Parameter var finishCoolInterval: Float = 30

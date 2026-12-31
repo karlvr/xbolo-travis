@@ -74,10 +74,23 @@ extension TravisBrain {
             && (blockerHasUse || pillDeliveryBase() != nil)
     }
 
+    /// The steps for which a released pillbox is not kept as a blocker: 2 minutes.
+    private var idleBlockerSteps: Int { 6000 }
+
+    /// Stops keeping the carried pillboxes as blockers for a while, so that the
+    /// tank puts them down at a base, or attacks with them when no base has
+    /// room. Use this when the tank has no other goal.
+    func releaseIdleBlocker() {
+        guard Parameters.pickup.protectCarriedPills, stocks.pills > 0, blockerHasUse else { return }
+        NSLog("[Brain] Nothing to do with %d carried pillboxes — not keeping them as blockers", stocks.pills)
+        pillMemory.idleBlockerUntil = tickCount + idleBlockerSteps
+    }
+
     /// True when a carried pillbox can be cover in an attack: a live hostile
-    /// pillbox that no other one covers waits for walls.
+    /// pillbox that no other one covers waits for walls. False for a while
+    /// after the tank had nothing to do (`releaseIdleBlocker`).
     var blockerHasUse: Bool {
-        gameState.builder != .dead && world.pills.contains {
+        gameState.builder != .dead && tickCount >= pillMemory.idleBlockerUntil && world.pills.contains {
             $0.ownership == .hostile && $0.armorLevel > 0 && !isUnreachable($0.pos)
                 && !pillMemory.withoutWalls.isPaused($0.number, at: tickCount) && world.pillsCovering($0).isEmpty
         }
@@ -88,8 +101,14 @@ extension TravisBrain {
     /// attack has walls or takes few hits. A carried pillbox can be a wall.
     func isSafeTake(_ pill: PillInfo) -> Bool {
         guard stocks.armour >= carryingAttackArmour, world.pillsCovering(pill).isEmpty else { return false }
-        return expectedWalls(for: pill) > 0
-            || hitsToFinish(armour: Int(pill.armorLevel), interval: pillHeat.fireInterval(of: pill.number)) <= carryingAttackHits
+        return expectedWalls(for: pill) > 0 || isSafeTakeInTheOpen(pill)
+    }
+
+    /// Returns true when a tank that carries pillboxes can finish `pill`
+    /// without walls and with hardly a hit.
+    func isSafeTakeInTheOpen(_ pill: PillInfo) -> Bool {
+        return stocks.armour >= carryingAttackArmour && world.pillsCovering(pill).isEmpty
+            && hitsToFinish(armour: Int(pill.armorLevel), interval: pillHeat.fireInterval(of: pill.number)) <= carryingAttackHits
     }
 
     /// Returns the cost in tiles of an attack on `pill` from `tile`, before
@@ -116,10 +135,12 @@ extension TravisBrain {
     /// returns true count. With `relaxed` true, a pillbox needs no safe
     /// friendly base: the tank takes pillboxes that endanger its own bases,
     /// and those bases are not safe until it does.
-    func pickTargetPill(includeLive: Bool, relaxed: Bool = false,
+    /// With `isReady` true, the tank has the stocks for the attack, whatever
+    /// `readyToAttackPills` is.
+    func pickTargetPill(includeLive: Bool, relaxed: Bool = false, isReady: Bool = false,
                         where isWanted: (PillInfo) -> Bool = { _ in true }) -> PillInfo? {
         let hasRefuelBase = world.nearestSafeFriendlyBase(to: tankTile) != nil
-        let readyToFight = readyToAttackPills
+        let readyToFight = isReady || readyToAttackPills
         let refuelBases = world.friendlyBases.filter {
             !emptyBases.contains($0.number) && world.pillsThreatening($0.pos).isEmpty
         }.count
