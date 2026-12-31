@@ -127,6 +127,20 @@ The first four parts take about 2 minutes. The tool saves the results to
 `Maps/` holds maps from outside this project. `Maps/README.md` gives the
 source and the license of each map.
 
+## Same play
+
+`same-play.py` checks that a refactoring did not change how the robot plays.
+It plays about 60 games with a reference build and with the new build, and
+compares every tick, every event and every line of the robot's log. The games
+include rules that are off by default.
+
+```bash
+Simulator/build-tuning.sh                                   # before the change
+Simulator/same-play.py --save build/reference.json build/tuning/Build/Products/Release
+Simulator/build-tuning.sh                                   # after the change
+Simulator/same-play.py --compare build/reference.json build/tuning/Build/Products/Release
+```
+
 ## Duels
 
 `duel.py` plays a duel scenario between two robots in both directions and
