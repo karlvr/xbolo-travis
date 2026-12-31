@@ -8,6 +8,21 @@
 import Foundation
 import BoloKit
 
+/// The work for the walls of an attack that the builder still has to do.
+struct WallProgress {
+    /// The firing spot, when the builder must first take its trees. At most one
+    /// tile.
+    let forestSpot: [TilePos]
+    /// The tiles that need a road, with `forestSpot` in front.
+    let roadsLeft: [TilePos]
+    let missingWalls: [TilePos]
+    /// The number of walls that stand.
+    let built: Int
+
+    /// All the work in its order: the roads come before the walls.
+    var missing: [TilePos] { roadsLeft + missingWalls }
+}
+
 extension TravisBrain {
 
     /// Returns the walls to build for an attack on `pill`: `wallTakeWalls`,
@@ -169,9 +184,7 @@ extension TravisBrain {
         pillMemory.laneRoadTries[target, default: 0] += 1
         if pillMemory.laneRoadTries[target, default: 0] >= laneRoadMaxTries { groundWork.failedRoads.insert(target) }
         builderJob = .road(tile: target, before: world.tile(at: target))
-        cmd.buildercommand = forest ? .BUILDERTREE : .BUILDERROAD
-        cmd.builderx = Int32(target.x)
-        cmd.buildery = Int32(target.y)
+        cmd.sendBuilder(forest ? .BUILDERTREE : .BUILDERROAD, to: target)
         cmd.decelerate = true
         return true
     }
@@ -185,6 +198,16 @@ extension TravisBrain {
             attack.phase = .approaching
             return
         }
+        let progress = wallProgress(of: take)
+        if endsWallWork(on: take, progress: progress, startTick: startTick, attack: &attack, pill: pill, gameState: gameState,
+                        tankTile: tankTile) { return }
+        if drivesToStaging(of: take, next: progress.missing.first, attack: &attack, pill: pill, cmd: cmd, gameState: gameState, tankTile: tankTile) { return }
+        orderWallWork(on: take, progress: progress, attack: &attack, pill: pill, cmd: cmd, gameState: gameState, tankTile: tankTile)
+    }
+
+    /// Returns the work of `take` that is left, with the roads nearest to the
+    /// staging tile first.
+    func wallProgress(of take: WallTake) -> WallProgress {
         let missingWalls = take.allWalls.filter { !world.isShellBlock(at: $0) }
         // A road that the builder did not build once is left out.
         // A forest firing spot is cleared first: the builder takes its trees.
@@ -195,8 +218,14 @@ extension TravisBrain {
                 (world.isSlowRoadSite($0) || world.tile(at: $0) == .riverTile) && !groundWork.failedRoads.contains($0) }
             + take.causeway.filter { world.tile(at: $0) == .riverTile && !groundWork.failedRoads.contains($0) })
             .sorted { $0.floatDistance(to: take.staging) < $1.floatDistance(to: take.staging) }
-        let missing = roadsLeft + missingWalls
-        let built = take.allWalls.count - missingWalls.count
+        return WallProgress(forestSpot: forestSpot, roadsLeft: roadsLeft, missingWalls: missingWalls,
+                            built: take.allWalls.count - missingWalls.count)
+    }
+
+    /// Ends the wait for the walls when they stand, when the time is over or when
+    /// the trees are gone. Returns true when it did.
+    func endsWallWork(on take: WallTake, progress: WallProgress, startTick: Int, attack: inout PillAttack, pill: PillInfo,
+                      gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         let outOfTrees = gameState.tanktrees < 2 && gameState.builderstate == 1
         // A sortie behind rebuilt walls waits out of range for the pillbox
         // to cool, so that its walls stop shells for more of the hits that
@@ -209,29 +238,29 @@ extension TravisBrain {
         // A builder still out on a wall gets twice the time: the walk can
         // be long, and a tank that leaves it behind attacks without the wall.
         let builderOut = TakeParameters.active.waitForWallBuilder > 0 && gameState.builderstate == 2
-        let limit = missing.isEmpty && cooling ? pillCoolingTimeout : buildTimeout * (builderOut ? 2 : 1)
+        let limit = progress.missing.isEmpty && cooling ? pillCoolingTimeout : buildTimeout * (builderOut ? 2 : 1)
         let timedOut = tickCount - startTick > limit
         // With `bigWallPlans`, a tank out of trees gets more and comes back
-        // to build the rest: the walls already built stay.
-        if outOfTrees, !missing.isEmpty, !timedOut, TakeParameters.active.bigWallPlans > 0,
+        // to build the rest: the walls already progress.built stay.
+        if outOfTrees, !progress.missing.isEmpty, !timedOut, TakeParameters.active.bigWallPlans > 0,
            startTreeTrip(needed: Int32(min(treesToBuild(take), kMaxTrees)), resumesPillAttack: true,
                          toward: pill.pos, gameState: gameState, tankTile: tankTile) {
-            NSLog("[Brain] Trees for the rest of the walls of pillbox %d: %d of %d built", pill.number, built,
+            NSLog("[Brain] Trees for the rest of the walls of pillbox %d: %d of %d progress.built", pill.number, progress.built,
                   take.allWalls.count)
             attack.take = nil
             attack.spot = nil
             attack.wallsPlanned = false
-            return
+            return true
         }
-        if (missing.isEmpty && !cooling) || timedOut || outOfTrees {
-            NSLog("[Brain] %d of %d walls for pillbox %d", built, take.allWalls.count, pill.number)
+        if (progress.missing.isEmpty && !cooling) || timedOut || outOfTrees {
+            NSLog("[Brain] %d of %d walls for pillbox %d", progress.built, take.allWalls.count, pill.number)
             // Without its cover walls, the firing spot is in the range of
             // other pillboxes.
             if take.coverWalls.contains(where: { !world.isWall(at: $0) }) {
                 abandonPillAttack(pill)
-                return
+                return true
             }
-            if built == 0 {
+            if progress.built == 0 {
                 attack.take = nil
                 attack.spot = nil
                 // A tank with the trees plans the walls once more: the
@@ -239,18 +268,26 @@ extension TravisBrain {
                 if !outOfTrees, attack.wallReplans < 1 {
                     attack.wallReplans += 1
                     attack.wallsPlanned = false
-                    NSLog("[Brain] No wall built for pillbox %d in time — planning the walls again", pill.number)
+                    NSLog("[Brain] No wall progress.built for pillbox %d in time — planning the walls again", pill.number)
                 }
             }
             attack.phase = .approaching
             route.restart()
-            return
+            return true
         }
+        return false
+    }
+
+    /// Brings the tank to the tile where it waits for its builder, out of the
+    /// range of `pill` and near the work on `next`. Returns false when the tank is
+    /// there.
+    func drivesToStaging(of take: WallTake, next: TilePos?, attack: inout PillAttack, pill: PillInfo,
+                         cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         // Wait out of range, on the line from the pillbox through the firing
         // spot. With `nearStaging`, the tank moves up to the out-of-range
         // tile nearest to the next job, so that the builder walks less: a
         // causeway turns river into road as it grows.
-        if TakeParameters.active.nearStaging > 0, gameState.builderstate == 1, let next = missing.first,
+        if TakeParameters.active.nearStaging > 0, gameState.builderstate == 1, let next,
            let nearer = world.workStagingTile(for: pill.pos, work: next, current: take.staging) {
             NSLog("[Brain] Waiting nearer to the work at (%d, %d) for pillbox %d: (%d, %d)", next.x, next.y, pill.number,
                   nearer.x, nearer.y)
@@ -264,7 +301,7 @@ extension TravisBrain {
         if outOfRange && distance(gameState.tankposition, staging.vec2f) <= stoppingDistance(speed: gameState.tankspeed) + 0.5
             && gameState.tankspeed > 0.3 {
             cmd.decelerate = true
-            return
+            return true
         }
         // On the staging tile but a little in range: the staging tile is out
         // of range from its centre, so the tank moves on along the line from
@@ -274,7 +311,7 @@ extension TravisBrain {
             let length = max(sqrtf(away.x * away.x + away.y * away.y), 0.001)
             let target = Vec2f(x: staging.vec2f.x + away.x / length, y: staging.vec2f.y + away.y / length)
             applySteeringToCmd(steering.steerToward(target: target, gameState: gameState, stopAtTarget: true), cmd: cmd)
-            return
+            return true
         }
         if tankTile.distance(to: staging) > 1 || !outOfRange {
             // For a lane take, the time for the walls starts when the tank
@@ -289,14 +326,20 @@ extension TravisBrain {
                     attack.take = nil
                     attack.spot = nil
                     attack.phase = .approaching
-                    return
+                    return true
                 }
             }
             if let path = route.path, !path.isEmpty {
                 applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.exactPath), cmd: cmd)
             }
-            return
+            return true
         }
+        return false
+    }
+
+    /// Sends the builder to the next road or wall, when no danger is near.
+    func orderWallWork(on take: WallTake, progress: WallProgress, attack: inout PillAttack, pill: PillInfo,
+                       cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
         cmd.decelerate = true
         // A pillbox fires only at tanks, and the tank waits out of its range,
         // so only an enemy tank endangers the builder. Shells that the
@@ -304,61 +347,77 @@ extension TravisBrain {
         // explode at the end of their reach, near the tank: the builder waits
         // for them.
         let shellsLanded = gameState.tick - lastHitTick >= 2 * pillShellFlightTicks
-        guard shellsLanded, gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL, let wall = missing.first,
+        guard shellsLanded, gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL, let wall = progress.missing.first,
               !world.enemyTanks.contains(where: { distance($0.position, wall.vec2f) < builderEnemyDistance }) else { return }
         guard take.causeway.contains(wall) || (!take.causeway.isEmpty && take.walls.contains(wall))
                 || world.builderCanWalk(from: gameState.tankposition, to: wall) else {
-            // The plan checked the walk from the staging tile, and the tank
-            // stops up to a tile from it: from the staging tile itself the
-            // builder may reach the wall.
-            if TakeParameters.active.bridgeToWalls > 0, tankTile != staging,
-               world.builderCanWalk(from: staging.vec2f, to: wall) {
-                applySteeringToCmd(steering.steerToward(target: staging.vec2f, gameState: gameState, stopAtTarget: true),
-                                   cmd: cmd)
-                return
-            }
-            // A bridge from the tile where the tank stands may reach the
-            // wall.
-            if TakeParameters.active.bridgeToWalls > 0,
-               let bridge = world.causewayTiles(from: take.spot, to: wall, staging: tankTile), !bridge.isEmpty,
-               bridge.contains(where: { !take.causeway.contains($0) }),
-               hasTrees(Int32(2 * (bridge.count + missingWalls.count)), for: .causeway, gameState: gameState) {
-                var bridged = take
-                bridged.causeway = bridge + take.causeway.filter { !bridge.contains($0) }
-                NSLog("[Brain] Bridge of %d tiles to the wall at (%d, %d) for pillbox %d", bridge.count, wall.x, wall.y,
-                      pill.number)
-                attack.take = bridged
-                return
-            }
-            let bridge = world.causewayTiles(from: take.spot, to: wall, staging: tankTile)
-            // Without the trees for the bridge, the tank gets them and comes
-            // back to the attack.
-            if TakeParameters.active.bridgeToWalls > 0, let bridge, !bridge.isEmpty,
-               startTreeTrip(needed: min(Int32(kMaxTrees), Int32(2 * (bridge.count + missingWalls.count))),
-                             resumesPillAttack: true, toward: pill.pos, gameState: gameState, tankTile: tankTile) {
-                NSLog("[Brain] Trees for a bridge of %d tiles to the wall at (%d, %d)", bridge.count, wall.x, wall.y)
-                return
-            }
-            NSLog("[Brain] The builder cannot reach the wall at (%d, %d): %@", wall.x, wall.y,
-                  bridge == nil ? "no bridge" : bridge!.isEmpty ? "no water on the way"
-                    : "a bridge of \(bridge!.count) tiles needs more trees")
-            if take.coverWalls.contains(where: { !world.isWall(at: $0) }) {
-                abandonPillAttack(pill)
-                return
-            }
-            attack.take = built == 0 ? nil : WallTake(spot: take.spot, coverWalls: take.coverWalls,
-                                                      walls: take.walls.filter { world.isShellBlock(at: $0) },
-                                                      staging: staging)
-            if built == 0 { attack.spot = nil }
-            attack.phase = .approaching
+            bridgeToWall(wall, take: take, progress: progress, attack: &attack, pill: pill, cmd: cmd, gameState: gameState, tankTile: tankTile)
             return
         }
+        orderWall(wall, on: take, progress: progress, attack: &attack, pill: pill, cmd: cmd, gameState: gameState)
+    }
+
+    /// Plans a bridge to a wall that the builder cannot reach on foot, or goes on
+    /// with the walls that stand.
+    func bridgeToWall(_ wall: TilePos, take: WallTake, progress: WallProgress, attack: inout PillAttack, pill: PillInfo,
+                      cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+        let staging = attack.take?.staging ?? take.staging
+        // The plan checked the walk from the staging tile, and the tank
+        // stops up to a tile from it: from the staging tile itself the
+        // builder may reach the wall.
+        if TakeParameters.active.bridgeToWalls > 0, tankTile != staging,
+           world.builderCanWalk(from: staging.vec2f, to: wall) {
+            applySteeringToCmd(steering.steerToward(target: staging.vec2f, gameState: gameState, stopAtTarget: true),
+                               cmd: cmd)
+            return
+        }
+        // A bridge from the tile where the tank stands may reach the
+        // wall.
+        if TakeParameters.active.bridgeToWalls > 0,
+           let bridge = world.causewayTiles(from: take.spot, to: wall, staging: tankTile), !bridge.isEmpty,
+           bridge.contains(where: { !take.causeway.contains($0) }),
+           hasTrees(Int32(2 * (bridge.count + progress.missingWalls.count)), for: .causeway, gameState: gameState) {
+            var bridged = take
+            bridged.causeway = bridge + take.causeway.filter { !bridge.contains($0) }
+            NSLog("[Brain] Bridge of %d tiles to the wall at (%d, %d) for pillbox %d", bridge.count, wall.x, wall.y,
+                  pill.number)
+            attack.take = bridged
+            return
+        }
+        let bridge = world.causewayTiles(from: take.spot, to: wall, staging: tankTile)
+        // Without the trees for the bridge, the tank gets them and comes
+        // back to the attack.
+        if TakeParameters.active.bridgeToWalls > 0, let bridge, !bridge.isEmpty,
+           startTreeTrip(needed: min(Int32(kMaxTrees), Int32(2 * (bridge.count + progress.missingWalls.count))),
+                         resumesPillAttack: true, toward: pill.pos, gameState: gameState, tankTile: tankTile) {
+            NSLog("[Brain] Trees for a bridge of %d tiles to the wall at (%d, %d)", bridge.count, wall.x, wall.y)
+            return
+        }
+        NSLog("[Brain] The builder cannot reach the wall at (%d, %d): %@", wall.x, wall.y,
+              bridge == nil ? "no bridge" : bridge!.isEmpty ? "no water on the way"
+                : "a bridge of \(bridge!.count) tiles needs more trees")
+        if take.coverWalls.contains(where: { !world.isWall(at: $0) }) {
+            abandonPillAttack(pill)
+            return
+        }
+        attack.take = progress.built == 0 ? nil : WallTake(spot: take.spot, coverWalls: take.coverWalls,
+                                                  walls: take.walls.filter { world.isShellBlock(at: $0) },
+                                                  staging: staging)
+        if progress.built == 0 { attack.spot = nil }
+        attack.phase = .approaching
+    }
+
+    /// Gives the builder the order for `wall`: a road, a repair, a carried pillbox
+    /// as a blocker, or a wall. After too many tries, the attack goes on without
+    /// it.
+    func orderWall(_ wall: TilePos, on take: WallTake, progress: WallProgress, attack: inout PillAttack, pill: PillInfo,
+                   cmd: GSRobotCommandState, gameState: GSRobotGameState) {
         // The builder may fail on a tile that the brain sees wrong, such as a
         // hidden mine, or that it cannot reach. After a few tries a road is
         // left out, and a wall ends the walls of the attack.
         pillMemory.laneRoadTries[wall, default: 0] += 1
         let tries = pillMemory.laneRoadTries[wall, default: 0]
-        if roadsLeft.first != wall, tries > laneRoadMaxTries {
+        if progress.roadsLeft.first != wall, tries > laneRoadMaxTries {
             // The attack goes on without walls, with bursts.
             pillMemory.laneRoadTries[wall] = nil
             NSLog("[Brain] The builder did not build the wall at (%d, %d) — attacking pillbox %d without walls",
@@ -370,13 +429,11 @@ extension TravisBrain {
             route.path = nil
             return
         }
-        if roadsLeft.first == wall {
-            let trees = forestSpot.first == wall
+        if progress.roadsLeft.first == wall {
+            let trees = progress.forestSpot.first == wall
             NSLog("[Brain] Builder: %@ at (%d, %d) for pillbox %d", trees ? "trees" : "road", wall.x, wall.y, pill.number)
             if tries >= laneRoadMaxTries { groundWork.failedRoads.insert(wall) }
-            cmd.buildercommand = trees ? .BUILDERTREE : .BUILDERROAD
-            cmd.builderx = Int32(wall.x)
-            cmd.buildery = Int32(wall.y)
+            cmd.sendBuilder(trees ? .BUILDERTREE : .BUILDERROAD, to: wall)
             return
         }
         // A friendly pillbox on the tile, such as a block that the pillbox
@@ -385,9 +442,7 @@ extension TravisBrain {
         if !take.coverWalls.contains(wall), gameState.tanktrees >= 1,
            world.pills.contains(where: { $0.pos == wall && $0.ownership == .friendly }) {
             NSLog("[Brain] Builder: repair the block pillbox at (%d, %d) for pillbox %d", wall.x, wall.y, pill.number)
-            cmd.buildercommand = .BUILDERPILL
-            cmd.builderx = Int32(wall.x)
-            cmd.buildery = Int32(wall.y)
+            cmd.sendBuilder(.BUILDERPILL, to: wall)
             return
         }
         // A carried pillbox stops 15 shells, a wall 5. Cover walls are walls:
@@ -398,12 +453,10 @@ extension TravisBrain {
            hasTrees(pillTrees, for: .blockerPill, gameState: gameState) {
             NSLog("[Brain] Builder: blocker pillbox at (%d, %d) for pillbox %d", wall.x, wall.y, pill.number)
             landings.blockers[wall] = pill.number
-            cmd.buildercommand = .BUILDERPILL
+            cmd.sendBuilder(.BUILDERPILL, to: wall)
         } else {
             NSLog("[Brain] Builder: wall at (%d, %d) for pillbox %d", wall.x, wall.y, pill.number)
-            cmd.buildercommand = .BUILDERWALL
+            cmd.sendBuilder(.BUILDERWALL, to: wall)
         }
-        cmd.builderx = Int32(wall.x)
-        cmd.buildery = Int32(wall.y)
     }
 }

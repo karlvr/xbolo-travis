@@ -92,9 +92,7 @@ extension TravisBrain {
         if distance(pill.pos.vec2f, gameState.tankposition) <= builderReach - 1, gameState.builderstate == 1,
            builderIsSafe(at: pill.pos), world.builderCanWalk(from: gameState.tankposition, to: pill.pos) {
             NSLog("[Brain] Builder: repair pillbox %d at (%d, %d)", pill.number, pill.pos.x, pill.pos.y)
-            cmd.buildercommand = .BUILDERPILL
-            cmd.builderx = Int32(pill.pos.x)
-            cmd.buildery = Int32(pill.pos.y)
+            cmd.sendBuilder(.BUILDERPILL, to: pill.pos)
             cmd.decelerate = true
             repairs.trip = nil
             state = .scanning

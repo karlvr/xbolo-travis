@@ -192,9 +192,7 @@ extension TravisBrain {
                 shelterWork.lastOrder = tickCount
                 shelterWork.plan?.orders += 1
             }
-            cmd.buildercommand = .BUILDERWALL
-            cmd.builderx = Int32(wall.x)
-            cmd.buildery = Int32(wall.y)
+            cmd.sendBuilder(.BUILDERWALL, to: wall)
         }
         return true
     }

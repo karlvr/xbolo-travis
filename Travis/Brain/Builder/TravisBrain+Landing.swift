@@ -298,9 +298,7 @@ extension TravisBrain {
         }).min(by: { distance(position, $0.vec2f) < distance(position, $1.vec2f) }) else { return false }
         NSLog("[Brain] Builder: mine at (%d, %d), where a wall was cover", tile.x, tile.y)
         landings.coverMines.remove(tile)
-        cmd.buildercommand = .BUILDERMINE
-        cmd.builderx = Int32(tile.x)
-        cmd.buildery = Int32(tile.y)
+        cmd.sendBuilder(.BUILDERMINE, to: tile)
         return true
     }
 
@@ -333,151 +331,157 @@ extension TravisBrain {
         }
         switch work.kind {
         case .clear:
-            guard gameState.builderstate == 0, landingIsClosed(work.tile) else {
-                NSLog("[Brain] The landing tile (%d, %d) is open", work.tile.x, work.tile.y)
-                landings.own = nil
-                endLandingWork()
-                return
-            }
-            // A wall on the landing tile itself: the tank shoots it from where
-            // it is, when it can.
-            if world.isWall(at: work.tile), gameState.tankhasboat == 0,
-               distance(gameState.tankposition, work.tile.vec2f) <= wallShootDistance,
-               distance(gameState.tankposition, work.tile.vec2f) >= 1.5,
-               world.shellPathIsClear(from: gameState.tankposition, to: work.tile) {
-                shoot(wall: work.tile, cmd: cmd, gameState: gameState)
-                landingWork?.waiting = true
-                return
-            }
-            landingWork?.waiting = false
-            if route.needsPlan {
-                guard planPathToTarget(from: tankTile, to: work.tile, breakWalls: true, wallShells: 1) else {
-                    endLandingWork()
-                    return
-                }
-            }
-            if let path = route.path, !path.isEmpty {
-                followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
-            }
+            clearOwnLanding(work, cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .cover:
-            if world.isWall(at: work.tile) {
-                let dist = distance(gameState.tankposition, work.tile.vec2f)
-                let inShot = dist >= 1.5 && dist <= coverShotDistance + 1
-                    && world.shellPathIsClear(from: gameState.tankposition, to: work.tile)
-                // On the way to the firing tile, the tank shoots once the
-                // tile is close and the wall is in its shot.
-                if let firing = work.firingTile, work.shotTick == nil,
-                   !(inShot && firing.floatDistance(to: tankTile) <= 1.5) {
-                    if route.needsPlan {
-                        guard planPathToTarget(from: tankTile, to: firing) else {
-                            fortWork.failedPlacements.insert(work.tile)
-                            endLandingWork()
-                            return
-                        }
-                    }
-                    if let path = route.path, !path.isEmpty {
-                        applySteeringToCmd(steering.followPath(path, gameState: gameState,
-                                                               tolerance: SteeringController.exactPath), cmd: cmd)
-                    }
-                    return
-                }
-                let shotTick = work.shotTick ?? tickCount
-                guard inShot, tickCount - shotTick <= pillWallTimeout else {
-                    fortWork.failedPlacements.insert(work.tile)
-                    endLandingWork()
-                    return
-                }
-                landingWork?.shotTick = shotTick
-                shoot(wall: work.tile, cmd: cmd, gameState: gameState)
-                landingWork?.waiting = true
-                return
-            }
-            fortWork.failedPlacements.insert(work.tile)
-            // The wall is rubble: the builder mines it as soon as it is free.
-            landings.coverMines.insert(work.tile)
-            if gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL { _ = layCoverMine(cmd: cmd, gameState: gameState) }
-            endLandingWork()
+            removeCover(work, cmd: cmd, gameState: gameState, tankTile: tankTile)
         case .retrieve(let number):
-            guard let pill = world.pill(number: number), pill.ownership == .friendly, pill.pos == work.tile else {
-                landings.blockers[work.tile] = nil
-                endLandingWork()
-                return
-            }
-            if pill.armorLevel == 0 {
-                // The pillbox is dead: the tank picks it up next.
-                NSLog("[Brain] The blocker pillbox %d is down — picking it up", number)
-                landings.blockers[work.tile] = nil
-                landings.retrievedBlockers[number] = tickCount
-                endLandingWork()
-                return
-            }
-            let dist = distance(gameState.tankposition, work.tile.vec2f)
-            let inShot = dist >= 1.5 && dist <= coverShotDistance + 1
-                && world.shellPathIsClear(from: gameState.tankposition, to: work.tile)
-            if let firing = work.firingTile, work.shotTick == nil,
-               !(inShot && firing.floatDistance(to: tankTile) <= 1.5) {
-                if route.needsPlan {
-                    guard planPathToTarget(from: tankTile, to: firing) else {
-                        landings.blockers[work.tile] = nil
-                        endLandingWork()
-                        return
-                    }
-                }
-                if let path = route.path, !path.isEmpty {
-                    applySteeringToCmd(steering.followPath(path, gameState: gameState,
-                                                           tolerance: SteeringController.exactPath), cmd: cmd)
-                }
-                return
-            }
-            let shotTick = work.shotTick ?? tickCount
-            guard inShot, tickCount - shotTick <= 2 * pillWallTimeout else {
-                landings.blockers[work.tile] = nil
-                endLandingWork()
-                return
-            }
-            landingWork?.shotTick = shotTick
+            retrieveBlocker(number, work: work, cmd: cmd, gameState: gameState, tankTile: tankTile)
+        case .trap(let player):
+            trapEnemyBuilder(of: player, work: work, cmd: cmd, gameState: gameState, tankTile: tankTile)
+        }
+    }
+
+    /// Opens a way to the landing tile of the own builder, while the builder is in
+    /// the air.
+    func clearOwnLanding(_ work: LandingWork, cmd: GSRobotCommandState, gameState: GSRobotGameState,
+                         tankTile: TilePos) {
+        guard gameState.builderstate == 0, landingIsClosed(work.tile) else {
+            NSLog("[Brain] The landing tile (%d, %d) is open", work.tile.x, work.tile.y)
+            landings.own = nil
+            endLandingWork()
+            return
+        }
+        // A wall on the landing tile itself: the tank shoots it from where
+        // it is, when it can.
+        if world.isWall(at: work.tile), gameState.tankhasboat == 0,
+           distance(gameState.tankposition, work.tile.vec2f) <= wallShootDistance,
+           distance(gameState.tankposition, work.tile.vec2f) >= 1.5,
+           world.shellPathIsClear(from: gameState.tankposition, to: work.tile) {
             shoot(wall: work.tile, cmd: cmd, gameState: gameState)
             landingWork?.waiting = true
-        case .trap(let player):
-            guard let landing = landings.enemies[player], enemyBuilderIsInTheAir(player: player, landing: landing),
-                  let walls = trapWalls(around: work.tile) else {
+            return
+        }
+        landingWork?.waiting = false
+        if route.needsPlan {
+            guard planPathToTarget(from: tankTile, to: work.tile, breakWalls: true, wallShells: 1) else {
                 endLandingWork()
                 return
             }
-            guard let next = walls.min(by: { $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile) }) else {
-                NSLog("[Brain] The landing tile (%d, %d) of the builder of player %d is walled in",
-                      work.tile.x, work.tile.y, player)
-                landings.enemies[player] = nil
+        }
+        if let path = route.path, !path.isEmpty {
+            followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.exactPath)
+        }
+    }
+
+    /// Shoots a wall that covers an attacker of a friendly pillbox to rubble, and
+    /// has the builder mine the rubble.
+    func removeCover(_ work: LandingWork, cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+        if world.isWall(at: work.tile) {
+            guard shootsLandingTile(work, limit: pillWallTimeout, cmd: cmd, gameState: gameState, tankTile: tankTile) else {
+                fortWork.failedPlacements.insert(work.tile)
                 endLandingWork()
                 return
             }
-            guard hasTrees(wallTrees, for: .landingWall, gameState: gameState) else {
-                endLandingWork()
-                return
-            }
-            let near = distance(next.vec2f, gameState.tankposition) <= builderReach - 1
-            landingWork?.waiting = near
-            if near {
-                cmd.decelerate = true
-                if gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL,
-                   builderIsSafe(at: next), world.builderCanWalk(from: gameState.tankposition, to: next) {
-                    NSLog("[Brain] Builder: wall at (%d, %d) round the landing tile", next.x, next.y)
-                    cmd.buildercommand = .BUILDERWALL
-                    cmd.builderx = Int32(next.x)
-                    cmd.buildery = Int32(next.y)
-                }
-                return
-            }
-            if route.needsPlan {
-                guard planPathToTarget(from: tankTile, to: work.tile, breakWalls: false) else {
-                    endLandingWork()
-                    return
-                }
-            }
+            return
+        }
+        fortWork.failedPlacements.insert(work.tile)
+        // The wall is rubble: the builder mines it as soon as it is free.
+        landings.coverMines.insert(work.tile)
+        if gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL { _ = layCoverMine(cmd: cmd, gameState: gameState) }
+        endLandingWork()
+    }
+
+    /// Shoots down the friendly pillbox `number` that was a blocker, so that the
+    /// tank can pick it up.
+    func retrieveBlocker(_ number: Int, work: LandingWork, cmd: GSRobotCommandState, gameState: GSRobotGameState,
+                         tankTile: TilePos) {
+        guard let pill = world.pill(number: number), pill.ownership == .friendly, pill.pos == work.tile else {
+            landings.blockers[work.tile] = nil
+            endLandingWork()
+            return
+        }
+        if pill.armorLevel == 0 {
+            // The pillbox is dead: the tank picks it up next.
+            NSLog("[Brain] The blocker pillbox %d is down — picking it up", number)
+            landings.blockers[work.tile] = nil
+            landings.retrievedBlockers[number] = tickCount
+            endLandingWork()
+            return
+        }
+        guard shootsLandingTile(work, limit: 2 * pillWallTimeout, cmd: cmd, gameState: gameState, tankTile: tankTile) else {
+            landings.blockers[work.tile] = nil
+            endLandingWork()
+            return
+        }
+    }
+
+    /// Drives to the firing tile of `work` and shoots its tile, for at most `limit`
+    /// steps. Returns false when there is no path or no shot, or when the time is
+    /// over.
+    func shootsLandingTile(_ work: LandingWork, limit: Int, cmd: GSRobotCommandState, gameState: GSRobotGameState,
+                           tankTile: TilePos) -> Bool {
+        let dist = distance(gameState.tankposition, work.tile.vec2f)
+        let inShot = dist >= 1.5 && dist <= coverShotDistance + 1
+            && world.shellPathIsClear(from: gameState.tankposition, to: work.tile)
+        // On the way to the firing tile, the tank shoots once the tile is
+        // close and the target is in its shot.
+        if let firing = work.firingTile, work.shotTick == nil,
+           !(inShot && firing.floatDistance(to: tankTile) <= 1.5) {
+            if route.needsPlan, !planPathToTarget(from: tankTile, to: firing) { return false }
             if let path = route.path, !path.isEmpty {
-                applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance),
-                                   cmd: cmd)
+                applySteeringToCmd(steering.followPath(path, gameState: gameState,
+                                                       tolerance: SteeringController.exactPath), cmd: cmd)
             }
+            return true
+        }
+        let shotTick = work.shotTick ?? tickCount
+        guard inShot, tickCount - shotTick <= limit else { return false }
+        landingWork?.shotTick = shotTick
+        shoot(wall: work.tile, cmd: cmd, gameState: gameState)
+        landingWork?.waiting = true
+        return true
+    }
+
+    /// Walls in the landing tile of the builder of `player`, one wall at a time,
+    /// while that builder is in the air.
+    func trapEnemyBuilder(of player: Int, work: LandingWork, cmd: GSRobotCommandState, gameState: GSRobotGameState,
+                          tankTile: TilePos) {
+        guard let landing = landings.enemies[player], enemyBuilderIsInTheAir(player: player, landing: landing),
+              let walls = trapWalls(around: work.tile) else {
+            endLandingWork()
+            return
+        }
+        guard let next = walls.min(by: { $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile) }) else {
+            NSLog("[Brain] The landing tile (%d, %d) of the builder of player %d is walled in",
+                  work.tile.x, work.tile.y, player)
+            landings.enemies[player] = nil
+            endLandingWork()
+            return
+        }
+        guard hasTrees(wallTrees, for: .landingWall, gameState: gameState) else {
+            endLandingWork()
+            return
+        }
+        let near = distance(next.vec2f, gameState.tankposition) <= builderReach - 1
+        landingWork?.waiting = near
+        if near {
+            cmd.decelerate = true
+            if gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL,
+               builderIsSafe(at: next), world.builderCanWalk(from: gameState.tankposition, to: next) {
+                NSLog("[Brain] Builder: wall at (%d, %d) round the landing tile", next.x, next.y)
+                cmd.sendBuilder(.BUILDERWALL, to: next)
+            }
+            return
+        }
+        if route.needsPlan {
+            guard planPathToTarget(from: tankTile, to: work.tile, breakWalls: false) else {
+                endLandingWork()
+                return
+            }
+        }
+        if let path = route.path, !path.isEmpty {
+            applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance),
+                               cmd: cmd)
         }
     }
 

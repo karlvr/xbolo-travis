@@ -172,9 +172,7 @@ extension TravisBrain {
             NSLog("[Brain] Builder: forward pillbox at (%d, %d) for the base at (%d, %d)", plan.spot.x, plan.spot.y,
                   plan.base.x, plan.base.y)
             builderJob = .pill(spot: plan.spot, pillCount: gameState.tankpillcount)
-            cmd.buildercommand = .BUILDERPILL
-            cmd.builderx = Int32(plan.spot.x)
-            cmd.buildery = Int32(plan.spot.y)
+            cmd.sendBuilder(.BUILDERPILL, to: plan.spot)
             cmd.decelerate = true
             return
         }

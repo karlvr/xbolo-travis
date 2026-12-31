@@ -303,9 +303,7 @@ extension TravisBrain {
             cmd.decelerate = true
             if gameState.builderstate == 1, world.builderCanWalk(from: gameState.tankposition, to: trip.forest) {
                 builderJob = .road(tile: trip.forest, before: world.tile(at: trip.forest))
-                cmd.buildercommand = .BUILDERTREE
-                cmd.builderx = Int32(trip.forest.x)
-                cmd.buildery = Int32(trip.forest.y)
+                cmd.sendBuilder(.BUILDERTREE, to: trip.forest)
             } else if gameState.builderstate == 1 {
                 groundWork.failedRoads.insert(trip.forest)
             }

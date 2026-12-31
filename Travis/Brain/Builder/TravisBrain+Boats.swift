@@ -95,9 +95,7 @@ extension TravisBrain {
         }
         cmd.decelerate = true
         if gameState.builderstate == 1 && gameState.tanktrees >= boatTrees {
-            cmd.buildercommand = .BUILDERWALL
-            cmd.builderx = Int32(site.river.x)
-            cmd.buildery = Int32(site.river.y)
+            cmd.sendBuilder(.BUILDERWALL, to: site.river)
         }
     }
 }

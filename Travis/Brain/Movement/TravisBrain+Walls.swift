@@ -236,9 +236,7 @@ extension TravisBrain {
            !groundWork.failedRoads.contains(forest), builderIsSafe(at: forest), world.builderCanWalk(from: position, to: forest) {
             NSLog("[Brain] Builder: trees at (%d, %d) for the river road at (%d, %d)", forest.x, forest.y, tile.x, tile.y)
             builderJob = .road(tile: forest, before: world.tile(at: forest))
-            cmd.buildercommand = .BUILDERTREE
-            cmd.builderx = Int32(forest.x)
-            cmd.buildery = Int32(forest.y)
+            cmd.sendBuilder(.BUILDERTREE, to: forest)
             cmd.decelerate = true
             return true
         }
@@ -252,9 +250,7 @@ extension TravisBrain {
         NSLog("[Brain] Builder: road ahead at (%d, %d) on %@", tile.x, tile.y,
               world.tile(at: tile) == .swampTile ? "swamp" : (rubble ? "rubble" : "river"))
         builderJob = .road(tile: tile, before: world.tile(at: tile))
-        cmd.buildercommand = .BUILDERROAD
-        cmd.builderx = Int32(tile.x)
-        cmd.buildery = Int32(tile.y)
+        cmd.sendBuilder(.BUILDERROAD, to: tile)
         guard waits else { return false }
         cmd.decelerate = true
         return true
