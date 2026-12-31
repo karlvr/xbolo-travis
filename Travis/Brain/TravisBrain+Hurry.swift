@@ -1,6 +1,6 @@
 import Foundation
 
-extension BaseCollectorBrain {
+extension TravisBrain {
     /// True when time counts more than armour on the path of the tank, and
     /// `TakeParameters.hurries` is on: the tank drives to pick up a dead
     /// pillbox, or an enemy tank chases it on its way to refuel. A dead

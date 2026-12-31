@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Shelter.swift
+//  TravisBrain+Shelter.swift
 //  Travis
 //
 //  Builds walls between a pillbox and a base, so that a weak tank can refuel
@@ -24,7 +24,7 @@ struct ShelterPlan {
     var orders = 0
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// The stocks that a base needs to be worth the walls.
     var shelterBaseStock: Float { 20 }

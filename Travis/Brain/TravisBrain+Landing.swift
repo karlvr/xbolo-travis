@@ -43,7 +43,7 @@ struct EnemyLanding {
     let tick: Int
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// The most distance in tiles from which the tank shoots a wall that is
     /// cover against a friendly pillbox.

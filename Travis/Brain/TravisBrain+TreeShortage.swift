@@ -21,7 +21,7 @@ enum TreeJob: String {
     case fieldPill = "a pillbox in the field"
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
     /// The steps after the last shortage of a job within which a new
     /// shortage of that job counts as the same one.
     var treeShortageGapSteps: Int { 500 }

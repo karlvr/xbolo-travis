@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Harvest.swift
+//  TravisBrain+Harvest.swift
 //  Travis
 //
 
@@ -15,7 +15,7 @@ import Foundation
 /// friendly bases alive and takes the edges of the forest near enemy bases.
 /// With `TakeParameters.aheadTreeReach`, the builder chooses forest that it
 /// can harvest while the tank drives on, by the time that each of them needs.
-extension BaseCollectorBrain {
+extension TravisBrain {
     /// The seconds that the builder works on a tile.
     var builderWorkSeconds: Float { 0.4 }
     /// The tiles of the path ahead that the timed harvest compares.

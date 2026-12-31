@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Trees.swift
+//  TravisBrain+Trees.swift
 //  Travis
 //
 //  Gets trees for the goals that need them, and keeps the stock that the
@@ -26,7 +26,7 @@ struct TreeTrip {
     let resumesPillAttack: Bool
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     // MARK: - Tree budget
 

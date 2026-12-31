@@ -3,7 +3,7 @@ import Foundation
 /// A stock of trees that the tank keeps before it knows what the trees are
 /// for. With trees in stock, a new plan does not wait for a trip to forest.
 /// The stock is on when `TakeParameters.treeStock` is above 0.
-extension BaseCollectorBrain {
+extension TravisBrain {
     /// The trees that the tank keeps in stock: `TakeParameters.treeStock`,
     /// at least the tree budget and at most a full stock of 40.
     var treeStockTarget: Int32 {

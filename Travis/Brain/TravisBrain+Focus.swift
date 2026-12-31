@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Focus.swift
+//  TravisBrain+Focus.swift
 //  Travis
 //
 //  Samhain's focus rule: a player who leads in one kind of holding and
@@ -9,7 +9,7 @@
 import Foundation
 
 /// The kind of goal that the brain weights more, from its holdings against
-/// the enemy's (`BaseCollectorBrain.playFocus`).
+/// the enemy's (`TravisBrain.playFocus`).
 enum PlayFocus {
     /// No kind of goal counts more.
     case none
@@ -21,7 +21,7 @@ enum PlayFocus {
     case pills
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// The tiles by which a goal of the focused kind counts as nearer
     /// (`TakeParameters.focusTiles`), or 0 when the focus rule is off.

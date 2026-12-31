@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Exploration.swift
+//  TravisBrain+Exploration.swift
 //  Travis
 //
 //  Explores the map to find the bases and pillboxes that the player has not
@@ -10,7 +10,7 @@
 import Foundation
 import BoloKit
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     // MARK: - Exploration
 

@@ -4,7 +4,7 @@
 A robot that runs with the environment variable XBDECISIONS=1 records each
 goal that it chooses as a "decision" event in events.jsonl: the goal, the
 rule that chose it, the other goals with their costs, and the situation (see
-BaseCollectorBrain+Decisions.swift). This tool reads those events from the
+TravisBrain+Decisions.swift). This tool reads those events from the
 run folders of games, such as the output folder of duel.py, and writes:
 
 - with --table FILE, one row per decision as tab-separated values, for other

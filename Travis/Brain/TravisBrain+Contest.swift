@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Contest.swift
+//  TravisBrain+Contest.swift
 //  Travis
 //
 //  Keeps the tank away from the places where an enemy tank plays, so that it
@@ -9,7 +9,7 @@
 import Foundation
 import BoloKit
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// Returns true when `base` changed hands
     /// `TakeParameters.contestedChanges` times or more in the last minutes.

@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Boats.swift
+//  TravisBrain+Boats.swift
 //  Travis
 //
 //  Builds a boat on a river, to reach other islands.
@@ -8,7 +8,7 @@
 import Foundation
 import BoloKit
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     // MARK: - Boats
 

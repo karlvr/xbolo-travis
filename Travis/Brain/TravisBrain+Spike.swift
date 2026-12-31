@@ -20,7 +20,7 @@ struct SpikePlan {
     let startTick: Int
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
     /// The steps that the tank may take to place a spike: 60 seconds.
     var spikeSteps: Int { 3000 }
     /// The steps before the tank tries a failed spike tile again: 3 minutes.

@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+TakePass.swift
+//  TravisBrain+TakePass.swift
 //  Travis
 //
 //  Gives one pass of a pillbox take without walls to a pass controller, on
@@ -12,9 +12,9 @@ import BoloKit
 /// The pass controller of this process: the learned network when there is
 /// one (see `TakePassNetworks.load`), or else the scripted pass.
 private let takePassController: TakePassControlling =
-    TakePassNetworks.load(bundle: Bundle(for: BaseCollectorBrain.self)) ?? ClassicalTakePass()
+    TakePassNetworks.load(bundle: Bundle(for: TravisBrain.self)) ?? ClassicalTakePass()
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// The distance from the pillbox in tiles within which a pass starts.
     var takePassStartDistance: Float { 9.5 }

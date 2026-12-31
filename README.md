@@ -25,7 +25,7 @@ Simulator/build-play.sh
 
 | Folder | Content |
 |---|---|
-| `Travis` | The robot: `Foundation` has parts that any brain can use, and `Brains` makes the decisions. |
+| `Travis` | The robot: `Foundation` has parts that any brain can use, and `Brain` makes the decisions. |
 | `Simulator` | Scripts, drills and opponents that test and tune the robot, and saved results. |
 | `Brain Docs` | The architecture, the robot interface, the plan, and a record of each experiment. |
 

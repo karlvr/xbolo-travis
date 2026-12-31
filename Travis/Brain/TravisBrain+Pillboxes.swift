@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Pillboxes.swift
+//  TravisBrain+Pillboxes.swift
 //  Travis
 //
 //  Attacks and captures pillboxes.
@@ -141,7 +141,7 @@ struct PickupTrip {
     var hitsOut: Float = 0
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     // MARK: - Bases and pillboxes
 

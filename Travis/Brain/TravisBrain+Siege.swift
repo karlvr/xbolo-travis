@@ -2,7 +2,7 @@ import Foundation
 
 /// The siege rule: a tank keeps after one pillbox of another player until it
 /// falls, so that the owner cannot repair it between short attacks.
-extension BaseCollectorBrain {
+extension TravisBrain {
     /// Returns the pillbox under siege: the live pillbox of another player
     /// that the tank attacked last, when the siege rule is on
     /// (`TakeParameters.besiegePills`), an enemy is in the game, and the tank
@@ -16,7 +16,7 @@ extension BaseCollectorBrain {
     }
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
     /// True when the siege rule is on and the tank attacks a live pillbox of
     /// another player. A tank on a siege does not leave it to defend or for a
     /// fight that it need not take.

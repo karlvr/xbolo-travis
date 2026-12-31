@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Defence.swift
+//  TravisBrain+Defence.swift
 //  Travis
 //
 //  Goes to a defended base or a friendly pillbox that an enemy tank
@@ -33,7 +33,7 @@ struct Defence {
     var startTick = 0
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// The distance in tiles from a friendly base or pillbox within which a
     /// visible enemy tank threatens it. A tank shoots from up to 7 tiles.

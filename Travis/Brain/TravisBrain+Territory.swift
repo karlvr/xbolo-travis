@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Territory.swift
+//  TravisBrain+Territory.swift
 //  Travis
 //
 //  The defended area: the friendly bases that live friendly pillboxes cover.
@@ -8,7 +8,7 @@
 import Foundation
 import BoloKit
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// The distance in tiles from the player's area within which a hostile
     /// base is near it. An enemy refuels there to attack the area.

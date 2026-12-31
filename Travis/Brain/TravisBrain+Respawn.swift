@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Respawn.swift
+//  TravisBrain+Respawn.swift
 //  Travis
 //
 //  Counts a death as a refuel when a new tank has the stocks to act, and puts
@@ -9,7 +9,7 @@
 import Foundation
 import BoloKit
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     // MARK: - Death as a refuel
 

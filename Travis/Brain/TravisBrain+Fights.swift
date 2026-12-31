@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Fights.swift
+//  TravisBrain+Fights.swift
 //  Travis
 //
 //  Fights enemy tanks.
@@ -17,7 +17,7 @@ struct FightSighting {
     let tick: Int32
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     // MARK: - Tank Fights
 

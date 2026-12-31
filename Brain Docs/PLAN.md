@@ -4,7 +4,7 @@
 
 1. **Foundation.** World model, A* paths, steering, aiming, shell dodging and
    stuck detection, in `Travis/Foundation`.
-2. **Base Collector brain.** Captures bases, explores, refuels and keeps out
+2. **The brain.** Captures bases, explores, refuels and keeps out
    of danger.
 3. **Simulator.** `xbolo-sim`, scenarios and random islands, to test each
    change against the last.

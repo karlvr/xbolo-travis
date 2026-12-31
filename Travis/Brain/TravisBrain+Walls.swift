@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Walls.swift
+//  TravisBrain+Walls.swift
 //  Travis
 //
 //  Shoots walls on the path to rubble.
@@ -51,7 +51,7 @@ struct WallShots {
     }
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     // MARK: - Walls
 

@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Phases.swift
+//  TravisBrain+Phases.swift
 //  Travis
 //
 //  Plays a game with opponents in phases: take a few home bases, cover them
@@ -40,7 +40,7 @@ struct PhasePlan {
     var placementWait: (base: Int, step: Int)?
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// The tiles that each tile of distance from the home adds to the cost of
     /// a neutral base while the brain settles.

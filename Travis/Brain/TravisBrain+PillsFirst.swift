@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+PillsFirst.swift
+//  TravisBrain+PillsFirst.swift
 //  Travis
 //
 //  Pillboxes before enemy bases: the rules that take pillboxes first, keep
@@ -10,7 +10,7 @@
 import Foundation
 import BoloKit
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// True when a live pillbox comes before an enemy base
     /// (`TakeParameters.pillsFirst`).

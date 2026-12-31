@@ -36,7 +36,7 @@ struct AgendaStarts {
     var count: Int
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
     /// The value of a dead pillbox, in tiles of driving.
     var agendaDeadValue: Float { 100 }
     /// The value of a pillbox of 0 armour that the tank must finish, in tiles.

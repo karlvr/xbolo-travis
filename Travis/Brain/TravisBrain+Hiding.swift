@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Hiding.swift
+//  TravisBrain+Hiding.swift
 //  Travis
 //
 //  Hides in forest from an enemy tank during a retreat to a far base.
@@ -21,7 +21,7 @@ struct HidingSpot {
     var lastEnemyTick: Int
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// The distance in tiles to the base from which the tank hides: nearer
     /// bases are quicker to reach than the wait.

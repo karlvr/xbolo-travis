@@ -1,9 +1,9 @@
 //
-//  BaseCollectorBrain.swift
+//  TravisBrain.swift
 //  Travis
 //
 //  The state machine of the brain and its goals: bases, refuelling and
-//  safety. The files BaseCollectorBrain+*.swift add exploration, pillbox
+//  safety. The files TravisBrain+*.swift add exploration, pillbox
 //  attacks, tank fights, the builder and walls.
 //
 
@@ -70,7 +70,7 @@ struct CaptureTry {
     var obstructedSince: Int32?
 }
 
-// MARK: - Base Collector Brain
+// MARK: - Travis Brain
 
 /// A robot brain that captures bases, explores the map, attacks and captures
 /// pillboxes, fights enemy tanks and refuels when it runs low. It is a state
@@ -80,7 +80,7 @@ struct CaptureTry {
 /// Use it as the principal class of a robot bundle. Each call of
 /// `stepXBoloRobot(with:)` takes one game state and returns the keys and the
 /// builder task for it.
-public class BaseCollectorBrain: NSObject, GSRobotProtocol {
+public class TravisBrain: NSObject, GSRobotProtocol {
 
     // Components
     let world = WorldModel()

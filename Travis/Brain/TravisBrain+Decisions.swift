@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Decisions.swift
+//  TravisBrain+Decisions.swift
 //  Travis
 //
 //  The decision records of the brain: at each new goal, the goal, the other
@@ -10,7 +10,7 @@
 import Foundation
 import BoloKit
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     // MARK: - Goals
 

@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+BuilderShots.swift
+//  TravisBrain+BuilderShots.swift
 //  Travis
 //
 //  Shoots enemy builders that are out of their tanks.
@@ -24,7 +24,7 @@ struct BuilderShot {
     var lastSeen: Vec2f?
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// The least distance in tiles at which the tank shoots an enemy builder.
     /// The gun range is at least 1 tile.

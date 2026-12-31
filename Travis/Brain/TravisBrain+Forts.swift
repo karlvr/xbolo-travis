@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Forts.swift
+//  TravisBrain+Forts.swift
 //  Travis
 //
 //  Puts friendly pillboxes together around a group of bases, and makes them
@@ -9,7 +9,7 @@
 import Foundation
 import BoloKit
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     // MARK: - Forts
 
@@ -364,7 +364,7 @@ struct MoatWork {
     var shot: (tile: TilePos, startTick: Int)?
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// The steps after which a moat tile that the builder did not mine is
     /// given up.

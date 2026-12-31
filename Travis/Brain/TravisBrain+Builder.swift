@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Builder.swift
+//  TravisBrain+Builder.swift
 //  Travis
 //
 //  Uses the builder around friendly bases.
@@ -27,7 +27,7 @@ struct BuilderJobProgress {
     var hasLeft = false
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     // MARK: - Builder
 

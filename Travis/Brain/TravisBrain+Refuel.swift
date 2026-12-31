@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Refuel.swift
+//  TravisBrain+Refuel.swift
 //  Travis
 //
 //  Chooses the base to refuel on by its stocks and its distance, and decides
@@ -20,7 +20,7 @@ enum RefuelDecision {
     case moveTo(BaseInfo)
 }
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// The stocks that the brain assumes for a friendly base whose stocks it
     /// never saw.

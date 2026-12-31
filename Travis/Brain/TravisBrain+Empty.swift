@@ -1,5 +1,5 @@
 //
-//  BaseCollectorBrain+Empty.swift
+//  TravisBrain+Empty.swift
 //  Travis
 //
 //  Keeps a tank without shells alive until it has shells again.
@@ -8,7 +8,7 @@
 import Foundation
 import BoloKit
 
-extension BaseCollectorBrain {
+extension TravisBrain {
 
     /// True when the tank has too few shells to defend itself
     /// (`TakeParameters.emptyCare`) and an opponent is in the game. Such a
