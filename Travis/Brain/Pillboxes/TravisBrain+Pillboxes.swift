@@ -255,7 +255,9 @@ extension TravisBrain {
             state = .scanning
             return
         }
-        defer { pillAttack = attack }
+        // A step can start an attack on another pillbox, or give this one up.
+        // Then the changes to this attack do not count any more.
+        defer { if pillAttack?.pill == attack.pill { pillAttack = attack } }
 
         if pill.armorLevel == 0 {
             pickUpDeadPill(pill, attack: &attack, cmd: cmd, gameState: gameState, tankTile: tankTile)
@@ -962,7 +964,7 @@ extension TravisBrain {
     /// The distance in tiles at which an enemy tank out of sight counts.
     var unseenEnemyTiles: Float { 30 }
 
-
+    /// Starts a new attack on `pill`, in place of the attack in progress.
     func startPillAttack(_ pill: PillInfo) {
         NSLog("[Brain] Target: pillbox %d at (%d, %d), armour %d, owner %d", pill.number, pill.pos.x, pill.pos.y, pill.armorLevel, pill.owner)
         pillAttack = PillAttack(pill: pill.number)

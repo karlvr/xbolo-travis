@@ -3216,6 +3216,24 @@ tank hits during a retreat (14%) and tank hits in a fight (12%). Most
 pillbox hits on the way to a base come from 1 to 4 tiles: the paths pass
 near pillboxes, because the danger cost of a path is low at full armour.
 
+### The switch to another pillbox
+
+Two rules change the target of a pillbox attack: the attack on another
+pillbox while the target cools (`coolPartners`), and the attack on a
+pillbox that covers the way in (`shooterFirst`, off). The attack step saved
+the old attack over the new one, so the tank went back to the first
+pillbox. The step now saves its attack only while that attack is the
+current one. The same fault brought back an attack that the step gave up.
+
+| Fix against no fix | Result |
+|---|---|
+| Alone, 24 games of 30 minutes: pillboxes taken | 19.3 ± 0.9 against 18.5 ± 0.9 |
+| Alone: deaths | 0.54 ± 0.13 against 0.46 ± 0.13 |
+| 64 duels of 30 minutes: bases held | +0.12 ± 0.24 |
+| 64 duels: pillboxes held | −0.04 ± 0.17 |
+
+The play is level: the switch happens about once in two games.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical
