@@ -72,10 +72,13 @@ extension TravisBrain {
     var agendaStartWindow: Int { 3000 }
 
     /// Returns the entries of the agenda that the tank can act on now, best
-    /// first. An entry needs a reachable pillbox and the stocks for it.
-    func agendaEntries(tankTile: TilePos, gameState: GSRobotGameState) -> [AgendaEntry] {
+    /// first, and the numbers of the weak pillboxes for which the tank has too
+    /// few shells or too little armour. An entry needs a reachable pillbox and
+    /// the stocks for it.
+    func agendaEntries(tankTile: TilePos, gameState: GSRobotGameState) -> (entries: [AgendaEntry], needsStocks: [Int]) {
         let dead = world.pills.filter { $0.armorLevel == 0 }
         var entries: [AgendaEntry] = []
+        var needsStocks: [Int] = []
         for pill in world.pills {
             guard route.unreachable[pill.pos] == nil, (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount,
                   (agendaMemory.pausedUntil[pill.number] ?? 0) <= tickCount else { continue }
@@ -88,7 +91,10 @@ extension TravisBrain {
                                            value: agendaDeadValue * (nearer && !steals(at: cost) ? 0.5 : 1), cost: cost))
             } else if pill.ownership == .hostile, pill.armorLevel > 0, pill.armorLevel <= agendaWeakArmour {
                 guard Int(stocks.shells) >= pill.armorLevel + agendaShellMargin,
-                      Int(stocks.armour) >= agendaMinArmour else { continue }
+                      Int(stocks.armour) >= agendaMinArmour else {
+                    needsStocks.append(pill.number)
+                    continue
+                }
                 let covered = dead.filter { $0.number != pill.number && $0.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange }
                 let weakness = 1 - Float(pill.armorLevel) / Float(agendaWeakArmour + 1)
                 let value = agendaFinishValue * weakness + agendaCoverValue * Float(covered.count) - repairCost(of: pill)
@@ -100,7 +106,7 @@ extension TravisBrain {
                 entries.append(AgendaEntry(kind: .repair, pill: pill.number, value: value, cost: cost))
             }
         }
-        return entries.filter { $0.score > 0 }.sorted { $0.score > $1.score }
+        return (entries.filter { $0.score > 0 }.sorted { $0.score > $1.score }, needsStocks)
     }
 
     /// Returns true when the tank races an enemy tank for a dead pillbox
@@ -110,13 +116,15 @@ extension TravisBrain {
     }
 
     /// Starts the best entry of the agenda, when the agenda is on
-    /// (`Parameters.goals.agenda`). Returns true when an entry starts.
-    func startAgendaGoal(tankTile: TilePos, gameState: GSRobotGameState) -> Bool {
-        guard Parameters.goals.agenda else { return false }
+    /// (`Parameters.goals.agenda`): dead, weak and damaged pillboxes.
+    func startAgendaGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard Parameters.goals.agenda else { throw .off }
+        let tankTile = scan.tankTile
         // A carried pillbox goes to a home base without cover before the next
         // attack: a death would drop it.
         let delivers = homeDeliveryBase(tankTile: tankTile) != nil
-        for entry in agendaEntries(tankTile: tankTile, gameState: gameState) {
+        let agenda = agendaEntries(tankTile: tankTile, gameState: scan.gameState)
+        for entry in agenda.entries {
             if delivers, entry.kind == .finish { continue }
             guard let pill = world.pill(number: entry.pill), noteAgendaStart(of: pill) else { continue }
             NSLog("[Brain] Agenda: %@ pillbox %d (armour %d), value %.0f, %.0f tiles away",
@@ -130,9 +138,16 @@ extension TravisBrain {
                 route.restart()
                 state = .repairingPill(number: pill.number, startTick: tickCount)
             }
-            return true
+            return
         }
-        return false
+        if delivers, agenda.entries.contains(where: { $0.kind == .finish }) {
+            throw GoalSkip("a carried pillbox goes to a home base first")
+        }
+        guard agenda.needsStocks.isEmpty else {
+            let pills = agenda.needsStocks.map(String.init).joined(separator: ", ")
+            throw GoalSkip("too few shells or too little armour to finish pillbox \(pills)")
+        }
+        throw GoalSkip("no dead, weak or damaged pillbox to go to")
     }
 
     /// Counts a start of an agenda entry for `pill`. Returns false, and pauses

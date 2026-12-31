@@ -70,12 +70,16 @@ extension TravisBrain {
     /// Starts a short trip for trees when the stock is on and the tank has
     /// fewer than `treeStockTarget`. The trip goes only to safe forest within
     /// `Parameters.trees.treeStockTiles` tiles, and only while
-    /// `isReadyForTreeStockTrip` is true. Returns true when the trip started.
-    func startTreeStockTrip(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        guard Parameters.trees.treeStock > 0, Parameters.trees.treeStockTiles > 0, stocks.trees < treeStockTarget,
-              tickCount >= treeSupply.stockBlockedUntil, tickCount >= treeSupply.tripBlockedUntil,
-              isReadyForTreeStockTrip(gameState: gameState, tankTile: tankTile)
-        else { return false }
+    /// `isReadyForTreeStockTrip` is true. Throws when no trip starts.
+    func startTreeStockTrip(gameState: GSRobotGameState, tankTile: TilePos) throws(GoalSkip) {
+        guard Parameters.trees.treeStock > 0, Parameters.trees.treeStockTiles > 0 else { throw .off }
+        guard stocks.trees < treeStockTarget else { throw GoalSkip("the tank has enough trees") }
+        guard tickCount >= treeSupply.stockBlockedUntil, tickCount >= treeSupply.tripBlockedUntil else {
+            throw GoalSkip("a trip for trees failed a short time ago")
+        }
+        guard isReadyForTreeStockTrip(gameState: gameState, tankTile: tankTile) else {
+            throw GoalSkip("the tank cannot leave its way for trees now")
+        }
         let forests = treeStockForests(near: tankTile, within: Parameters.trees.treeStockTiles)
         // Forest tiles are slow, so a path into forest costs more than its
         // tiles of grass.
@@ -83,9 +87,8 @@ extension TravisBrain {
                                  wantedTrees: treeStockTarget, gameState: gameState)
         else {
             treeSupply.stockBlockedUntil = tickCount + treeStockRetrySteps
-            return false
+            throw GoalSkip("no safe forest near")
         }
-        return true
     }
 
     /// Returns the cost of the cheapest path to one of `forests` that costs

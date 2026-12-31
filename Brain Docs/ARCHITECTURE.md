@@ -80,10 +80,21 @@ abandon a goal that the tank cannot reach, let urgent events replace the goal
 the commands. `stepXBoloRobot(with:)` is the only place that knows the order.
 
 **The next goal** comes from `TravisBrain.goalRules`, a list with the most
-important rule first. The first rule that starts a goal ends the choice. To
-add a goal, write a method that starts it and returns true when it did, and
-put it in the list at its rank. The agenda and the phase of the game come
-before the list.
+important rule first. The first rule that starts a goal ends the choice. The
+agenda of damaged pillboxes and the goals that cover the home bases are rules
+in this list too. The brain updates the phase of the game before it goes
+through the list.
+
+To add a goal, write a method that starts it, and put it in the list at its
+rank. When the goal does not fit, the method throws a `GoalSkip` with the
+reason in a few words, or `GoalSkip.off` when the parameters turn the rule off.
+Do not put numbers that change all the time in a reason.
+
+**The log shows why** the brain chose a goal. A line such as
+`Goal: take a base; not spike: no spare pillbox` names the rule that started
+its goal, and the reason of each more important rule that did not. It shows
+only the reasons that are new since the last choice, so search backwards for
+`not spike:` to find the reason that still holds.
 
 **The state** (`BrainState`) says what the tank does now and carries the data of
 that work: `attackingPill` has the attack, `gettingTrees` has the trip, with the
@@ -99,7 +110,7 @@ itself only when several activities share it.
 
 `Simulator/same-play.py` checks that a refactoring does not change the play.
 
-Its states are:
+The states of `BrainState` are:
 
 | State | Behaviour |
 |---|---|

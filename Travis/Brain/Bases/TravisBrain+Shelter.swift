@@ -107,28 +107,26 @@ extension TravisBrain {
     }
 
     /// Sends the tank to refuel behind walls, or first to near forest when it
-    /// has too few trees. Returns false when the tank is not weak, no plan
-    /// exists, or it finds no trees.
-    func startShelterRefuel(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
+    /// has too few trees. Throws when the tank is not weak, no plan exists, or
+    /// it finds no trees.
+    func startShelterRefuel(gameState: GSRobotGameState, tankTile: TilePos) throws(GoalSkip) {
         let hadTrip = shelterWork.getsTrees
         shelterWork.getsTrees = false
-        guard Parameters.refuel.shelterWalls > 0,
-              stocks.armour < calmRefuelMinArmour || Float(stocks.shells) < RefuelPlanner.goOnShells,
-              let plan = planShelter(near: tankTile), let base = world.friendlyBases.first(where: { $0.number == plan.base })
-        else {
-            if tickCount % 500 == 0 {
-                NSLog("[Brain] No shelter plan: %d armour, %d shells, %d trees, builder state %d, enemy near %@", stocks.armour,
-                      stocks.shells, stocks.trees, builderWatch.lastState, fightOrFlight.threat == nil ? "no" : "yes")
-            }
-            return false
+        guard Parameters.refuel.shelterWalls > 0 else { throw .off }
+        guard stocks.armour < calmRefuelMinArmour || Float(stocks.shells) < RefuelPlanner.goOnShells else {
+            throw GoalSkip("the tank is not weak")
         }
+        guard let plan = planShelter(near: tankTile), let base = world.friendlyBases.first(where: { $0.number == plan.base })
+        else { throw GoalSkip("no base that walls can shelter now") }
         if stocks.trees < shelterTrees {
             // One trip only: a trip that got nothing would fail again.
             guard !hadTrip, startTreeTrip(needed: shelterTrees, resumesPillAttack: false, toward: base.pos,
-                                          gameState: gameState, tankTile: tankTile) else { return false }
+                                          gameState: gameState, tankTile: tankTile) else {
+                throw GoalSkip("no trees for the walls")
+            }
             NSLog("[Brain] Trees first for the shelter against pillbox %d", plan.pill)
             shelterWork.getsTrees = true
-            return true
+            return
         }
         NSLog("[Brain] Shelter against pillbox %d: %d walls for the base at (%d, %d), %d armour, %d shells and %d trees",
               plan.pill, plan.walls.count, base.pos.x, base.pos.y, stocks.armour, stocks.shells, stocks.trees)
@@ -136,7 +134,6 @@ extension TravisBrain {
         shelterWork.plan = plan
         route.restart()
         state = .retreatingToRefuel(to: base)
-        return true
     }
 
     /// Drives the tank to the stage of the shelter plan and orders the walls.

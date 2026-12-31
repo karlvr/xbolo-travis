@@ -241,20 +241,22 @@ extension TravisBrain {
 
     /// Returns the nearest hostile pillbox with `damagedPillArmour` armour or
     /// less within `damagedPillDistance` tiles that the tank can finish
-    /// with its armour and shells, or nil.
-    func damagedPillTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
+    /// with its armour and shells. Throws when there is none.
+    func damagedPillTarget(tankTile: TilePos, gameState: GSRobotGameState) throws(GoalSkip) -> PillInfo {
         // The attack itself refuses a tank with too little armour. The tank
         // needs the shells to finish the pillbox. A pillbox whose attack the
         // tank abandoned waits as for any target.
-        guard Parameters.pillChoice.damagedPillsFirst,
-              gameState.tankarmor > Int32(pillAttackMinArmour) - 10 else { return nil }
-        return world.pills
+        guard Parameters.pillChoice.damagedPillsFirst else { throw .off }
+        guard gameState.tankarmor > Int32(pillAttackMinArmour) - 10 else { throw GoalSkip("too little armour") }
+        let nearest = world.pills
             .filter { $0.ownership == .hostile && $0.armorLevel > 0 && $0.armorLevel <= damagedPillArmour
                 && $0.pos.floatDistance(to: tankTile) <= damagedPillDistance
                 && gameState.tankshells >= Int32($0.armorLevel) + Int32(kLowShellsThreshold) + 2
                 && tickCount >= (pillMemory.retryAfter[$0.pos] ?? 0)
                 && canFinish($0, interval: PillHeatTracker.calmInterval, gameState: gameState) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
+        guard let nearest else { throw GoalSkip("no damaged pillbox near that the tank can finish") }
+        return nearest
     }
 
     /// Returns the pillbox that the tank last attacked, when the tank can go

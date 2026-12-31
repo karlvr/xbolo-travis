@@ -19,33 +19,38 @@ extension TravisBrain {
     }
 
     /// Sends a defenceless tank to the base with the lowest refuel cost that
-    /// gives it enough shells. Returns false when the tank can defend itself,
+    /// gives it enough shells. Throws when the tank can defend itself,
     /// carries pillboxes, when a neutral base is nearer or the player races
     /// for bases and has a neutral one to go to, or when no base has the
     /// shells.
     /// - Parameter target: The base that the tank would go to otherwise.
-    func startEmptyRefuel(before target: BaseInfo?, tankTile: TilePos) -> Bool {
+    func startEmptyRefuel(before target: BaseInfo?, tankTile: TilePos) throws(GoalSkip) {
+        guard Parameters.refuel.emptyCare > 0 else { throw .off }
         // A raid needs more shells than a defence does.
         let needed = target?.ownership == .hostile
             ? max(Parameters.refuel.emptyCare, Parameters.bases.raidShells) : Parameters.refuel.emptyCare
-        guard world.hasOpponents, Parameters.refuel.emptyCare > 0, Float(stocks.shells) < needed,
-              !posture.carriesPills else { return false }
+        guard world.hasOpponents else { throw GoalSkip("no opponent") }
+        guard Float(stocks.shells) < needed else { throw GoalSkip("the tank has enough shells") }
+        guard !posture.carriesPills else { throw GoalSkip("the tank carries pillboxes") }
         let raids = !isDefenceless
         guard let base = rankedRefuelBases(near: tankTile).first(where: {
                   $0.base.pos != tankTile
                       && Float(stocks.shells) + stocksOf($0.base, at: gameTick).shells >= 2 * Parameters.refuel.emptyCare
-              })?.base ?? baseWorthTheFire(near: tankTile, anyDistance: Parameters.bases.raidShells > 0) else { return false }
+              })?.base ?? baseWorthTheFire(near: tankTile, anyDistance: Parameters.bases.raidShells > 0) else {
+            throw GoalSkip("no base gives enough shells")
+        }
         // A neutral base is full, so a nearer one serves the tank as well. In
         // the race for bases, each neutral base does.
         if let target, target.ownership == .neutral,
            phasePlan.phase == .settle && playsPhases
-            || target.pos.floatDistance(to: tankTile) <= base.pos.floatDistance(to: tankTile) { return false }
+            || target.pos.floatDistance(to: tankTile) <= base.pos.floatDistance(to: tankTile) {
+            throw GoalSkip("a neutral base serves the tank as well")
+        }
         logRefuelChoice(raids ? "Too few shells for a raid — refuelling at" : "Too few shells to defend itself — refuelling at",
                         base: base)
         noteRule("emptyRefuel")
         route.restart()
         state = .retreatingToRefuel(to: base)
-        return true
     }
 
     /// Notes that the tank died at `tile`. When a pillbox can fire at a

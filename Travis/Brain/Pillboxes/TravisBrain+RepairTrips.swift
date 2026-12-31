@@ -32,11 +32,11 @@ extension TravisBrain {
 
     /// Returns the nearest friendly pillbox with `repairTripArmour` armour or
     /// less within `repairTripDistance` tiles and out of the builder's
-    /// reach, when the tank has trees and its builder, or nil. Each pillbox
-    /// gets one drive a minute at most.
-    func repairTripTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
-        guard repairTripDistance > 0, gameState.builderstate == 1
-        else { return nil }
+    /// reach. Throws when there is none, or when the tank lacks trees or its
+    /// builder. Each pillbox gets one drive a minute at most.
+    func repairTripTarget(tankTile: TilePos, gameState: GSRobotGameState) throws(GoalSkip) -> PillInfo {
+        guard repairTripDistance > 0 else { throw .off }
+        guard gameState.builderstate == 1 else { throw GoalSkip("the builder is out") }
         let target = world.pills
             .filter { $0.ownership == .friendly && $0.armorLevel <= repairTripArmour && !isRetrieving($0.number)
                 && $0.pos.floatDistance(to: tankTile) <= repairTripDistance
@@ -44,7 +44,8 @@ extension TravisBrain {
                 && tickCount - (repairs.lastTrips[$0.number] ?? -Int.max / 2) > 3000
                 && winsRepairRace(for: $0, gameState: gameState) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
-        guard let target, hasTrees(1, for: .repairTrip, gameState: gameState) else { return nil }
+        guard let target else { throw GoalSkip("no badly damaged friendly pillbox to drive to") }
+        guard hasTrees(1, for: .repairTrip, gameState: gameState) else { throw GoalSkip("no trees for the repair") }
         return target
     }
 

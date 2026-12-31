@@ -38,7 +38,7 @@ extension TravisBrain {
     /// The steps before the tank tries a failed spike tile again: 3 minutes.
     var spikeRetrySteps: Int { 9000 }
 
-    /// Returns a spike for a carried pillbox, or nil when there is none: the
+    /// Returns a spike for a carried pillbox, or throws when there is none: the
     /// spike rule is on (`Parameters.goals.spikePills`), an enemy is in the
     /// game, a friendly pillbox already covers a friendly base, the tank
     /// carries a pillbox and the trees for it, and its builder is in the
@@ -46,9 +46,12 @@ extension TravisBrain {
     /// base. The spike tile is in the range of a pillbox
     /// from the enemy base, the live enemy pillbox is on the line from the
     /// tile to the base, and the builder can put a pillbox there.
-    func spikePlan(tankTile: TilePos, gameState: GSRobotGameState) -> SpikePlan? {
-        guard keepsSpikePill, gameState.tankpillcount > 0,
-              gameState.tanktrees >= pillTrees, gameState.builderstate == 1 else { return nil }
+    func spikePlan(tankTile: TilePos, gameState: GSRobotGameState) throws(GoalSkip) -> SpikePlan {
+        guard Parameters.goals.spikePills else { throw .off }
+        guard keepsSpikePill else { throw GoalSkip("no opponent, or the home needs its pillboxes first") }
+        guard gameState.tankpillcount > 0 else { throw GoalSkip("no spare pillbox") }
+        guard gameState.tanktrees >= pillTrees else { throw GoalSkip("too few trees to put a pillbox down") }
+        guard gameState.builderstate == 1 else { throw GoalSkip("the builder is out") }
         let reach = WorldModel.pillRange - 0.5
         var best: (plan: SpikePlan, cost: Float)?
         for base in world.hostileBases {
@@ -74,7 +77,8 @@ extension TravisBrain {
                 }
             }
         }
-        return best?.plan
+        guard let best else { throw GoalSkip("no enemy fort with a free tile for a spike") }
+        return best.plan
     }
 
     /// True when the spike rule is on, an enemy is in the game, and a live

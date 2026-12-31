@@ -211,30 +211,38 @@ extension TravisBrain {
     /// pillbox covers: a minute.
     var forwardBaseSteps: Int { 3000 }
 
-    /// Starts the next step of an advance: take the enemy base that a forward
-    /// pillbox covers, or carry a pillbox to the next enemy base. Returns
-    /// false when `Parameters.goals.forwardPills` is off, or when no advance is
-    /// possible now.
-    func startForwardGoal(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        guard Parameters.goals.forwardPills > 0, playsPhases, phasePlan.phase != .settle else { return false }
-        if let forward = spikes.forwardBase {
-            if let base = world.base(at: forward.pos), base.ownership == .hostile, posture.attacksBases,
-               route.unreachable[base.pos] == nil, tickCount - forward.step <= forwardBaseSteps,
-               stocks.shells > Int32(kLowShellsThreshold) {
-                noteRule("forwardRaid")
-                planPathToTarget(from: tankTile, to: base.pos, breakWalls: true)
-                state = .navigatingToBase(base)
-                return true
-            }
+    /// Throws unless the player may advance: it plays in phases, and it does
+    /// not settle any more.
+    private func requireAdvance() throws(GoalSkip) {
+        guard Parameters.goals.forwardPills > 0 else { throw .off }
+        guard playsPhases else { throw GoalSkip("no opponent") }
+        guard phasePlan.phase != .settle else { throw GoalSkip("the player still settles") }
+    }
+
+    /// Takes the enemy base that a forward pillbox covers.
+    func startForwardRaidGoal(_ scan: GoalScan) throws(GoalSkip) {
+        try requireAdvance()
+        guard let forward = spikes.forwardBase else { throw GoalSkip("no forward pillbox stands") }
+        guard let base = world.base(at: forward.pos), base.ownership == .hostile, posture.attacksBases,
+              route.unreachable[base.pos] == nil, tickCount - forward.step <= forwardBaseSteps,
+              stocks.shells > Int32(kLowShellsThreshold) else {
             spikes.forwardBase = nil
+            throw GoalSkip("the tank cannot take the base beside the forward pillbox")
         }
-        guard let plan = forwardPlan(gameState: gameState, tankTile: tankTile) else { return false }
+        noteRule("forwardRaid")
+        planPathToTarget(from: scan.tankTile, to: base.pos, breakWalls: true)
+        state = .navigatingToBase(base)
+    }
+
+    /// Carries a pillbox to the next enemy base.
+    func startForwardPillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        try requireAdvance()
+        let plan = try forwardPlan(gameState: scan.gameState, tankTile: scan.tankTile)
         NSLog("[Brain] Forward: a pillbox at (%d, %d) for the enemy base at (%d, %d)", plan.spot.x, plan.spot.y,
               plan.base.x, plan.base.y)
         noteRule("forwardPill")
         route.restart()
         state = .spiking(plan)
-        return true
     }
 
     /// Returns the shells that the tank needs to shoot the enemy base `base`
@@ -264,12 +272,14 @@ extension TravisBrain {
     }
 
     /// Returns the plan to put a carried pillbox down beside the enemy base
-    /// with the lowest raid cost, or nil. The player covers enough of its own
+    /// with the lowest raid cost, or throws. The player covers enough of its own
     /// bases, no live enemy pillbox covers the enemy base, no visible enemy
     /// tank is near it, and the tank has the shells to take the base.
-    private func forwardPlan(gameState: GSRobotGameState, tankTile: TilePos) -> SpikePlan? {
-        guard gameState.tankpillcount > 0, gameState.tanktrees >= pillTrees, gameState.builderstate == 1,
-              Float(defendedBases.count) >= Parameters.goals.forwardPills else { return nil }
+    private func forwardPlan(gameState: GSRobotGameState, tankTile: TilePos) throws(GoalSkip) -> SpikePlan {
+        guard gameState.tankpillcount > 0 else { throw GoalSkip("no carried pillbox") }
+        guard gameState.tanktrees >= pillTrees else { throw GoalSkip("too few trees to put a pillbox down") }
+        guard gameState.builderstate == 1 else { throw GoalSkip("the builder is out") }
+        guard Float(defendedBases.count) >= Parameters.goals.forwardPills else { throw GoalSkip("too few covered bases") }
         let bases = advanceBases(tankTile: tankTile).filter { Float(stocks.shells) > raidShells(for: $0) + 2 }
             .sorted { raidCost($0, from: tankTile) < raidCost($1, from: tankTile) }
         for base in bases.prefix(3) {
@@ -290,7 +300,7 @@ extension TravisBrain {
             }
             if let best { return best.plan }
         }
-        return nil
+        throw GoalSkip("no enemy base to put a pillbox beside")
     }
 
     /// The tiles from an enemy base within which a visible enemy tank
@@ -322,25 +332,42 @@ extension TravisBrain {
         }.min { raidCost($0, from: tankTile) < raidCost($1, from: tankTile) }
     }
 
-    /// Starts the next goal that covers the home: put a carried pillbox down,
-    /// attack a pillbox, or refuel for one. A neutral base within
-    /// `nearBaseTiles` comes before an attack. Returns false when the brain
-    /// does not secure its home, or when no such goal exists now.
-    /// - Parameter target: The base that the tank would go to otherwise.
-    func startSecureGoal(before target: BaseInfo?, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        if startForwardGoal(gameState: gameState, tankTile: tankTile) { return true }
-        guard isSecuringHome else { return false }
-        if let base = homeDeliveryBase(tankTile: tankTile) {
-            NSLog("[Brain] Taking %d pillboxes to the home base at (%d, %d)", stocks.pills, base.pos.x, base.pos.y)
-            noteRule("homeDelivery")
-            startRefuel(at: base, tankTile: tankTile)
-            return true
+    /// Throws unless the brain covers its home bases now.
+    private func requireSecuringHome() throws(GoalSkip) {
+        guard Parameters.goals.homeBases > 0 else { throw .off }
+        guard isSecuringHome else { throw GoalSkip("the home needs no cover now") }
+    }
+
+    /// Throws when the best base to take is a neutral one near the tank. It
+    /// comes before an attack that covers the home.
+    private func requireNoNearNeutralBase(_ scan: GoalScan) throws(GoalSkip) {
+        if let target = scan.target, target.ownership == .neutral,
+           target.pos.floatDistance(to: scan.tankTile) <= nearBaseTiles {
+            throw GoalSkip("a neutral base is near")
         }
-        if let target, target.ownership == .neutral, target.pos.floatDistance(to: tankTile) <= nearBaseTiles { return false }
+    }
+
+    /// Takes a carried pillbox to a home base without cover.
+    func startHomeDeliveryGoal(_ scan: GoalScan) throws(GoalSkip) {
+        try requireSecuringHome()
+        guard let base = homeDeliveryBase(tankTile: scan.tankTile) else {
+            throw GoalSkip("no pillbox that the builder can put down, or no open home base for it")
+        }
+        NSLog("[Brain] Taking %d pillboxes to the home base at (%d, %d)", stocks.pills, base.pos.x, base.pos.y)
+        noteRule("homeDelivery")
+        startRefuel(at: base, tankTile: scan.tankTile)
+    }
+
+    /// Attacks a pillbox to cover a home base with, or raids a cheap enemy base
+    /// first.
+    func startHomeCoverGoal(_ scan: GoalScan) throws(GoalSkip) {
+        try requireSecuringHome()
+        try requireNoNearNeutralBase(scan)
+        let tankTile = scan.tankTile
         let open = openHomeBases
-        let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true, where: { pill in
+        let pill = pickTargetPill(tankTile: tankTile, gameState: scan.gameState, includeLive: true, where: { pill in
             open.contains { $0.pos.floatDistance(to: pill.pos) <= self.homePillReach }
-        }) ?? pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true)
+        }) ?? pickTargetPill(tankTile: tankTile, gameState: scan.gameState, includeLive: true)
         let pillComesFirst = pill.map { Parameters.goals.readyPillsFirst
             || Parameters.goals.openingPillsFirst && opensBase($0) } ?? false
         if !(pillComesFirst && readyToAttackPills),
@@ -350,30 +377,42 @@ extension TravisBrain {
             noteRule("cheapRaid")
             planPathToTarget(from: tankTile, to: raid.pos, breakWalls: true)
             state = .navigatingToBase(raid)
-            return true
+            return
         }
         if let pill {
             NSLog("[Brain] Pillbox %d to cover the home: %d home bases without cover", pill.number, open.count)
             noteRule("securePill")
-            startLivePillAttack(pill, gameState: gameState, tankTile: tankTile)
-            return true
+            startLivePillAttack(pill, gameState: scan.gameState, tankTile: tankTile)
+            return
         }
-        // A tank with too few shells or too little armour for an attack goes to
-        // a base that gives it enough. Below the stocks for an attack it can
-        // do nothing else for the home.
-        if let base = readyingBase(near: tankTile) {
-            startSecureRefuel(at: base, tankTile: tankTile)
-            return true
+        throw GoalSkip(readyToAttackPills ? "no pillbox to attack and no cheap raid"
+                       : "the tank lacks the stocks for an attack, and there is no cheap raid")
+    }
+
+    /// Refuels for the attack on a pillbox that covers the home. Below the
+    /// stocks for an attack the tank can do nothing else for the home.
+    func startHomeRefuelGoal(_ scan: GoalScan) throws(GoalSkip) {
+        try requireSecuringHome()
+        try requireNoNearNeutralBase(scan)
+        if let base = readyingBase(near: scan.tankTile) {
+            startSecureRefuel(at: base, tankTile: scan.tankTile)
+            return
         }
-        guard !readyToAttackPills, world.pills.contains(where: { $0.ownership == .hostile && $0.armorLevel > 0 }),
-              tickCount - phasePlan.lastRefuelStep > secureRefuelPause,
-              let base = givingRefuelBase(near: tankTile) else { return false }
+        guard !readyToAttackPills else { throw GoalSkip("the tank has the stocks for an attack") }
+        guard world.pills.contains(where: { $0.ownership == .hostile && $0.armorLevel > 0 }) else {
+            throw GoalSkip("no live pillbox is left")
+        }
+        guard tickCount - phasePlan.lastRefuelStep > secureRefuelPause else {
+            throw GoalSkip("the tank refuelled for the home a short time ago")
+        }
+        guard let base = givingRefuelBase(near: scan.tankTile) else { throw GoalSkip("no base to refuel on") }
         // A neutral base is full, so a nearer one serves the tank better, and
         // it adds shells to the player's supply.
-        if let target, target.ownership == .neutral,
-           baseTargetCost(target, from: tankTile) <= base.pos.floatDistance(to: tankTile) { return false }
-        startSecureRefuel(at: base, tankTile: tankTile)
-        return true
+        if let target = scan.target, target.ownership == .neutral,
+           baseTargetCost(target, from: scan.tankTile) <= base.pos.floatDistance(to: scan.tankTile) {
+            throw GoalSkip("a neutral base serves the tank better")
+        }
+        startSecureRefuel(at: base, tankTile: scan.tankTile)
     }
 
     /// True when the tank refuels for a pillbox attack

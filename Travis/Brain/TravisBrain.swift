@@ -113,6 +113,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     var builderHunt = BuilderHunt()
     /// The boat that the brain builds or needs.
     var boat = BoatWork()
+    /// The last choice of a goal, for the log.
+    var goalLog = GoalLog()
     /// The decision records that wait for `debugInfo`, and the forced goal of
     /// a test.
     var decisions = DecisionRecorder()

@@ -6,12 +6,15 @@ extension TravisBrain {
     /// Returns the pillbox under siege: the live pillbox of another player
     /// that the tank attacked last, when the siege rule is on
     /// (`Parameters.goals.besiegePills`), an enemy is in the game, and the tank
-    /// may attack the pillbox again now. Returns nil otherwise.
-    func besiegedPill(tankTile: TilePos) -> PillInfo? {
-        guard Parameters.goals.besiegePills, world.hasOpponents,
+    /// may attack the pillbox again now. Throws otherwise.
+    func besiegedPill(tankTile: TilePos) throws(GoalSkip) -> PillInfo {
+        guard Parameters.goals.besiegePills else { throw .off }
+        guard world.hasOpponents,
               let number = pillMemory.lastAttacked, let pill = world.pill(number: number),
               pill.ownership == .hostile, pill.owner >= 0, pill.armorLevel > 0,
-              route.unreachable[pill.pos] == nil, (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount else { return nil }
+              route.unreachable[pill.pos] == nil, (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount else {
+            throw GoalSkip("no pillbox under siege")
+        }
         return pill
     }
 }

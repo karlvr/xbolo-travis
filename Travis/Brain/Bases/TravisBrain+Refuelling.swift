@@ -132,7 +132,8 @@ extension TravisBrain {
             if !waitsForPill, !isPlacingPill(on: base, tankTile: tankTile) {
                 switch decision(onBase: base, tankTile: tankTile) {
                 case .stay:
-                    if needsShelter(tankTile: tankTile), startShelterRefuel(gameState: gameState, tankTile: tankTile) { return }
+                    if needsShelter(tankTile: tankTile),
+                       (try? startShelterRefuel(gameState: gameState, tankTile: tankTile)) != nil { return }
                 case .goOn:
                     NSLog("[Brain] Base at (%d, %d) has nothing more to give and the tank has enough — going on", base.pos.x, base.pos.y)
                     state = .scanning

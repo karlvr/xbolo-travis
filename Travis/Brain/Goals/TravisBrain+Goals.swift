@@ -9,12 +9,21 @@ import Foundation
 import BoloKit
 
 /// The facts of one choice of a goal, which every goal rule gets.
-struct GoalScan {
+final class GoalScan {
     let cmd: GSRobotCommandState
     let gameState: GSRobotGameState
     let tankTile: TilePos
-    /// The best base to take, or nil when there is none.
-    let target: BaseInfo?
+    /// The best base to take, or nil when there is none. The search for it
+    /// runs when a rule first reads it.
+    private(set) lazy var target: BaseInfo? = findTarget()
+    private let findTarget: () -> BaseInfo?
+
+    init(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos, findTarget: @escaping () -> BaseInfo?) {
+        self.cmd = cmd
+        self.gameState = gameState
+        self.tankTile = tankTile
+        self.findTarget = findTarget
+    }
 
     /// True when the best base to take is not a neutral base, or when there
     /// is none. Neutral bases come before most work on pillboxes.
@@ -24,16 +33,58 @@ struct GoalScan {
     var hostileTarget: BaseInfo? { target?.ownership == .hostile ? target : nil }
 }
 
+/// The reason why a goal rule did not start its goal.
+struct GoalSkip: Error {
+    /// The reason in a few words, without numbers that change on each step:
+    /// the log shows each change of a reason.
+    let reason: String
+    /// True when the parameters turn the rule off. The log does not show it.
+    let isOff: Bool
+
+    init(_ reason: String) {
+        self.reason = reason
+        isOff = false
+    }
+
+    private init() {
+        reason = "off"
+        isOff = true
+    }
+
+    /// The parameters turn the rule off.
+    static let off = GoalSkip()
+}
+
 /// A rule that starts one kind of goal when the goal fits the situation.
 ///
-/// To add a goal, write a method that starts it and returns true when it
-/// did, and put the rule at its rank in `TravisBrain.goalRules`.
+/// To add a goal, write a method that starts it, or throws a `GoalSkip` with
+/// the reason why it does not, and put the rule at its rank in
+/// `TravisBrain.goalRules`.
 struct GoalRule {
-    /// The name of the rule, for people who read the list.
+    /// The name of the rule, for the log.
     let name: String
-    /// Returns true when the rule started its goal. A rule that returns false
-    /// leaves the goal of the brain unchanged.
-    let start: (TravisBrain) -> (GoalScan) -> Bool
+    /// Starts the goal. A rule that throws leaves the goal of the brain
+    /// unchanged.
+    let start: (TravisBrain) -> (GoalScan) throws(GoalSkip) -> Void
+}
+
+/// The last choice of a goal, so that the log shows only what changed.
+struct GoalLog {
+    private var started: String?
+    private var reasons: [String: String] = [:]
+
+    /// Notes a choice, and returns a text with the rule that started its goal
+    /// and each new reason of a rule before it. Returns nil when nothing
+    /// changed since the last choice.
+    mutating func note(started rule: String, skipped: [(rule: String, reason: String)]) -> String? {
+        let changed = skipped.filter { reasons[$0.rule] != $0.reason }
+        for skip in changed { reasons[skip.rule] = skip.reason }
+        // The next time that this rule does not start, its reason is new.
+        reasons[rule] = nil
+        guard started != rule || !changed.isEmpty else { return nil }
+        started = rule
+        return ([rule] + changed.map { "not \($0.rule): \($0.reason)" }).joined(separator: "; ")
+    }
 }
 
 extension TravisBrain {
@@ -41,6 +92,7 @@ extension TravisBrain {
     /// The goal rules, the most important first. The first rule that starts
     /// a goal ends the choice. The last rule always starts one.
     static let goalRules: [GoalRule] = [
+        GoalRule(name: "agenda", start: TravisBrain.startAgendaGoal),
         GoalRule(name: "refuel an empty tank", start: TravisBrain.startEmptyRefuelGoal),
         GoalRule(name: "refuel behind walls", start: TravisBrain.startShelterGoal),
         GoalRule(name: "trees for a goal", start: TravisBrain.startTreesForGoal),
@@ -49,7 +101,11 @@ extension TravisBrain {
         GoalRule(name: "back in behind walls", start: TravisBrain.startWallReturnGoal),
         GoalRule(name: "damaged pillbox", start: TravisBrain.startDamagedPillGoal),
         GoalRule(name: "repair trip", start: TravisBrain.startRepairTripGoal),
-        GoalRule(name: "secure the home", start: TravisBrain.startSecureHomeGoal),
+        GoalRule(name: "raid beside a forward pillbox", start: TravisBrain.startForwardRaidGoal),
+        GoalRule(name: "forward pillbox", start: TravisBrain.startForwardPillGoal),
+        GoalRule(name: "pillbox to a home base", start: TravisBrain.startHomeDeliveryGoal),
+        GoalRule(name: "raid or pillbox to cover the home", start: TravisBrain.startHomeCoverGoal),
+        GoalRule(name: "refuel to cover the home", start: TravisBrain.startHomeRefuelGoal),
         GoalRule(name: "spike", start: TravisBrain.startSpikeGoal),
         GoalRule(name: "siege", start: TravisBrain.startSiegeGoal),
         GoalRule(name: "refuel for the siege", start: TravisBrain.startSiegeRefuelGoal),
@@ -77,7 +133,18 @@ extension TravisBrain {
 
     /// Starts the goal of the first rule that fits.
     func startGoal(for scan: GoalScan) {
-        for rule in Self.goalRules where rule.start(self)(scan) { return }
+        var skipped: [(rule: String, reason: String)] = []
+        for rule in Self.goalRules {
+            do throws(GoalSkip) {
+                try rule.start(self)(scan)
+                if let change = goalLog.note(started: rule.name, skipped: skipped) {
+                    NSLog("[Brain] Goal: %@", change)
+                }
+                return
+            } catch {
+                if !error.isOff { skipped.append((rule.name, error.reason)) }
+            }
+        }
     }
 
     /// Sends the tank to refuel, or to put pillboxes down, at `base`.
@@ -88,224 +155,240 @@ extension TravisBrain {
 
     // MARK: - Supplies
 
-    private func startEmptyRefuelGoal(_ scan: GoalScan) -> Bool {
-        startEmptyRefuel(before: scan.target, tankTile: scan.tankTile)
+    private func startEmptyRefuelGoal(_ scan: GoalScan) throws(GoalSkip) {
+        try startEmptyRefuel(before: scan.target, tankTile: scan.tankTile)
     }
 
-    private func startShelterGoal(_ scan: GoalScan) -> Bool {
-        needsShelter(tankTile: scan.tankTile) && startShelterRefuel(gameState: scan.gameState, tankTile: scan.tankTile)
+    private func startShelterGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard Parameters.refuel.shelterWalls > 0 else { throw .off }
+        guard needsShelter(tankTile: scan.tankTile) else { throw GoalSkip("a safe base gives enough") }
+        try startShelterRefuel(gameState: scan.gameState, tankTile: scan.tankTile)
     }
 
     /// Gets the trees that a pillbox attack or the placement of carried
     /// pillboxes needs.
-    private func startTreesForGoal(_ scan: GoalScan) -> Bool {
+    private func startTreesForGoal(_ scan: GoalScan) throws(GoalSkip) {
         guard startTreeTripForPills(gameState: scan.gameState, tankTile: scan.tankTile)
-                || startTreeRefill(gameState: scan.gameState, tankTile: scan.tankTile) else { return false }
+                || startTreeRefill(gameState: scan.gameState, tankTile: scan.tankTile) else {
+            throw GoalSkip("no carried pillbox needs trees, or no trip gets them")
+        }
         noteRule("treesForGoal")
-        return true
     }
 
-    private func startTreeStockGoal(_ scan: GoalScan) -> Bool {
-        guard startTreeStockTrip(gameState: scan.gameState, tankTile: scan.tankTile) else { return false }
+    private func startTreeStockGoal(_ scan: GoalScan) throws(GoalSkip) {
+        try startTreeStockTrip(gameState: scan.gameState, tankTile: scan.tankTile)
         noteRule("treeStock")
-        return true
     }
 
     // MARK: - Weak and damaged pillboxes
 
-    private func startNearDeadPillGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = nearDeadPill(tankTile: scan.tankTile) else { return false }
+    private func startNearDeadPillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard let pill = nearDeadPill(tankTile: scan.tankTile) else { throw GoalSkip("no dead pillbox in reach") }
         NSLog("[Brain] Dead pillbox %d near — picking it up", pill.number)
         noteRule("nearDeadPill")
         startPillAttack(pill)
-        return true
     }
 
     /// Goes back to a pillbox behind walls. There the tank takes few hits, so
     /// it goes in with the armour it has, and does not drive far to refuel
     /// first.
-    private func startWallReturnGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = wallReturnTarget(tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
+    private func startWallReturnGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard Parameters.walls.wallReturn > 0 else { throw .off }
+        guard let pill = wallReturnTarget(tankTile: scan.tankTile, gameState: scan.gameState) else {
+            throw GoalSkip("the last pillbox is out of reach, or the tank lacks the stocks")
+        }
         NSLog("[Brain] Back to pillbox %d behind walls instead of refuelling: the tank has %d armour and %d shells, the pillbox %d armour",
               pill.number, scan.gameState.tankarmor, scan.gameState.tankshells, pill.armorLevel)
         pillMemory.wallReturns[pill.number, default: 0] += 1
         noteRule("wallReturn")
         startPillAttack(pill, wantsWalls: true)
-        return true
     }
 
     /// Finishes a damaged pillbox. Another tank can take it with a few shells
     /// once it is cool.
-    private func startDamagedPillGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = damagedPillTarget(tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
+    private func startDamagedPillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        let pill = try damagedPillTarget(tankTile: scan.tankTile, gameState: scan.gameState)
         NSLog("[Brain] Damaged pillbox %d (armour %d) first", pill.number, pill.armorLevel)
         noteRule("damagedPill")
         startPillAttack(pill)
-        return true
     }
 
     /// Drives near a badly damaged friendly pillbox, so that the builder
     /// repairs it. It falls to an enemy tank with a few shells.
-    private func startRepairTripGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = repairTripTarget(tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
+    private func startRepairTripGoal(_ scan: GoalScan) throws(GoalSkip) {
+        let pill = try repairTripTarget(tankTile: scan.tankTile, gameState: scan.gameState)
         NSLog("[Brain] Driving to repair pillbox %d (armour %d)", pill.number, pill.armorLevel)
         repairs.lastTrips[pill.number] = tickCount
         noteRule("repairTrip")
         route.restart()
         state = .repairingPill(number: pill.number, startTick: tickCount)
-        return true
     }
 
     // MARK: - The home, forts and sieges
 
-    /// Gives the home bases their pillboxes, before the player expands.
-    private func startSecureHomeGoal(_ scan: GoalScan) -> Bool {
-        startSecureGoal(before: scan.target, gameState: scan.gameState, tankTile: scan.tankTile)
-    }
-
-    private func startSpikeGoal(_ scan: GoalScan) -> Bool {
-        guard let plan = spikePlan(tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
+    private func startSpikeGoal(_ scan: GoalScan) throws(GoalSkip) {
+        let plan = try spikePlan(tankTile: scan.tankTile, gameState: scan.gameState)
         NSLog("[Brain] Spike for pillbox %d of player %d: a pillbox at (%d, %d) shoots through it at the base at (%d, %d)",
               plan.target ?? -1, plan.target.flatMap { world.pill(number: $0)?.owner } ?? -1, plan.spot.x, plan.spot.y, plan.base.x, plan.base.y)
         noteRule("spike")
         route.restart()
         state = .spiking(plan)
-        return true
     }
 
-    private func startSiegeGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = besiegedPill(tankTile: scan.tankTile), readyToAttackPills else { return false }
+    private func startSiegeGoal(_ scan: GoalScan) throws(GoalSkip) {
+        let pill = try besiegedPill(tankTile: scan.tankTile)
+        guard readyToAttackPills else { throw GoalSkip("the tank lacks the stocks for the siege") }
         NSLog("[Brain] Back to the siege of pillbox %d of player %d (armour %d)", pill.number, pill.owner, pill.armorLevel)
         noteRule("siege")
         startPillAttack(pill)
-        return true
     }
 
-    private func startSiegeRefuelGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = besiegedPill(tankTile: scan.tankTile), tickCount - refuel.lastForPill > ratioRefuelPause,
-              let base = usefulRefuelBase(near: scan.tankTile) else { return false }
+    private func startSiegeRefuelGoal(_ scan: GoalScan) throws(GoalSkip) {
+        let pill = try besiegedPill(tankTile: scan.tankTile)
+        let base = try pillRefuelBase(near: scan.tankTile)
         NSLog("[Brain] Refuelling for the siege of pillbox %d: %d armour and %d shells", pill.number,
               stocks.armour, stocks.shells)
         refuel.lastForPill = tickCount
         noteRule("siegeRefuel")
         startRefuel(at: base, tankTile: scan.tankTile)
-        return true
     }
 
-    private func startPillDeliveryGoal(_ scan: GoalScan) -> Bool {
-        guard scan.hasNoNeutralTarget || carriesPillsToPlace,
-              let delivery = pillDeliveryBase(tankTile: scan.tankTile) else { return false }
+    private func startPillDeliveryGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard scan.hasNoNeutralTarget || carriesPillsToPlace else { throw GoalSkip("a neutral base comes first") }
+        guard let delivery = pillDeliveryBase(tankTile: scan.tankTile) else {
+            throw GoalSkip("no pillbox that the builder can put down, or no base for it")
+        }
         NSLog("[Brain] Taking %d pillboxes to the fort base at (%d, %d)", stocks.pills, delivery.pos.x, delivery.pos.y)
         noteRule("pillDelivery")
         if let fort = fortBase(near: scan.tankTile), !baseGroup(of: fort).contains(where: { $0.number == delivery.number }) {
             NSLog("[Brain] The fort base at (%d, %d) has no free tile — pillboxes go to another base", fort.pos.x, fort.pos.y)
         }
         startRefuel(at: delivery, tankTile: scan.tankTile)
-        return true
     }
 
     /// Takes a pillbox near the fort, for the fort.
-    private func startFortPillGoal(_ scan: GoalScan) -> Bool {
-        guard scan.hasNoNeutralTarget,
-              let pill = fortPillTarget(tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
+    private func startFortPillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard scan.hasNoNeutralTarget else { throw GoalSkip("a neutral base comes first") }
+        guard let pill = fortPillTarget(tankTile: scan.tankTile, gameState: scan.gameState) else {
+            throw GoalSkip("no pillbox near the fort to take now")
+        }
         NSLog("[Brain] Pillbox %d for the fort", pill.number)
         noteRule("fortPill")
         startPillAttack(pill)
-        return true
     }
 
     // MARK: - Pillboxes before bases
 
-    /// Returns true when a pillbox comes before the best base to take: the
-    /// player has more bases than its pillboxes cover, and the base is not
-    /// near the tank.
-    private func pillComesBeforeBase(_ scan: GoalScan) -> Bool {
-        guard let next = scan.target else { return false }
-        return ratioCovers(next) && hasBasesAhead() && next.pos.floatDistance(to: scan.tankTile) > nearBaseTiles
+    /// The reason why the tank attacks no live pillbox, when the search for one
+    /// (`pickTargetPill`) found none.
+    private var noPillToAttack: GoalSkip {
+        GoalSkip(readyToAttackPills ? "no pillbox that the tank can attack now"
+                 : "too little armour or too few shells for an attack")
     }
 
-    private func startRatioPillGoal(_ scan: GoalScan) -> Bool {
-        guard pillComesBeforeBase(scan),
-              let pill = pickTargetPill(tankTile: scan.tankTile, gameState: scan.gameState, includeLive: true) else { return false }
+    /// Throws unless a pillbox comes before the best base to take: the player
+    /// has more bases than its pillboxes cover, and the base is not near the
+    /// tank.
+    private func requirePillBeforeBase(_ scan: GoalScan) throws(GoalSkip) {
+        guard let next = scan.target else { throw GoalSkip("no base to take") }
+        guard ratioCovers(next), hasBasesAhead(), next.pos.floatDistance(to: scan.tankTile) > nearBaseTiles else {
+            throw GoalSkip("a base comes first")
+        }
+    }
+
+    /// Returns the base where the tank refuels for a pillbox. Throws when it
+    /// did so a short time ago, or when no base helps it.
+    private func pillRefuelBase(near tankTile: TilePos) throws(GoalSkip) -> BaseInfo {
+        guard tickCount - refuel.lastForPill > ratioRefuelPause else { throw GoalSkip("the tank refuelled for a pillbox a short time ago") }
+        guard let base = usefulRefuelBase(near: tankTile) else { throw GoalSkip("no base to refuel on") }
+        return base
+    }
+
+    private func startRatioPillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        try requirePillBeforeBase(scan)
+        guard let pill = pickTargetPill(tankTile: scan.tankTile, gameState: scan.gameState, includeLive: true) else {
+            throw noPillToAttack
+        }
         NSLog("[Brain] Pillbox %d before another base: the player holds %d bases and %d pillboxes", pill.number,
               world.bases.filter { $0.ownership == .friendly }.count, ownPillCount)
         noteRule("ratioPill")
         startPillAttack(pill)
-        return true
     }
 
-    private func startRatioRefuelGoal(_ scan: GoalScan) -> Bool {
-        guard pillComesBeforeBase(scan), !readyToAttackPills, Parameters.goals.ratioRefuel,
-              tickCount - refuel.lastForPill > ratioRefuelPause,
-              let base = usefulRefuelBase(near: scan.tankTile) else { return false }
+    private func startRatioRefuelGoal(_ scan: GoalScan) throws(GoalSkip) {
+        try requirePillBeforeBase(scan)
+        guard Parameters.goals.ratioRefuel else { throw .off }
+        guard !readyToAttackPills else { throw GoalSkip("the tank has the stocks for an attack") }
+        let base = try pillRefuelBase(near: scan.tankTile)
         NSLog("[Brain] Refuelling for a pillbox before another base: %d armour and %d shells", stocks.armour, stocks.shells)
         refuel.lastForPill = tickCount
         noteRule("ratioRefuel")
         startRefuel(at: base, tankTile: scan.tankTile)
-        return true
     }
 
-    private func startFocusPillGoal(_ scan: GoalScan) -> Bool {
-        guard let next = scan.target,
-              let pill = focusPill(before: next, tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
+    private func startFocusPillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard let next = scan.target else { throw GoalSkip("no base to take") }
+        guard let pill = focusPill(before: next, tankTile: scan.tankTile, gameState: scan.gameState) else {
+            throw GoalSkip("no lead in bases to turn into pillboxes, or the base costs less")
+        }
         NSLog("[Brain] Focus on pillboxes: pillbox %d before the enemy base at (%d, %d)", pill.number,
               next.pos.x, next.pos.y)
         noteRule("focusPill")
         startPillAttack(pill)
-        return true
     }
 
     /// Takes a pillbox near a held base before a raid: it protects the base.
-    private func startHomePillGoal(_ scan: GoalScan) -> Bool {
-        guard let next = scan.hostileTarget,
-              let pill = homePill(tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
+    private func startHomePillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard Parameters.goals.homePillTiles > 0 else { throw .off }
+        guard let next = scan.hostileTarget else { throw GoalSkip("no enemy base to raid") }
+        guard let pill = homePill(tankTile: scan.tankTile, gameState: scan.gameState) else { throw noPillToAttack }
         NSLog("[Brain] Pillbox %d near a held base before the enemy base at (%d, %d)", pill.number,
               next.pos.x, next.pos.y)
         noteRule("homePill")
         startLivePillAttack(pill, gameState: scan.gameState, tankTile: scan.tankTile)
-        return true
     }
 
-    private func startPillsFirstGoal(_ scan: GoalScan) -> Bool {
-        guard let next = scan.hostileTarget, pillsFirst,
-              let pill = pickTargetPill(tankTile: scan.tankTile, gameState: scan.gameState, includeLive: true) else { return false }
+    private func startPillsFirstGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard pillsFirst else { throw .off }
+        guard let next = scan.hostileTarget else { throw GoalSkip("no enemy base to raid") }
+        guard let pill = pickTargetPill(tankTile: scan.tankTile, gameState: scan.gameState, includeLive: true) else {
+            throw noPillToAttack
+        }
         NSLog("[Brain] Pillboxes first: pillbox %d before the enemy base at (%d, %d)", pill.number,
               next.pos.x, next.pos.y)
         noteRule("pillsFirst")
         startLivePillAttack(pill, gameState: scan.gameState, tankTile: scan.tankTile)
-        return true
     }
 
     /// Refuels for the next pillbox, so that the shells do not go to an enemy
     /// base.
-    private func startPillsFirstRefuelGoal(_ scan: GoalScan) -> Bool {
-        guard scan.hostileTarget != nil, pillsFirst, !readyToAttackPills, hasLiveHostilePill,
-              let base = givingRefuelBase(near: scan.tankTile) else { return false }
+    private func startPillsFirstRefuelGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard pillsFirst else { throw .off }
+        guard scan.hostileTarget != nil else { throw GoalSkip("no enemy base to raid") }
+        guard !readyToAttackPills, hasLiveHostilePill else { throw GoalSkip("no refuel needed for a pillbox") }
+        guard let base = givingRefuelBase(near: scan.tankTile) else { throw GoalSkip("no base to refuel on") }
         NSLog("[Brain] Pillboxes first: refuelling for a pillbox with %d armour and %d shells, not raiding",
               stocks.armour, stocks.shells)
         noteRule("pillsFirstRefuel")
         startRefuel(at: base, tankTile: scan.tankTile)
-        return true
     }
 
     // MARK: - Bases
 
-    private func startBaseGoal(_ scan: GoalScan) -> Bool {
-        guard let target = scan.target else { return false }
+    private func startBaseGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard let target = scan.target else { throw GoalSkip("no base to take") }
         NSLog("[Brain] Target: %@ base at (%d, %d)", "\(target.ownership)", target.pos.x, target.pos.y)
         noteRule("targetBase")
         planPathToTarget(from: scan.tankTile, to: target.pos, breakWalls: true)
         state = .navigatingToBase(target)
-        return true
     }
 
     /// Builds a boat for a neutral base that the tank cannot reach on foot.
     /// The base may be on another island.
-    private func startBoatForBaseGoal(_ scan: GoalScan) -> Bool {
+    private func startBoatForBaseGoal(_ scan: GoalScan) throws(GoalSkip) {
         guard world.neutralBases.contains(where: { route.unreachable[$0.pos] != nil }),
-              startBoatTrip(scan) else { return false }
+              startBoatTrip(scan) else { throw GoalSkip("no neutral base needs a boat, or the tank cannot get one") }
         noteRule("boatForBase")
-        return true
     }
 
     /// Starts to build a boat, or gets the trees for it. Returns true when it
@@ -324,93 +407,96 @@ extension TravisBrain {
     }
 
     /// Picks up a dead pillbox. It only needs the tank to drive over it.
-    private func startDeadPillGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = pickTargetPill(tankTile: scan.tankTile, gameState: scan.gameState, includeLive: false) else { return false }
+    private func startDeadPillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard let pill = pickTargetPill(tankTile: scan.tankTile, gameState: scan.gameState, includeLive: false) else {
+            throw GoalSkip("no dead pillbox to pick up")
+        }
         noteRule("deadPill")
         startPillAttack(pill)
-        return true
     }
 
     /// Takes a pillbox that guards a hostile base, so that a base opens.
-    private func startSiegePillGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = siegePillTarget(tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
+    private func startSiegePillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard let pill = siegePillTarget(tankTile: scan.tankTile, gameState: scan.gameState) else {
+            throw GoalSkip("no pillbox that guards an enemy base to take now")
+        }
         NSLog("[Brain] Pillbox %d guards a hostile base", pill.number)
         noteRule("siegePill")
         startPillAttack(pill)
-        return true
     }
 
     /// Takes a pillbox that covers a friendly base, unless another live
     /// pillbox is much nearer.
-    private func startGuardPillGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = guardPillTarget(tankTile: scan.tankTile, gameState: scan.gameState),
-              !hasMuchNearerPill(than: pill, tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
+    private func startGuardPillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard let pill = guardPillTarget(tankTile: scan.tankTile, gameState: scan.gameState) else {
+            throw GoalSkip("no pillbox that covers a friendly base to take now")
+        }
+        guard !hasMuchNearerPill(than: pill, tankTile: scan.tankTile, gameState: scan.gameState) else {
+            throw GoalSkip("another pillbox is much nearer")
+        }
         NSLog("[Brain] Pillbox %d covers a friendly base — taking it first", pill.number)
         noteRule("guardPill")
         startPillAttack(pill)
-        return true
     }
 
-    private func startLivePillGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = pickTargetPill(tankTile: scan.tankTile, gameState: scan.gameState, includeLive: true) else { return false }
+    private func startLivePillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard let pill = pickTargetPill(tankTile: scan.tankTile, gameState: scan.gameState, includeLive: true) else {
+            throw noPillToAttack
+        }
         noteRule("livePill")
         startLivePillAttack(pill, gameState: scan.gameState, tankTile: scan.tankTile)
-        return true
     }
 
-    private func startHeavyCoverPillGoal(_ scan: GoalScan) -> Bool {
-        guard let pill = heavyCoverPillTarget(tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
+    private func startHeavyCoverPillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard let pill = heavyCoverPillTarget(tankTile: scan.tankTile, gameState: scan.gameState) else {
+            throw noPillToAttack
+        }
         NSLog("[Brain] Nothing else to do — shooting through the walls at pillbox %d", pill.number)
         noteRule("heavyCoverPill")
         startPillAttack(pill)
-        return true
     }
 
     /// Refuels when a live pillbox is left to take but the tank lacks the
     /// armour or the shells for it, instead of driving around.
-    private func startRefuelForPillGoal(_ scan: GoalScan) -> Bool {
-        guard Parameters.pillChoice.refuelForPills, !readyToAttackPills, hasLiveHostilePill,
-              refuelBaseCandidate(near: scan.tankTile) != nil else { return false }
+    private func startRefuelForPillGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard Parameters.pillChoice.refuelForPills else { throw .off }
+        guard !readyToAttackPills, hasLiveHostilePill else { throw GoalSkip("no refuel needed for a pillbox") }
+        guard refuelBaseCandidate(near: scan.tankTile) != nil else { throw GoalSkip("no base to refuel on") }
         noteRule("refuelForPill")
         park(cmd: scan.cmd, gameState: scan.gameState, tankTile: scan.tankTile)
-        return true
     }
 
     // MARK: - Exploration and waiting
 
     /// Refuels before exploration. Without shells, exploration finds targets
     /// that the tank cannot attack.
-    private func startParkForShellsGoal(_ scan: GoalScan) -> Bool {
-        guard needsShellsFirst(tankTile: scan.tankTile) else { return false }
+    private func startParkForShellsGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard needsShellsFirst(tankTile: scan.tankTile) else { throw GoalSkip("the tank has shells, or no base gives them") }
         noteRule("parkForShells")
         park(cmd: scan.cmd, gameState: scan.gameState, tankTile: scan.tankTile)
-        return true
     }
 
     /// Explores the map to find the bases and pillboxes that the player has
     /// not seen, before the long fights with live pillboxes. After a round
     /// on foot, other islands need a boat.
-    private func startExploreUnseenGoal(_ scan: GoalScan) -> Bool {
-        guard hasUnseenTargetsToFind else { return false }
+    private func startExploreUnseenGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard hasUnseenTargetsToFind else { throw GoalSkip("the reachable map is seen") }
         noteRule("exploreUnseen")
         if !(exploration.byBoat && startBoatTrip(scan)) {
             transitionToExploring(tankTile: scan.tankTile)
         }
-        return true
     }
 
     /// Looks at a part of the map that the tank has not seen for a long time.
-    private func startRevisitGoal(_ scan: GoalScan) -> Bool {
-        guard mayRevisit(tankTile: scan.tankTile) else { return false }
+    private func startRevisitGoal(_ scan: GoalScan) throws(GoalSkip) {
+        guard mayRevisit(tankTile: scan.tankTile) else { throw GoalSkip("no place is worth another look") }
         noteRule("revisit")
         transitionToExploring(tankTile: scan.tankTile)
-        return true
     }
 
-    private func startParkGoal(_ scan: GoalScan) -> Bool {
+    private func startParkGoal(_ scan: GoalScan) throws(GoalSkip) {
         noteRule("park")
         park(cmd: scan.cmd, gameState: scan.gameState, tankTile: scan.tankTile)
-        return true
     }
 
     func handleScanning(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
@@ -455,10 +541,7 @@ extension TravisBrain {
         }
 
         updatePhase(tankTile: tankTile)
-        // Dead, weak and damaged pillboxes come before the other goals.
-        if startAgendaGoal(tankTile: tankTile, gameState: gameState) { return }
-
         startGoal(for: GoalScan(cmd: cmd, gameState: gameState, tankTile: tankTile,
-                                target: pickTargetBase(tankTile: tankTile)))
+                                findTarget: { self.pickTargetBase(tankTile: tankTile) }))
     }
 }
