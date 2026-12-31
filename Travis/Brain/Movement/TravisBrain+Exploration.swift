@@ -29,8 +29,6 @@ struct Exploration {
     /// When the tank saw each part of the map, and the chunks where it could
     /// not reach a place to explore.
     var memory = ExplorationMemory()
-    /// The place that the tank drove to when another goal took over, or nil.
-    var interrupted: ExplorePlace?
     var failCount = 0
     /// True when a round of exploration with a boat found no place left to
     /// reach. Then the brain stops its search for the unseen bases and
@@ -77,7 +75,6 @@ extension TravisBrain {
 
     func transitionToExploring(tankTile: TilePos) {
         state = .exploring(nil)
-        exploration.interrupted = nil
         exploration.failCount = 0
         route.path = nil
     }
@@ -179,7 +176,6 @@ extension TravisBrain {
         if needsShellsFirst(tankTile: tankTile) {
             NSLog("[Brain] Out of shells — refuelling before exploring")
             state = .scanning
-            exploration.interrupted = nil
             return
         }
         // Check if a base target has appeared while exploring
@@ -246,7 +242,6 @@ extension TravisBrain {
         // the lowest priority: the brain chooses its goal again each second.
         if state.explorePlace?.isRevisit ?? false, route.planIsOld {
             state = .scanning
-            exploration.interrupted = nil
             return
         }
 

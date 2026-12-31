@@ -31,6 +31,9 @@ struct BaseAttack {
     var firedAt: Int?
     /// The neutral base that the tank passed last, for the log.
     var lastPassed: TilePos?
+    /// The steps at which the tank found no path to a neutral base near its
+    /// way, by the tile of the base.
+    var failedDetours: [TilePos: Int] = [:]
     /// The number of the last enemy base that a raid went for, so that the
     /// log shows each raid once.
     var lastRaid: Int?

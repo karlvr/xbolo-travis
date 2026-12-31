@@ -162,8 +162,8 @@ extension TravisBrain {
                                     tryingToMove: isMovingState && tickCount - groundWork.wallPressTick > 1,
                                     obstructed: gameState.tankobstructed)
         if stuck && state.kind != .scanning {
-            NSLog("[Brain] Stuck at (%d, %d)%@ — abandoning current goal",
-                  tankTile.x, tankTile.y, gameState.tankobstructed ? " against terrain" : "")
+            NSLog("[Brain] Stuck at (%d, %d)%@ — abandoning current goal: %@",
+                  tankTile.x, tankTile.y, gameState.tankobstructed ? " against terrain" : "", "\(state.kind)")
             // A hostile base with 10 armour or more stops the tank. Paths go
             // through hostile bases, because a tank captures one with 9 armour
             // or less on its way, so close this one to paths for a while.
@@ -192,16 +192,15 @@ extension TravisBrain {
                 if let pill = world.pill(number: attack.pill) {
                     route.unreachable[pill.pos] = tickCount
                 }
-            } else if let target = state.targetBase ?? baseAttack.lastTarget {
+            } else if let target = state.targetBase {
                 route.unreachable[target.pos] = tickCount
             }
-            if let place = state.explorePlace ?? exploration.interrupted {
+            if let place = state.explorePlace {
                 exploration.memory.noteFailure(of: chunkFor(place.tile), at: tickCount)
             }
             progress.reset()
             route.path = nil
             state = .scanning
-            exploration.interrupted = nil
         }
     }
 

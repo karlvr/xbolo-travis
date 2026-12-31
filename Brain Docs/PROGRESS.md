@@ -3234,6 +3234,27 @@ current one. The same fault brought back an attack that the step gave up.
 
 The play is level: the switch happens about once in two games.
 
+### What a stuck tank gives up, and bases beside the way
+
+A tank that got stuck marked the last base that it drove to as unreachable,
+and its last interrupted exploration as failed, whatever its goal was. It now
+marks only the target of its present goal, and the log names the goal.
+
+A neutral base within 4 tiles became the goal also when no path led to it, and
+the tank lost its path. The tank now keeps its goal and its path, and leaves
+that base alone for 10 seconds. The scenario `island-base-on-the-way` shows it.
+It did not happen in the duels.
+
+| Fixes against no fixes | Result |
+|---|---|
+| Alone, 24 games of 30 minutes | the events of each game are identical |
+| 64 duels of 30 minutes: bases held | −0.09 ± 0.26 |
+| 64 duels: pillboxes held | +0.07 ± 0.19 |
+| 64 duels: defended bases held | +0.06 ± 0.15 |
+| 64 duels: deaths | 334 against 350 |
+
+The play is level.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

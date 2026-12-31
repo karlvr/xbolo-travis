@@ -100,7 +100,8 @@ only the reasons that are new since the last choice, so search backwards for
 that work: `attackingPill` has the attack, `gettingTrees` has the trip, with the
 attack that goes on after it. So a state cannot lack its data, and the data
 goes away with the state. Compare `state.kind` to find out which state it is.
-What another goal interrupts, such as an exploration, has a memory of its own
+What the brain comes back to after an interruption, such as the work with a
+landing builder, has a memory of its own
 (`noteInterrupted`).
 
 **The memory of an activity** is one value type next to the code of the

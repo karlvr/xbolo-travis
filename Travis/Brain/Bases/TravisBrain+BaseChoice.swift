@@ -153,7 +153,9 @@ extension TravisBrain {
     /// Turns the tank to a neutral base within `baseOnTheWayTiles` tiles that
     /// no hostile pillbox covers, while it travels, explores, gets trees or
     /// drives to a pillbox that it attacks without walls yet. A base near the
-    /// way costs little, and it refuels the tank.
+    /// way costs little, and it refuels the tank. Without a path to the base,
+    /// the tank goes on with its goal, and leaves the base alone for
+    /// `Route.unreachableCooldown` steps.
     func considerBaseOnTheWay(tankTile: TilePos) {
         let last = (state.targetBase ?? baseAttack.lastTarget)?.pos
         let near = world.neutralBases.first { $0.pos.floatDistance(to: tankTile) <= baseOnTheWayTiles && $0.pos != last }
@@ -179,17 +181,18 @@ extension TravisBrain {
             $0.pos.floatDistance(to: tankTile) <= baseOnTheWayTiles && $0.pos != last
                 && world.pillsThreatening($0.pos).isEmpty
                 && route.unreachable[$0.pos] == nil
+                && baseAttack.failedDetours[$0.pos].map { tickCount - $0 >= Route.unreachableCooldown } ?? true
         }) else { return }
-        NSLog("[Brain] Neutral base at (%d, %d) on the way", base.pos.x, base.pos.y)
+        let currentRoute = route
         guard planPathToTarget(from: tankTile, to: base.pos) else {
-            // The tank does not try the same base again on the next step.
-            if case .navigatingToBase = state {
-                state = .navigatingToBase(base)
-            } else {
-                baseAttack.lastTarget = base
-            }
+            NSLog("[Brain] Neutral base at (%d, %d) near the way, but no path leads to it — going on", base.pos.x, base.pos.y)
+            route = currentRoute
+            // Not `route.unreachable`: a drive that shoots walls can still
+            // reach the base.
+            baseAttack.failedDetours[base.pos] = tickCount
             return
         }
+        NSLog("[Brain] Neutral base at (%d, %d) on the way", base.pos.x, base.pos.y)
         state = .navigatingToBase(base)
     }
 }

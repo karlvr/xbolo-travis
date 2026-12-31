@@ -276,8 +276,6 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         switch left {
         case .navigatingToBase(let base), .attackingBase(let base):
             baseAttack.lastTarget = base
-        case .exploring(let place):
-            exploration.interrupted = place
         case .landingWork(let work):
             landings.interrupted = work
         default:
@@ -298,8 +296,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         hiding.spot = nil
         boat.neededUntil = 0
         exploration.failCount = 0
-        // Keep the exploration memory: a place that the tank could not reach
+        // The exploration memory stays: a place that the tank could not reach
         // stays so after a respawn.
-        exploration.interrupted = nil
     }
 }
