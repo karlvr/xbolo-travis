@@ -120,8 +120,8 @@ extension TravisBrain {
             // A live pillbox that covers this base fires at the tank each time
             // that it comes. As soon as the tank can fight, it goes to take
             // that pillbox, and does not wait for a full stock under its fire. A
-            // carried pillbox goes to a home base first.
-            if homeDeliveryBase() == nil, !world.pillsInRange(base.pos).isEmpty,
+            // carried pillbox goes to its base first.
+            if pillDeliveryBase() == nil, !world.pillsInRange(base.pos).isEmpty,
                let pill = guardPillTarget() {
                 NSLog("[Brain] The base at (%d, %d) is under the pillbox %d — going to take it", base.pos.x, base.pos.y, pill.number)
                 state = .scanning

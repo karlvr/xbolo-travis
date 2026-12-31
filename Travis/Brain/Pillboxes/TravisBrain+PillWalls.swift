@@ -304,7 +304,7 @@ extension TravisBrain {
         // lie a tile from water.
         let outOfRange = distance(gameState.tankposition, pill.pos.vec2f) >= WorldModel.pillRange + 0.5
         if outOfRange && distance(gameState.tankposition, staging.vec2f) <= stoppingDistance(speed: gameState.tankspeed) + 0.5
-            && gameState.tankspeed > 0.3 {
+            && gameState.tankspeed > 0.3, world.driveLineIsClear(from: gameState.tankposition, to: staging) {
             applySteeringToCmd(steering.steerToward(target: staging.vec2f, gameState: gameState, stopAtTarget: true), cmd: cmd)
             return true
         }

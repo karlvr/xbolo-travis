@@ -55,6 +55,8 @@ struct BuilderWatch {
     /// The position of the builder when it last moved, and the step count
     /// of that move.
     var still = (position: Vec2f(x: 0, y: 0), tick: 0)
+    /// The last step on which the tank stood still for its builder.
+    var lastWaitStep = -10
     /// The step at which the tank began to wait at the edge of a pillbox
     /// range for its builder, or nil.
     var holdSince: Int?
@@ -542,8 +544,7 @@ extension TravisBrain {
     /// the tank does not wait for `builderWaitPause` steps.
     func waitForBuilder(cmd: GSRobotCommandState) {
         if holdsAtPillRange() {
-            cmd.accelerate = false
-            cmd.decelerate = true
+            standForBuilder(cmd: cmd)
             return
         }
         guard state.kind != .fetchingBuilder, keepsBuilder(gameState) else {
@@ -584,6 +585,12 @@ extension TravisBrain {
             }
             return
         }
+        standForBuilder(cmd: cmd)
+    }
+
+    /// Stops the tank, and notes that it stands on purpose.
+    private func standForBuilder(cmd: GSRobotCommandState) {
+        builderWatch.lastWaitStep = tickCount
         cmd.accelerate = false
         cmd.decelerate = true
     }

@@ -28,12 +28,18 @@ struct ProgressTracker {
     /// is stuck (6 seconds), also when nothing obstructs it.
     let noProgressLimit: Int32 = 300
 
+    /// The turn in radians that counts as progress of an obstructed tank: a
+    /// tank that turns round against a wall is about to drive away.
+    let progressTurn: Float = .pi / 4
+
     /// The position and tick of the last progress.
     private var anchor: (position: Vec2f, tick: Int32)?
 
     /// The tick at which the current obstruction started, or nil when the
     /// tank is not obstructed.
     private var obstructedSince: Int32?
+    /// The angle of the tank at that tick.
+    private var obstructedAngle: Float = 0
 
     /// Forgets the progress so far. Use this when the tank respawns or the
     /// robot starts a new goal.
@@ -46,10 +52,11 @@ struct ProgressTracker {
     /// - Parameters:
     ///   - position: The position of the tank.
     ///   - tick: The game tick of the state.
+    ///   - angle: The angle of the tank in radians.
     ///   - tryingToMove: True when the robot tries to drive somewhere, and
     ///     false while it waits on purpose.
     ///   - obstructed: True when terrain stopped the tank on the last tick.
-    mutating func update(position: Vec2f, tick: Int32, tryingToMove: Bool, obstructed: Bool) -> Bool {
+    mutating func update(position: Vec2f, tick: Int32, angle: Float, tryingToMove: Bool, obstructed: Bool) -> Bool {
         guard tryingToMove, let current = anchor else {
             anchor = (position, tick)
             obstructedSince = nil
@@ -61,8 +68,9 @@ struct ProgressTracker {
         }
 
         if obstructed {
-            if obstructedSince == nil {
+            if obstructedSince == nil || abs(normalizeAngle(angle - obstructedAngle)) > progressTurn {
                 obstructedSince = tick
+                obstructedAngle = angle
             }
         } else {
             obstructedSince = nil

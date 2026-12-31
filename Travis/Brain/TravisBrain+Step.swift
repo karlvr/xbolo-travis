@@ -160,6 +160,7 @@ extension TravisBrain {
         // abandon the current target.
         let stuck = progress.update(position: gameState.tankposition,
                                     tick: gameState.tick,
+                                    angle: gameState.tankangle,
                                     tryingToMove: isMovingState && tickCount - groundWork.wallPressTick > 1,
                                     obstructed: gameState.tankobstructed)
         if stuck && state.kind != .scanning {
@@ -215,7 +216,9 @@ extension TravisBrain {
             spikes.failedSpots.pause(plan.spot, for: spikeRetrySteps, at: tickCount)
         case .fetchingBuilder:
             pauseBuilderFetch()
-        case .landingWork:
+        case .landingWork(let work):
+            // The next wall can lie past the same obstacle.
+            if case .cover = work.kind { landings.coverPausedUntil = tickCount + Route.unreachableCooldown }
             endLandingWork()
         case .scanning, .escaping, .fightingTank, .buildingBoat, .angeringPill, .shootingBuilder:
             break

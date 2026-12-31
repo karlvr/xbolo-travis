@@ -197,7 +197,9 @@ extension TravisBrain {
         case .scanning, .exploring, .navigatingToBase, .attackingBase, .gettingTrees, .buildingBoat:
             break
         case .attackingPill:
-            guard !state.isUnderPillFire, !isOnSiege else { return }
+            // A pickup of a dead pillbox goes on: it would start again at
+            // once, and end the defence.
+            guard !state.isUnderPillFire, !isOnSiege, pickupBeforeRefuel() == nil else { return }
         case .refueling:
             guard stocks.armour >= fightMinArmour else { return }
         case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .repairingPill, .spiking, .landingWork, .defending:

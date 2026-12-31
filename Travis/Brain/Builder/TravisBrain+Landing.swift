@@ -51,6 +51,9 @@ struct LandingMemory {
     var own: TilePos?
     /// The tiles where the builders that the tank shot land, by player.
     var enemies: [Int: EnemyLanding] = [:]
+    /// The step until which the tank does not go for walls that cover an
+    /// attacker, after it got stuck on the way to one.
+    var coverPausedUntil = 0
     /// The rubble of walls that were cover against friendly pillboxes, for the
     /// builder to mine.
     var coverMines: Set<TilePos> = []
@@ -206,7 +209,8 @@ extension TravisBrain {
     /// (`coverFiringTile`). Walls where the work ended once do not count.
     func coverWall() -> (pill: Int, wall: TilePos, firing: TilePos?)? {
         let reach = Parameters.forts.clearCover
-        guard reach > 0, world.hasOpponents, stocks.shells >= pillWallMinShells + Int32(kLowShellsThreshold),
+        guard reach > 0, world.hasOpponents, tickCount >= landings.coverPausedUntil,
+              stocks.shells >= pillWallMinShells + Int32(kLowShellsThreshold),
               world.pillsThreatening(tankTile).isEmpty else { return nil }
         var best: (pill: Int, wall: TilePos, firing: TilePos?, cost: Float)?
         for pill in world.pills where pill.ownership == .friendly && pill.armorLevel > 0

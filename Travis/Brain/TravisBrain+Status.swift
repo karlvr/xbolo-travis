@@ -42,6 +42,8 @@ extension TravisBrain {
     var isMovingState: Bool {
         // A tank that fills up with trees at forest stands on purpose.
         if treeSupply.forestStopTick != nil { return false }
+        // So does a tank that waits for its builder.
+        if tickCount - builderWatch.lastWaitStep <= 1 { return false }
         switch state {
         case .retreatingToRefuel:
             // A tank that hides in forest, or that waits for a pillbox to

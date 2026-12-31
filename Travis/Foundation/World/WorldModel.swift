@@ -144,6 +144,17 @@ class WorldModel {
         }
     }
 
+    /// Returns true when a tank can drive the straight line from `from` to the
+    /// centre of `target`: nothing that stops a tank stands on its tiles.
+    func driveLineIsClear(from: Vec2f, to target: TilePos) -> Bool {
+        let end = target.vec2f
+        let steps = max(Int(distance(from, end) / 0.1), 1)
+        return (0...steps).allSatisfy { i in
+            let t = Float(i) / Float(steps)
+            return tankSpeed(on: tilePosFromVec2f(Vec2f(x: from.x + (end.x - from.x) * t, y: from.y + (end.y - from.y) * t))) > 0
+        }
+    }
+
     /// Returns true when the straight line from `from` to the centre of
     /// `target` crosses a blocked tile, `target` included.
     func lineCrossesBlockedTile(from: Vec2f, to target: TilePos) -> Bool {
