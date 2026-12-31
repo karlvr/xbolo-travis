@@ -70,7 +70,7 @@ SHIPPED = {
     "holdCore": 0, "corePills": 2, "huntBuilders": 12, "huntCarriers": 14, "huntReach": 10,
     "deathCost": 150, "goOnShells": 10, "repairTrips": 60, "homeDefence": 2, "clearCover": 12,
     "basePills": 2, "pairPills": 3, "burstRetryArmour": 20, "burstRetryInterval": 30,
-    "finishCoolInterval": 50, "hostileShellReserve": 0, "fightMinShells": 0, "reserveBaseTiles": 20,
+    "finishCoolInterval": 50, "hostileShellReserve": 0, "fightMinShells": 0, "reserveBaseTiles": 5,
     "safeBaseBonus": 0, "baseCoverTiles": 40, "pillCoverTiles": 40, "nearAreaTiles": 15,
     "unfinishedPillTiles": 30, "fortMines": 12, "hardlinerFirst": 0, "refuelForPills": 0,
 }

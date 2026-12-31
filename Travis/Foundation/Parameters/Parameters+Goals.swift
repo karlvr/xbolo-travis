@@ -161,9 +161,12 @@ final class RefuelParameters {
     @Parameter var missedShellTicks: Float = 80
     /// The cost in ticks of 1 armour that a refuel base cannot give.
     @Parameter var missedArmourTicks: Float = 40
-    /// The extra tiles that a defended base costs in the choice of a refuel base,
-    /// while the tank does not need a safe refuel.
-    @Parameter var reserveBaseTiles: Float = 20
+    /// The extra tiles that a defended base with low stocks costs in the choice of
+    /// a refuel base, while the tank does not need a safe refuel.
+    @Parameter var reserveBaseTiles: Float = 5
+    /// The armour or shells below which the stocks of a defended base are low: a
+    /// full load of the tank.
+    @Parameter var lowReserveStock: Float = 40
     /// True when a neutral base that no pillbox covers counts as a base to refuel
     /// at: the tank takes it on arrival.
     @Parameter var refuelsAtNeutralBases = true

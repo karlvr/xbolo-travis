@@ -3495,6 +3495,21 @@ Two sets of 64 duels against the version before, minus that version:
 
 Still open: on the north coast, the tank dies in the range of pillbox 6 on its slow way home over swamp with almost no armour.
 
+### Save only a low defended base
+
+A defended base counted as 20 tiles farther in the choice of a refuel base, whatever it held. Now only a base with less than 40 armour or shells at the arrival (`lowReserveStock`) costs more, and only 5 tiles (`reserveBaseTiles`).
+
+64 duels against the version before (seeds 2101 on), minus that version: +0.12 ± 0.18 pillboxes held, +0.02 ± 0.29 bases held, 423 deaths against 399, and 1.14 builders lost a game against 0.86 (+0.28 ± 0.16).
+
+Drives that go at least 15 tiles farther than the nearest own base, when that base is covered and clear of hostile pillboxes, a game:
+
+| Stocks of the near base | Now | Before |
+|---|---|---|
+| 40 or more of both | 0.22 | 0.59 |
+| 10 to 39 of either | 1.50 | 1.00 |
+
+So the total stayed the same. The penalty was not the main cause of the long drives. The likely cause is the charge for each shell that a base cannot give: `missedShellTicks` is worth about 4 tiles a shell.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical
