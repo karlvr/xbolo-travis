@@ -143,9 +143,9 @@ struct PillMemory {
     /// The orders that the builder had for each lane road of a pillbox
     /// attack.
     var laneRoadTries: [TilePos: Int] = [:]
-    /// The tiles of pillboxes that the brain could not attack, and the step
-    /// count before which it does not try again.
-    var retryAfter: [TilePos: Int] = [:]
+    /// The tiles of the pillboxes that the brain could not attack, and leaves
+    /// alone for a while.
+    var paused = Cooldowns<TilePos>()
     /// The way to get a firing spot for each pillbox, and the step count at
     /// which the brain found it. Nil means that the brain found no way.
     var attackWays: [Int: (tick: Int, way: PillAttackWay?)] = [:]
@@ -673,7 +673,7 @@ extension TravisBrain {
         if needsWallTrees, gameState.tanktrees < Int32(2 * wallTakeWalls), gameState.builderstate == 1 {
             NSLog("[Brain] Pillbox %d waits: %d trees are too few for walls, and its owner defends it", pill.number,
                   gameState.tanktrees)
-            pillMemory.retryAfter[pill.pos] = tickCount + treeTripRetrySteps
+            pillMemory.paused.pause(pill.pos, for: treeTripRetrySteps, at: tickCount)
             route.path = nil
             state = .scanning
             return true
@@ -924,8 +924,8 @@ extension TravisBrain {
     /// reach it or a tile to shoot it from.
     func abandonPillAttack(_ pill: PillInfo, reason: String = "no way to attack it") {
         NSLog("[Brain] Abandoning pillbox %d at (%d, %d): %@", pill.number, pill.pos.x, pill.pos.y, reason)
-        route.unreachable[pill.pos] = tickCount
-        pillMemory.retryAfter[pill.pos] = tickCount + pillRetrySteps
+        route.unreachable.pause(pill.pos, for: Route.unreachableCooldown, at: tickCount)
+        pillMemory.paused.pause(pill.pos, for: pillRetrySteps, at: tickCount)
         route.path = nil
         state = .scanning
     }

@@ -328,11 +328,6 @@ class WorldModel {
         let onFireLine: Bool
     }
 
-    /// Find the nearest non-friendly base (hostile or neutral).
-    func nearestTargetBase(to pos: TilePos) -> BaseInfo? {
-        let targets = hostileBases + neutralBases
-        return targets.min(by: { $0.pos.floatDistance(to: pos) < $1.pos.floatDistance(to: pos) })
-    }
 
     /// The chance of `PillHitModel` for a shell from next to the tank, on
     /// a road.

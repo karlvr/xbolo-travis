@@ -134,7 +134,7 @@ extension TravisBrain {
             var entry = place(base.pos)
             entry["id"] = base.number
             entry["cost"] = rounded(baseTargetCost(base, from: tankTile))
-            entry["blocked"] = route.unreachable[base.pos] != nil
+            entry["blocked"] = isUnreachable(base.pos)
             return entry
         }
         let enemy: [[String: Any]] = world.hostileBases.map { base in
@@ -144,24 +144,18 @@ extension TravisBrain {
             entry["armour"] = rounded(armour)
             entry["cost"] = rounded(hostileTargetCost(base, from: tankTile))
             entry["covered"] = !world.pillsInRange(base.pos).isEmpty
-            entry["blocked"] = route.unreachable[base.pos] != nil
+            entry["blocked"] = isUnreachable(base.pos)
             return entry
         }
         let pills: [[String: Any]] = world.pills.filter { $0.ownership == .hostile }.map { pill in
-            let covering = world.pills.filter { other in
-                other.number != pill.number && other.ownership == .hostile && other.armorLevel > 0
-                    && other.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange
-            }.count
-            let cost = pill.armorLevel == 0 ? pill.pos.floatDistance(to: tankTile)
-                : pill.pos.floatDistance(to: tankTile) + 2.0 * Float(pill.armorLevel) + 40.0 * Float(covering)
             var entry = place(pill.pos)
             entry["id"] = pill.number
             entry["armour"] = pill.armorLevel
             entry["owner"] = pill.owner
-            entry["covering"] = covering
+            entry["covering"] = world.pillsCovering(pill).count
             entry["interval"] = rounded(pillHeat.fireInterval(of: pill.number))
-            entry["cost"] = rounded(cost)
-            entry["blocked"] = route.unreachable[pill.pos] != nil
+            entry["cost"] = rounded(plainCost(of: pill, from: tankTile))
+            entry["blocked"] = isUnreachable(pill.pos)
             return entry
         }
         let refuel: [[String: Any]] = rankedRefuelBases(near: tankTile).prefix(5).map { ranked in

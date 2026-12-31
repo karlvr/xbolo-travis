@@ -233,10 +233,7 @@ extension TravisBrain {
         guard buildsForts, let fort = fortBase(near: tankTile), pillSpot(around: fort, fort: fort) != nil else { return nil }
         return pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) { pill in
             pill.armorLevel > 0 && pill.pos.floatDistance(to: fort.pos) <= self.fortPillReach
-                && !self.world.pills.contains { other in
-                    other.number != pill.number && other.ownership == .hostile && other.armorLevel > 0
-                        && other.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange
-                }
+                && self.world.pillsCovering(pill).isEmpty
         }
     }
 

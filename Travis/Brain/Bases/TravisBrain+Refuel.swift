@@ -28,9 +28,9 @@ struct RefuelMemory {
     var lastForPill = -Int.max / 2
     /// The base and step of the last fill-up on a base under the tank.
     var lastTopUp: (base: Int, tick: Int)?
-    /// The covered bases near which the tank died, by number, with the step
-    /// until which it does not refuel there.
-    var deadlyBases: [Int: Int] = [:]
+    /// The covered bases near which the tank died, by number. The tank does
+    /// not refuel there for a while.
+    var deadlyBases = Cooldowns<Int>()
     /// The step at which the tank began to wait for a hot pillbox on its way
     /// to calm down, or nil while it does not wait.
     var calmCrossingTick: Int?

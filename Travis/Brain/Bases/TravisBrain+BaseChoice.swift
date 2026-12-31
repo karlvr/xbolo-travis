@@ -38,10 +38,9 @@ extension TravisBrain {
 
     func pickTargetBase(tankTile: TilePos) -> BaseInfo? {
         // Expire old blacklist entries
-        route.unreachable = route.unreachable.filter { tickCount - $0.value < Route.unreachableCooldown }
 
         func isReachable(_ base: BaseInfo) -> Bool {
-            return route.unreachable[base.pos] == nil && !isContested(base)
+            return !isUnreachable(base.pos) && !isContested(base)
         }
 
         // Prefer neutral bases (easy capture) to hostile bases. Among them,
@@ -180,8 +179,8 @@ extension TravisBrain {
         guard let base = world.neutralBases.first(where: {
             $0.pos.floatDistance(to: tankTile) <= baseOnTheWayTiles && $0.pos != last
                 && world.pillsThreatening($0.pos).isEmpty
-                && route.unreachable[$0.pos] == nil
-                && baseAttack.failedDetours[$0.pos].map { tickCount - $0 >= Route.unreachableCooldown } ?? true
+                && !isUnreachable($0.pos)
+                && !baseAttack.failedDetours.isPaused($0.pos, at: tickCount)
         }) else { return }
         let currentRoute = route
         guard planPathToTarget(from: tankTile, to: base.pos) else {
@@ -189,7 +188,7 @@ extension TravisBrain {
             route = currentRoute
             // Not `route.unreachable`: a drive that shoots walls can still
             // reach the base.
-            baseAttack.failedDetours[base.pos] = tickCount
+            baseAttack.failedDetours.pause(base.pos, for: Route.unreachableCooldown, at: tickCount)
             return
         }
         NSLog("[Brain] Neutral base at (%d, %d) on the way", base.pos.x, base.pos.y)

@@ -108,15 +108,15 @@ extension TravisBrain {
         let next: PhasePlan.Phase
         // The player knows only the bases that it has seen, so it also
         // looks for more.
-        let findsMore = hasUnseenTargetsToFind || world.neutralBases.contains { route.unreachable[$0.pos] == nil }
+        let findsMore = hasUnseenTargetsToFind || world.neutralBases.contains { !isUnreachable($0.pos) }
         // The race: the bases that nobody holds go to the first tank there.
         // Without such a base there is nothing to race for: a raid on an
         // enemy base is not a race. The player looks for unseen bases only
         // while it knows no enemy base, because a raid comes before a search.
         let basesLeft = Parameters.goals.raceEndsWithBases
-            ? world.neutralBases.contains { route.unreachable[$0.pos] == nil }
+            ? world.neutralBases.contains { !isUnreachable($0.pos) }
                 || world.unseenBases > 0 && !exploration.reachableMapSeen
-                    && !world.hostileBases.contains { route.unreachable[$0.pos] == nil }
+                    && !world.hostileBases.contains { !isUnreachable($0.pos) }
             : findsMore
         let races = Float(tickCount) < Parameters.goals.raceMinutes * 60 * Float(kTicksPerSec)
             && basesLeft
@@ -170,7 +170,7 @@ extension TravisBrain {
         guard isSecuringHome, canPlacePill else { return nil }
         let fort = fortBase(near: tankTile)
         return openHomeBases
-            .filter { world.pillsThreatening($0.pos).isEmpty && route.unreachable[$0.pos] == nil
+            .filter { world.pillsThreatening($0.pos).isEmpty && !isUnreachable($0.pos)
                 && pillSpot(around: $0, fort: fort) != nil }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
     }
@@ -190,7 +190,7 @@ extension TravisBrain {
         guard tickCount - wait.step > placementWaitSteps else { return true }
         NSLog("[Brain] The builder put no pillbox down at the home base at (%d, %d)", base.pos.x, base.pos.y)
         phasePlan.placementWait = nil
-        route.unreachable[base.pos] = tickCount
+        route.unreachable.pause(base.pos, for: Route.unreachableCooldown, at: tickCount)
         return false
     }
 
@@ -224,7 +224,7 @@ extension TravisBrain {
         try requireAdvance()
         guard let forward = spikes.forwardBase else { throw GoalSkip("no forward pillbox stands") }
         guard let base = world.base(at: forward.pos), base.ownership == .hostile, posture.attacksBases,
-              route.unreachable[base.pos] == nil, tickCount - forward.step <= forwardBaseSteps,
+              !isUnreachable(base.pos), tickCount - forward.step <= forwardBaseSteps,
               stocks.shells > Int32(kLowShellsThreshold) else {
             spikes.forwardBase = nil
             throw GoalSkip("the tank cannot take the base beside the forward pillbox")
@@ -257,7 +257,7 @@ extension TravisBrain {
     /// tank is near them.
     private func advanceBases(tankTile: TilePos) -> [BaseInfo] {
         world.hostileBases.filter { base in
-            route.unreachable[base.pos] == nil && !isContested(base) && world.pillsInRange(base.pos).isEmpty
+            !isUnreachable(base.pos) && !isContested(base) && world.pillsInRange(base.pos).isEmpty
                 && base.pos.floatDistance(to: tankTile) <= forwardReach
                 && !world.enemyTanks.contains { distance($0.position, base.pos.vec2f) <= raidGuardTiles }
         }
@@ -288,7 +288,7 @@ extension TravisBrain {
                 for dx in -forwardPillDistance...forwardPillDistance {
                     let spot = TilePos(x: base.pos.x + dx, y: base.pos.y + dy)
                     let away = spot.floatDistance(to: base.pos)
-                    guard away >= 1.5, away <= Float(forwardPillDistance), (spikes.failedSpots[spot] ?? 0) <= tickCount,
+                    guard away >= 1.5, away <= Float(forwardPillDistance), !spikes.failedSpots.isPaused(spot, at: tickCount),
                           world.canPlacePill(at: spot), !world.pills.contains(where: { $0.pos == spot }),
                           !world.pillBlocksPassage(at: spot),
                           let stand = spikeStand(for: spot, tankTile: tankTile) else { continue }
@@ -326,7 +326,7 @@ extension TravisBrain {
         return world.hostileBases.filter { base in
             let armour = hostileArmour.armour(of: base.number, at: gameTick) ?? BaseArmourEstimates.maxArmour
             return armour <= limit && Float(stocks.shells) > raidShells(for: base) + 2
-                && route.unreachable[base.pos] == nil && !isContested(base) && world.pillsInRange(base.pos).isEmpty
+                && !isUnreachable(base.pos) && !isContested(base) && world.pillsInRange(base.pos).isEmpty
                 && base.pos.floatDistance(to: tankTile) <= reach
                 && !world.enemyTanks.contains { distance($0.position, base.pos.vec2f) <= raidGuardTiles }
         }.min { raidCost($0, from: tankTile) < raidCost($1, from: tankTile) }

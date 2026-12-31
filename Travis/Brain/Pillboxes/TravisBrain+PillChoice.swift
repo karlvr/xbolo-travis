@@ -62,6 +62,17 @@ extension TravisBrain {
         return limit > 0 && Float(stocks.pills) >= limit
     }
 
+    /// Returns the cost in tiles of an attack on `pill` from `tile`, before
+    /// the reasons that make a pillbox a better or worse target now: the
+    /// distance, and for a live pillbox its armour and the live hostile
+    /// pillboxes that cover it.
+    func plainCost(of pill: PillInfo, from tile: TilePos) -> Float {
+        let away = pill.pos.floatDistance(to: tile)
+        guard pill.armorLevel > 0 else { return away }
+        return away + Parameters.pillChoice.pillArmourTiles * Float(pill.armorLevel)
+            + Parameters.pillChoice.pillCoverTiles * Float(world.pillsCovering(pill).count)
+    }
+
     /// Returns the hostile pillbox to attack, or nil when there is none to
     /// attack now. With `includeLive` false, only dead pillboxes count. A
     /// dead pillbox is the best target, because the tank only
@@ -77,7 +88,6 @@ extension TravisBrain {
     /// and those bases are not safe until it does.
     func pickTargetPill(tankTile: TilePos, gameState: GSRobotGameState, includeLive: Bool, relaxed: Bool = false,
                         where isWanted: (PillInfo) -> Bool = { _ in true }) -> PillInfo? {
-        route.unreachable = route.unreachable.filter { tickCount - $0.value < Route.unreachableCooldown }
         let hasRefuelBase = world.nearestSafeFriendlyBase(to: tankTile) != nil
         let readyToFight = readyToAttackPills
         let refuelBases = world.friendlyBases.filter {
@@ -85,8 +95,8 @@ extension TravisBrain {
         }.count
         let minInterval = refuelBases >= 2 ? pillAttackMinIntervalManyBases : pillAttackMinInterval
         let candidates = world.pills.filter { pill in
-            guard pill.ownership == .hostile, route.unreachable[pill.pos] == nil,
-                  (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount, isWanted(pill) else { return false }
+            guard pill.ownership == .hostile, !isUnreachable(pill.pos),
+                  !pillMemory.paused.isPaused(pill.pos, at: tickCount), isWanted(pill) else { return false }
             if pill.armorLevel == 0 { return true }
             let interval = pillHeat.fireInterval(of: pill.number)
             // A tank that spawns in a boat in the range of a hot pillbox dies.
@@ -103,16 +113,11 @@ extension TravisBrain {
             if pill.armorLevel == 0 {
                 return pill.pos.floatDistance(to: tankTile)
             }
-            let covering = world.pills.filter { other in
-                other.number != pill.number && other.ownership == .hostile && other.armorLevel > 0
-                    && other.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange
-            }.count
             let unfinished: Float = pill.number == pillMemory.lastAttacked && Int(pill.armorLevel) <= unfinishedPillArmour
                 ? Parameters.pillChoice.unfinishedPillTiles : 0
             let owned: Float = pill.owner >= 0 ? Parameters.pillChoice.enemyPillTiles : 0
             let opens: Float = world.hasOpponents && opensBase(pill) ? Parameters.pillChoice.opensBaseTiles : 0
-            return pill.pos.floatDistance(to: tankTile) + Parameters.pillChoice.pillArmourTiles * Float(pill.armorLevel)
-                + Parameters.pillChoice.pillCoverTiles * Float(covering) - unfinished - owned
+            return plainCost(of: pill, from: tankTile) - unfinished - owned
                 - opens + repairCost(of: pill)
                 // A pillbox that an enemy tank weakened is worth a visit.
                 + (pill.armorLevel > agendaWeakArmour ? enemyClaimCost(at: pill.pos, from: tankTile) : 0)
@@ -252,7 +257,7 @@ extension TravisBrain {
             .filter { $0.ownership == .hostile && $0.armorLevel > 0 && $0.armorLevel <= damagedPillArmour
                 && $0.pos.floatDistance(to: tankTile) <= damagedPillDistance
                 && gameState.tankshells >= Int32($0.armorLevel) + Int32(kLowShellsThreshold) + 2
-                && tickCount >= (pillMemory.retryAfter[$0.pos] ?? 0)
+                && !pillMemory.paused.isPaused($0.pos, at: tickCount)
                 && canFinish($0, interval: PillHeatTracker.calmInterval, gameState: gameState) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
         guard let nearest else { throw GoalSkip("no damaged pillbox near that the tank can finish") }

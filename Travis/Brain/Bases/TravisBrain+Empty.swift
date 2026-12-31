@@ -63,14 +63,14 @@ extension TravisBrain {
             && !world.pillsThreatening(base.pos).isEmpty {
             NSLog("[Brain] The tank died near the covered base at (%d, %d) — not refuelling there for %.0f minutes",
                   base.pos.x, base.pos.y, minutes)
-            refuel.deadlyBases[base.number] = tickCount + Int(minutes * 60) * kTicksPerSec
+            refuel.deadlyBases.pause(base.number, for: Int(minutes * 60) * kTicksPerSec, at: tickCount)
         }
     }
 
     /// Returns true when the tank died near `base` lately, under the fire of a
     /// pillbox that covers it.
     func isDeadly(_ base: BaseInfo) -> Bool {
-        (refuel.deadlyBases[base.number] ?? 0) > tickCount
+        refuel.deadlyBases.isPaused(base.number, at: tickCount)
     }
 
     /// The armour that a tank needs to refuel under the fire of a pillbox, and
@@ -104,7 +104,7 @@ extension TravisBrain {
             let threats = world.pillsThreatening(base.pos)
             return threats.count == 1 && pillHeat.fireInterval(of: threats[0].number) >= PillHeatTracker.calmInterval
                 && base.pos != tankTile && base.pos.floatDistance(to: tankTile) <= reach && !isDeadly(base)
-                && route.unreachable[base.pos] == nil && stocksOf(base, at: gameTick).shells >= calmRefuelBaseShells
+                && !isUnreachable(base.pos) && stocksOf(base, at: gameTick).shells >= calmRefuelBaseShells
         }.min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
     }
 
@@ -183,7 +183,7 @@ extension TravisBrain {
         guard Parameters.refuel.calmRefuelTiles > 0, !world.pillsThreatening(base.pos).isEmpty else { return false }
         if stocks.shells < calmRefuelStopShells, gainsUnderFire(at: base) { return false }
         if stocks.armour <= calmRefuelStopArmour {
-            refuel.deadlyBases[base.number] = max(refuel.deadlyBases[base.number] ?? 0, tickCount + calmRefuelPause)
+            refuel.deadlyBases.extend(base.number, for: calmRefuelPause, at: tickCount)
         } else if stocks.shells < calmRefuelStopShells {
             return false
         }

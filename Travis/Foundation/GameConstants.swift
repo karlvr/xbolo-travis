@@ -124,7 +124,3 @@ func normalizeAngle(_ angle: Float) -> Float {
     return a
 }
 
-/// Make a Vec2f
-func makeVec2f(_ x: Float, _ y: Float) -> Vec2f {
-    return Vec2f(x: x, y: y)
-}

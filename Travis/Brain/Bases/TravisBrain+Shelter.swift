@@ -65,7 +65,7 @@ extension TravisBrain {
         let bases = world.friendlyBases.filter { base in
             let stock = stocksOf(base, at: gameTick)
             return world.pillsThreatening(base.pos).count == 1 && base.pos.floatDistance(to: tankTile) <= shelterReach
-                && !isDeadly(base) && route.unreachable[base.pos] == nil
+                && !isDeadly(base) && !isUnreachable(base.pos)
                 && stock.shells >= shelterBaseStock && stock.armour >= shelterBaseStock
         }.sorted { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
         for base in bases.prefix(3) {
@@ -163,7 +163,7 @@ extension TravisBrain {
         if failed {
             NSLog("[Brain] No shelter at the base at (%d, %d): %d orders, %d trees, builder state %d", base.pos.x, base.pos.y,
                   plan.orders, gameState.tanktrees, gameState.builderstate)
-            refuel.deadlyBases[base.number] = tickCount + calmRefuelPause
+            refuel.deadlyBases.pause(base.number, for: calmRefuelPause, at: tickCount)
             shelterWork.plan = nil
             state = .scanning
             cmd.decelerate = true

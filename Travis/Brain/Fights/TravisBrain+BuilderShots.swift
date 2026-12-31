@@ -26,9 +26,9 @@ struct BuilderShot {
 
 /// What the brain remembers of the shots at enemy builders.
 struct BuilderHunt {
-    /// For each player, the step count until which the tank does not shoot
-    /// the builder of that player again, after a shot that failed.
-    var pausedUntil: [Int: Int] = [:]
+    /// The players whose builder the tank does not shoot for a while, after a
+    /// shot that failed.
+    var paused = Cooldowns<Int>()
 }
 
 extension TravisBrain {
@@ -94,7 +94,7 @@ extension TravisBrain {
             .filter { builder in
                 let dist = distance(tank, builder.position)
                 guard !builder.isParachute, dist >= builderShotMinDistance,
-                      tickCount >= builderHunt.pausedUntil[builder.player, default: 0] else { return false }
+                      !builderHunt.paused.isPaused(builder.player, at: tickCount) else { return false }
                 // With `huntBuilders`, the tank drives to a builder farther
                 // away, out of the range of hostile pillboxes.
                 if hunt > 0, dist <= hunt, world.pillsThreatening(tilePosFromVec2f(builder.position)).isEmpty {
@@ -296,7 +296,7 @@ extension TravisBrain {
     /// tank does not shoot the builder of the same player for `pause` steps.
     private func endBuilderShot(pause: Int) {
         guard case .shootingBuilder(let shot) = state else { return }
-        if pause > 0 { builderHunt.pausedUntil[shot.player] = tickCount + pause }
+        if pause > 0 { builderHunt.paused.pause(shot.player, for: pause, at: tickCount) }
         if case .scanning = shot.resumes { route.path = nil }
         state = shot.resumes
     }

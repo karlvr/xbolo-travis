@@ -40,8 +40,8 @@ struct AgendaStarts {
 struct AgendaMemory {
     /// The recent starts of agenda entries, by pillbox number.
     var starts: [Int: AgendaStarts] = [:]
-    /// The tick before which the agenda skips a pillbox, by number.
-    var pausedUntil: [Int: Int] = [:]
+    /// The pillboxes that the agenda skips for a while, by number.
+    var paused = Cooldowns<Int>()
 }
 
 extension TravisBrain {
@@ -80,8 +80,8 @@ extension TravisBrain {
         var entries: [AgendaEntry] = []
         var needsStocks: [Int] = []
         for pill in world.pills {
-            guard route.unreachable[pill.pos] == nil, (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount,
-                  (agendaMemory.pausedUntil[pill.number] ?? 0) <= tickCount else { continue }
+            guard !isUnreachable(pill.pos), !pillMemory.paused.isPaused(pill.pos, at: tickCount),
+                  !agendaMemory.paused.isPaused(pill.number, at: tickCount) else { continue }
             let cost = pill.pos.floatDistance(to: tankTile)
             if pill.armorLevel == 0 {
                 // Another tank that is nearer will likely take it first.
@@ -134,7 +134,7 @@ extension TravisBrain {
             case .pickUp, .finish:
                 startPillAttack(pill)
             case .repair:
-                repairs.lastTrips[pill.number] = tickCount
+                repairs.paused.pause(pill.number, for: repairTripPause, at: tickCount)
                 route.restart()
                 state = .repairingPill(number: pill.number, startTick: tickCount)
             }
@@ -160,7 +160,7 @@ extension TravisBrain {
             agendaMemory.starts[pill.number] = run
             if run.count > agendaMaxStarts {
                 NSLog("[Brain] Agenda: pausing pillbox %d, %d starts without progress", pill.number, run.count - 1)
-                agendaMemory.pausedUntil[pill.number] = tickCount + agendaStartWindow
+                agendaMemory.paused.pause(pill.number, for: agendaStartWindow, at: tickCount)
                 agendaMemory.starts[pill.number] = nil
                 return false
             }

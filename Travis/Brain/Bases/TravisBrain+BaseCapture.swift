@@ -31,9 +31,9 @@ struct BaseAttack {
     var firedAt: Int?
     /// The neutral base that the tank passed last, for the log.
     var lastPassed: TilePos?
-    /// The steps at which the tank found no path to a neutral base near its
-    /// way, by the tile of the base.
-    var failedDetours: [TilePos: Int] = [:]
+    /// The tiles of the neutral bases near the way of the tank to which no path
+    /// led.
+    var failedDetours = Cooldowns<TilePos>()
     /// The number of the last enemy base that a raid went for, so that the
     /// log shows each raid once.
     var lastRaid: Int?
@@ -128,7 +128,7 @@ extension TravisBrain {
             if route.failCount >= Route.maxFailures {
                 // Can't reach this target — blacklist it temporarily and pick a new one
                 NSLog("[Brain] Blacklisting unreachable base at (%d, %d)", target.pos.x, target.pos.y)
-                route.unreachable[target.pos] = tickCount
+                route.unreachable.pause(target.pos, for: Route.unreachableCooldown, at: tickCount)
                 route.failCount = 0
                 state = .scanning
             }

@@ -218,7 +218,7 @@ extension TravisBrain {
     private func startRepairTripGoal(_ scan: GoalScan) throws(GoalSkip) {
         let pill = try repairTripTarget(tankTile: scan.tankTile, gameState: scan.gameState)
         NSLog("[Brain] Driving to repair pillbox %d (armour %d)", pill.number, pill.armorLevel)
-        repairs.lastTrips[pill.number] = tickCount
+        repairs.paused.pause(pill.number, for: repairTripPause, at: tickCount)
         noteRule("repairTrip")
         route.restart()
         state = .repairingPill(number: pill.number, startTick: tickCount)
@@ -386,7 +386,7 @@ extension TravisBrain {
     /// Builds a boat for a neutral base that the tank cannot reach on foot.
     /// The base may be on another island.
     private func startBoatForBaseGoal(_ scan: GoalScan) throws(GoalSkip) {
-        guard world.neutralBases.contains(where: { route.unreachable[$0.pos] != nil }),
+        guard world.neutralBases.contains(where: { isUnreachable($0.pos) }),
               startBoatTrip(scan) else { throw GoalSkip("no neutral base needs a boat, or the tank cannot get one") }
         noteRule("boatForBase")
     }

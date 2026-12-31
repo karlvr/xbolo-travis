@@ -10,8 +10,8 @@ import BoloKit
 
 /// The drives to repair badly damaged friendly pillboxes.
 struct RepairTrips {
-    /// The step of the last drive to repair each friendly pillbox.
-    var lastTrips: [Int: Int] = [:]
+    /// The friendly pillboxes that get no other drive yet, by number.
+    var paused = Cooldowns<Int>()
 }
 
 extension TravisBrain {
@@ -19,6 +19,9 @@ extension TravisBrain {
     /// The steps that a drive to repair a pillbox may take: about a second
     /// for each tile of `repairTripDistance`, and at least 30 seconds.
     var repairTripSteps: Int { max(1500, Int(repairTripDistance * 60)) }
+
+    /// The steps before another drive to repair the same pillbox: a minute.
+    var repairTripPause: Int { 3001 }
 
     /// The extra steps before another drive to repair a pillbox, after a
     /// drive that came under the fire of a hostile pillbox: 2 minutes.
@@ -41,7 +44,7 @@ extension TravisBrain {
             .filter { $0.ownership == .friendly && $0.armorLevel <= repairTripArmour && !isRetrieving($0.number)
                 && $0.pos.floatDistance(to: tankTile) <= repairTripDistance
                 && distance($0.pos.vec2f, gameState.tankposition) > builderReach
-                && tickCount - (repairs.lastTrips[$0.number] ?? -Int.max / 2) > 3000
+                && !repairs.paused.isPaused($0.number, at: tickCount)
                 && winsRepairRace(for: $0, gameState: gameState) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
         guard let target else { throw GoalSkip("no badly damaged friendly pillbox to drive to") }
@@ -63,7 +66,7 @@ extension TravisBrain {
         NSLog("[Brain] No drive to repair pillbox %d: an enemy tank gets there first (%.0f s against %.0f s)",
               pill.number, ours, theirs)
         // Look again in about 10 seconds.
-        repairs.lastTrips[pill.number] = tickCount - 2500
+        repairs.paused.pause(pill.number, for: 501, at: tickCount)
         return false
     }
 
@@ -81,7 +84,7 @@ extension TravisBrain {
         // than the repair is worth: the tank tries again later.
         if let threat = world.pillsThreatening(tankTile).first {
             NSLog("[Brain] Pillbox %d fires on the way to repair pillbox %d — trying again later", threat.number, pill.number)
-            repairs.lastTrips[pill.number] = tickCount + repairUnderFirePause
+            repairs.paused.pause(pill.number, for: repairUnderFirePause + 3001, at: tickCount)
             state = .scanning
             return
         }

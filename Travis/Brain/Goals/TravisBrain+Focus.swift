@@ -46,18 +46,11 @@ extension TravisBrain {
     /// Returns the live pillbox that the tank attacks before the hostile base
     /// `base` while the focus is on pillboxes, or nil. The pillbox is the
     /// choice of `pickTargetPill`, and it comes first when its cost less
-    /// `focusTiles` is below the cost of the raid (`hostileTargetCost`). The
-    /// cost of a pillbox is its distance, 2 tiles for each armour point and
-    /// 40 tiles for each other live hostile pillbox that covers it.
+    /// `focusTiles` is below the cost of the raid (`hostileTargetCost`).
     func focusPill(before base: BaseInfo, tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
         guard playFocus == .pills, base.ownership == .hostile,
               let pill = pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true),
               pill.armorLevel > 0 else { return nil }
-        let covering = world.pills.filter { other in
-            other.number != pill.number && other.ownership == .hostile && other.armorLevel > 0
-                && other.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange
-        }.count
-        let pillCost = pill.pos.floatDistance(to: tankTile) + 2.0 * Float(pill.armorLevel) + 40.0 * Float(covering)
-        return pillCost - focusTiles < hostileTargetCost(base, from: tankTile) ? pill : nil
+        return plainCost(of: pill, from: tankTile) - focusTiles < hostileTargetCost(base, from: tankTile) ? pill : nil
     }
 }

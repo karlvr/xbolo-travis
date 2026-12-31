@@ -206,22 +206,6 @@ class AimingController {
         return atanf(radius / max(solution.distance, radius))
     }
 
-    /// Aim at a moving tank with lead prediction.
-    func aimAtTank(tank: Tank, gameState: GSRobotGameState) -> AimingOutput {
-        // For now, just aim at current position.
-        // Lead prediction would need velocity info we don't have from the Tank struct.
-        return aimAtStationary(target: tank.position, gameState: gameState)
-    }
 
-    /// Returns true when the gun points within `arcRadians` of `target`.
-    func isTargetInFiringArc(target: Vec2f, gameState: GSRobotGameState, arcRadians: Float = .pi / 6) -> Bool {
-        let desiredAngle = angleTo(from: gameState.tankposition, to: target)
-        let angleDiff = abs(normalizeAngle(desiredAngle - gameState.tankangle))
-        return angleDiff < arcRadians
-    }
 
-    /// Get the distance from the tank to a target.
-    func distanceToTarget(_ target: Vec2f, gameState: GSRobotGameState) -> Float {
-        return distance(gameState.tankposition, target)
-    }
 }

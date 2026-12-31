@@ -186,14 +186,14 @@ extension TravisBrain {
                 pauseBuilderFetch()
             }
             if case .spiking(let plan) = state {
-                spikes.failedSpots[plan.spot] = tickCount + spikeRetrySteps
+                spikes.failedSpots.pause(plan.spot, for: spikeRetrySteps, at: tickCount)
             }
             if let attack = state.pillAttack {
                 if let pill = world.pill(number: attack.pill) {
-                    route.unreachable[pill.pos] = tickCount
+                    route.unreachable.pause(pill.pos, for: Route.unreachableCooldown, at: tickCount)
                 }
             } else if let target = state.targetBase {
-                route.unreachable[target.pos] = tickCount
+                route.unreachable.pause(target.pos, for: Route.unreachableCooldown, at: tickCount)
             }
             if let place = state.explorePlace {
                 exploration.memory.noteFailure(of: chunkFor(place.tile), at: tickCount)

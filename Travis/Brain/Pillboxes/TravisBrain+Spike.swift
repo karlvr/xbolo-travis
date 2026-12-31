@@ -25,8 +25,8 @@ struct SpikeMemory {
     /// The tiles of the spikes that the tank placed. The tank makes these
     /// pillboxes angry when an enemy tank is in their range.
     var spots: Set<TilePos> = []
-    /// The tick before which the tank does not try a spike tile again, by tile.
-    var failedSpots: [TilePos: Int] = [:]
+    /// The spike tiles that the tank does not try again for a while.
+    var failedSpots = Cooldowns<TilePos>()
     /// The enemy base that a forward pillbox covers, with the step at which
     /// the pillbox stood. The tank takes this base next.
     var forwardBase: (pos: TilePos, step: Int)?
@@ -64,7 +64,7 @@ extension TravisBrain {
                     let point = pill.pos.vec2f + Vec2f(x: unit.x * Float(step), y: unit.y * Float(step))
                     let spot = tilePosFromVec2f(point)
                     guard spot != pill.pos, spot.floatDistance(to: base.pos) <= reach,
-                          (spikes.failedSpots[spot] ?? 0) <= tickCount, world.canPlacePill(at: spot),
+                          !spikes.failedSpots.isPaused(spot, at: tickCount), world.canPlacePill(at: spot),
                           !world.pills.contains(where: { $0.pos == spot }),
                           Self.distanceToSegment(pill.pos.vec2f, from: spot.vec2f, to: base.pos.vec2f) <= 0.45
                     else { continue }
@@ -154,7 +154,7 @@ extension TravisBrain {
         guard targetStands, world.base(at: plan.base)?.ownership == .hostile, tickCount - plan.startTick <= spikeSteps,
               gameState.tankpillcount > 0 else {
             NSLog("[Brain] Spike at (%d, %d) ends without a pillbox", plan.spot.x, plan.spot.y)
-            spikes.failedSpots[plan.spot] = tickCount + spikeRetrySteps
+            spikes.failedSpots.pause(plan.spot, for: spikeRetrySteps, at: tickCount)
             endSpike()
             return
         }
@@ -176,7 +176,7 @@ extension TravisBrain {
         }
         if route.needsPlan {
             guard planPathToTarget(from: tankTile, to: plan.stand, breakWalls: false) else {
-                spikes.failedSpots[plan.spot] = tickCount + spikeRetrySteps
+                spikes.failedSpots.pause(plan.spot, for: spikeRetrySteps, at: tickCount)
                 endSpike()
                 return
             }

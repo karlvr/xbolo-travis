@@ -63,7 +63,7 @@ extension TravisBrain {
             // player's until another tank takes it: the tank goes back for it
             // from anywhere.
             pill.armorLevel == 0 && (pill.pos.floatDistance(to: tankTile) <= deadPillReach || pill.ownership == .friendly)
-                && route.unreachable[pill.pos] == nil
+                && !isUnreachable(pill.pos)
         }
         return candidates.sorted { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
             .first { canPickUp($0, from: tankTile) }

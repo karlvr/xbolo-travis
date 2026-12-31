@@ -68,6 +68,12 @@ extension WorldModel {
         }
     }
 
+    /// Returns the other live hostile pillboxes with `pill` in their range, with
+    /// or without walls in between.
+    func pillsCovering(_ pill: PillInfo) -> [PillInfo] {
+        return pillsInRange(pill.pos).filter { $0.number != pill.number }
+    }
+
     /// Returns the live hostile pillboxes that can fire at a tank on `pos`:
     /// within `pillRange`, with no wall in between (walls stop shells), and
     /// with the tank not hidden in deep forest. A hidden tank is never a
@@ -224,13 +230,4 @@ extension WorldModel {
                                    forest: isForestTile(at: pos) && !isDeepForest(at: pos), boatOnWater: boatOnWater)
     }
 
-    /// Returns the distance from `pos` to the nearest hostile pillbox, or nil
-    /// when the player knows none.
-    func nearestHostilePillDistance(to pos: TilePos) -> Float? {
-        let hostilePills = pills.filter { $0.ownership == .hostile }
-        guard let nearest = hostilePills.min(by: { $0.pos.floatDistance(to: pos) < $1.pos.floatDistance(to: pos) }) else {
-            return nil
-        }
-        return nearest.pos.floatDistance(to: pos)
-    }
 }

@@ -29,8 +29,8 @@ struct Route {
     var stepsSincePlan = 0
     /// The searches in a row that found no path to the goal.
     var failCount = 0
-    /// The goals that the tank could not reach, with the step of the failure.
-    var unreachable: [TilePos: Int] = [:]
+    /// The goals that the tank could not reach.
+    var unreachable = Cooldowns<TilePos>()
 
     /// True when the last search for a path is `planInterval` steps ago or more.
     var planIsOld: Bool { stepsSincePlan >= Self.planInterval }
@@ -58,6 +58,11 @@ struct Route {
 }
 
 extension TravisBrain {
+
+    /// Returns true when the tank failed to reach `goal` a short time ago.
+    func isUnreachable(_ goal: TilePos) -> Bool {
+        route.unreachable.isPaused(goal, at: tickCount)
+    }
 
     /// Plans the path to `to`. With `breakWalls`, the path can go through
     /// walls that the tank shoots on the way, when the tank has the shells.
