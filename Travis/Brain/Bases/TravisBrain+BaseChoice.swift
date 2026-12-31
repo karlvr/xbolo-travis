@@ -28,10 +28,6 @@ extension TravisBrain {
         }
     }
 
-    /// Returns the nearest friendly pillbox with `repairTripArmour` armour or
-    /// less within `repairTripDistance` tiles and out of the builder's
-    /// reach, when the tank has trees and its builder, or nil. Each pillbox
-    /// gets one drive a minute at most.
     /// Returns true when the base-to-pillbox ratio (`hasBasesAhead`) puts a
     /// pillbox before `base`: a neutral base, or with `ratioHostile` a
     /// hostile one too. A hostile base costs shells to take, and an enemy
@@ -75,8 +71,8 @@ extension TravisBrain {
                     && (canShootCore || raidArmour(base) < BaseArmourEstimates.blockingArmour)
             }.map { ($0, cost($0) + TakeParameters.active.baseArmourTiles * raidArmour($0)) }
             if let best = (neutral + raids).min(by: { $0.1 < $1.1 }) {
-                if best.0.ownership == .hostile, lastRaidLog != best.0.number {
-                    lastRaidLog = best.0.number
+                if best.0.ownership == .hostile, baseAttack.lastRaid != best.0.number {
+                    baseAttack.lastRaid = best.0.number
                     NSLog("[Brain] Raiding the enemy base at (%d, %d) near the held bases", best.0.pos.x, best.0.pos.y)
                 }
                 return best.0

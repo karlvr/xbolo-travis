@@ -29,9 +29,26 @@ struct BaseAttack {
     var firedAt: Int?
     /// The neutral base that the tank passed last, for the log.
     var lastPassed: TilePos?
+    /// The number of the last enemy base that a raid went for, so that the
+    /// log shows each raid once.
+    var lastRaid: Int?
 }
 
 extension TravisBrain {
+
+    /// The hits on a hostile base after which the tank tries to drive onto
+    /// it, also when the estimate is 10 armour or more, because the estimate
+    /// can be too high.
+    var speculativeCaptureHits: Int { 6 }
+    /// The distance in tiles from the centre of a base within which a tank
+    /// that drives onto it can be stopped by the base.
+    var captureStopDistance: Float { 1.6 }
+    /// The ticks of obstruction after which a tank has failed to drive onto a
+    /// base (0.4 seconds).
+    var captureObstructedLimit: Int32 { 20 }
+    /// The ticks after which an attempt to drive onto a base has failed (5
+    /// seconds).
+    var captureTimeLimit: Int32 { 250 }
 
     func handleNavigating(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
         guard let target = baseAttack.target else {

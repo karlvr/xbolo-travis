@@ -33,6 +33,10 @@ extension TravisBrain {
     /// The tiles from the tank within which it drives to repair a pillbox.
     var repairTripDistance: Float { TakeParameters.active.repairTrips }
 
+    /// Returns the nearest friendly pillbox with `repairTripArmour` armour or
+    /// less within `repairTripDistance` tiles and out of the builder's
+    /// reach, when the tank has trees and its builder, or nil. Each pillbox
+    /// gets one drive a minute at most.
     func repairTripTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
         guard repairTripDistance > 0, gameState.builderstate == 1
         else { return nil }

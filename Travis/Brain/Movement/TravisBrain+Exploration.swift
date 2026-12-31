@@ -10,6 +10,12 @@
 import Foundation
 import BoloKit
 
+/// A coarse grid position, for the places that the tank could not reach.
+struct ChunkPos: Hashable {
+    let cx: Int
+    let cy: Int
+}
+
 /// The exploration of the map: the place that the tank drives to now, and what
 /// the brain remembers of the places that it saw or could not reach.
 struct Exploration {
@@ -34,6 +40,12 @@ struct Exploration {
 }
 
 extension TravisBrain {
+
+    /// The size of the chunks of the exploration memory, in tiles.
+    var chunkSize: Int { 16 }
+    /// The failed searches for a path after which the brain gives up a place to
+    /// explore.
+    var maxExploreFailures: Int { 3 }
 
     // MARK: - Exploration
 

@@ -10,6 +10,12 @@ import BoloKit
 
 extension TravisBrain {
 
+    /// The armour below which a base counts as empty. A base refills slowly,
+    /// 1 armour each 1000/n ticks for n connected players, so 1 each 500
+    /// ticks with 2 players. A base with less than this gives a
+    /// damaged tank its armour too slowly.
+    var emptyBaseArmour: Int32 { 20 }
+
     /// The armour or shells below which a tank on a friendly base fills up.
     var topUpBelow: Float { 30 }
 
