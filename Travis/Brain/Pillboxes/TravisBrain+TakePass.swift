@@ -69,7 +69,7 @@ extension TravisBrain {
             return true
         }
         // The armour that the brain needs to go in, as for its own sorties.
-        guard stocks.armour > Int32(armourToGiveUp(attack, on: pill)) else { return false }
+        guard !attack.countsOnWalls, stocks.armour > Int32(armourToGiveUp(attack, on: pill)) else { return false }
         guard case .approaching = attack.phase, !otherPillFires else { return false }
         let onLane = isOnWaitLane(attack, pill: pill, tank: gameState.tankposition)
             || isOpenTakeLane(to: pill, from: gameState.tankposition)

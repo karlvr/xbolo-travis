@@ -99,8 +99,49 @@ extension TravisBrain {
     func canFinish(_ pill: PillInfo, interval: Float) -> Bool {
         guard Parameters.sorties.finishWeakPills, pill.armorLevel > 0,
               Int(stocks.shells) > Int(pill.armorLevel) else { return false }
-        return 5 * hitsToFinish(armour: Int(pill.armorLevel), interval: interval) + Parameters.sorties.finishReserve
-            <= Float(stocks.armour)
+        return armourToFinish(pill, interval: interval) <= Float(stocks.armour)
+    }
+
+    /// Returns the armour with which the tank kills `pill` in one sortie from
+    /// behind `walls` walls and keeps `Parameters.sorties.finishReserve`, if
+    /// the pillbox fires each `interval` ticks at the start. Each wall stops
+    /// `wallShells` shells.
+    func armourToFinish(_ pill: PillInfo, interval: Float, walls: Int = 0) -> Float {
+        let hits = hitsToFinish(armour: Int(pill.armorLevel), interval: interval) - Float(walls * wallShells)
+        return 5 * max(hits, 0) + Parameters.sorties.finishReserve
+    }
+
+    /// The shells of a pillbox that one wall stops before it falls.
+    var wallShells: Int { 5 }
+
+    /// Returns the walls that the tank can expect to have in an attack on
+    /// `pill` that it starts now: those of `wallCount`, when the builder lives
+    /// and the tank has the trees for them. A pillbox for which the brain found
+    /// no walls a short time ago gives 0.
+    func expectedWalls(for pill: PillInfo) -> Int {
+        let walls = wallCount(for: pill)
+        guard gameState.builder != .dead, stocks.trees >= Int32(2 * walls),
+              !pillMemory.withoutWalls.isPaused(pill.number, at: tickCount) else { return 0 }
+        return walls
+    }
+
+    /// Throws the reason when the tank cannot go back in and finish the weak
+    /// pillbox `pill` behind walls, with armour that is too low without them.
+    /// An enemy tank near would find a tank with little armour.
+    func checkFinishBehindWalls(of pill: PillInfo) throws(GoalSkip) {
+        guard Parameters.sorties.finishWeakPills else { throw .off }
+        guard isWeak(pill) else { throw GoalSkip("the pillbox is too strong") }
+        guard world.pillsCovering(pill).isEmpty else { throw GoalSkip("another pillbox covers it") }
+        guard fightOrFlight.threat == nil else { throw GoalSkip("an enemy tank is near") }
+        guard Int(stocks.shells) > pill.armorLevel else { throw GoalSkip("too few shells") }
+        guard gameState.builder != .dead else { throw GoalSkip("the builder is dead") }
+        guard stocks.trees >= Int32(2 * wallCount(for: pill)) else { throw GoalSkip("too few trees") }
+        let walls = expectedWalls(for: pill)
+        guard walls > 0 else { throw GoalSkip("no walls fit there") }
+        guard Float(stocks.armour) >= max(armourToFinish(pill, interval: PillHeatTracker.calmInterval, walls: walls),
+                                          Parameters.sorties.weakPillArmour) else {
+            throw GoalSkip("too little armour, also behind walls")
+        }
     }
 
     /// True when the tank is on an attack that finishes a weak pillbox. It

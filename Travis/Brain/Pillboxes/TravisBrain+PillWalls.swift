@@ -257,6 +257,12 @@ extension TravisBrain {
             if progress.built == 0 {
                 attack.take = nil
                 attack.spot = nil
+                if attack.countsOnWalls {
+                    pillMemory.withoutWalls.pause(pill.number, for: pillRetrySteps, at: tickCount)
+                    NSLog("[Brain] Armour too low to finish pillbox %d without walls", pill.number)
+                    state = .scanning
+                    return true
+                }
                 // A tank with the trees plans the walls once more: the
                 // builder may have waited for the tank to leave the range.
                 if !outOfTrees, attack.wallReplans < 1 {

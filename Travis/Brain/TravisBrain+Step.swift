@@ -35,6 +35,7 @@ extension TravisBrain {
             flightOverride = nil
             world.deathSpots = Array((world.deathSpots + [lastTankTile]).suffix(maxDeathSpots))
             noteDeathNearBase(at: lastTankTile)
+            noteDeathNearPills(at: lastTankTile)
             resetBrainState()
         }
         wasAlive = false

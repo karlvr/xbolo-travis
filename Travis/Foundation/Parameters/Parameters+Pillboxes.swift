@@ -151,6 +151,10 @@ final class SortieParameters {
     /// True when the tank stays near a weak pillbox and kills it before it
     /// refuels, when its armour covers the hits of the kill.
     @Parameter var finishWeakPills = true
+    /// The least armour with which the tank starts an attack on a weak pillbox,
+    /// also when it expects almost no hits. With 30 or more, the expected hits
+    /// do not count.
+    @Parameter var weakPillArmour: Float = 10
     /// The armour that the tank must keep after the hits of that kill.
     @Parameter var finishReserve: Float = 5
     /// True when the tank keeps the heading of its way out of a pillbox's range
@@ -305,6 +309,10 @@ final class PillChoiceParameters {
     /// pillbox of another player. An owner who repairs a pillbox undoes the shots
     /// on it. 0 is off.
     @Parameter var repairedPillTiles: Float = 40
+
+    /// The minutes for which the tank leaves a weak or dead pillbox alone after
+    /// it died near it, when other pillboxes cover it. 0 lets it go back at once.
+    @Parameter var deadlyPillMinutes: Float = 3
 
     // MARK: Experiments
 

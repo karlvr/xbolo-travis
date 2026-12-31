@@ -64,8 +64,8 @@ extension TravisBrain {
     /// The shells beyond the armour of a weak pillbox that the tank needs to
     /// finish it.
     var agendaShellMargin: Int { 4 }
-    /// The armour that the tank needs to finish a weak pillbox. It covers two
-    /// hits more than the armour at which the tank stops firing.
+    /// The most armour that the tank needs to start on a weak pillbox. It
+    /// covers two hits more than the armour at which the tank stops firing.
     var agendaMinArmour: Int { 30 }
     /// The starts of an entry within `agendaStartWindow` steps, without a
     /// change of the armour of its pillbox, after which the brain pauses it.
@@ -98,7 +98,7 @@ extension TravisBrain {
                                            value: agendaDeadValue * (nearer && !steals(at: cost) ? 0.5 : 1), cost: cost))
             } else if isWeak(pill) {
                 guard Int(stocks.shells) >= pill.armorLevel + agendaShellMargin,
-                      Int(stocks.armour) >= armourToAttack(pill) else {
+                      Int(stocks.armour) >= armourToAttack(pill, walls: expectedWalls(for: pill)) else {
                     needsStocks.append(pill.number)
                     continue
                 }
@@ -114,6 +114,23 @@ extension TravisBrain {
             }
         }
         return (entries.filter { $0.score > 0 }.sorted { $0.score > $1.score }, needsStocks)
+    }
+
+    /// Starts an attack that finishes the weak pillbox `pill`. A tank with less
+    /// armour than it needs without walls plans walls, and a tank with less
+    /// than `agendaMinArmour` stays until the pillbox is dead: it has the
+    /// armour for that, and not for a second sortie.
+    private func startFinish(of pill: PillInfo) {
+        let armour = Int(stocks.armour)
+        let countsOnWalls = armour < armourToAttack(pill, walls: 0)
+        startPillAttack(pill, wantsWalls: countsOnWalls)
+        if armour < agendaMinArmour, var attack = state.pillAttack {
+            NSLog("[Brain] Finishing pillbox %d (armour %d) with %d armour, %d walls expected", pill.number,
+                  pill.armorLevel, armour, expectedWalls(for: pill))
+            attack.finishing = true
+            attack.countsOnWalls = countsOnWalls
+            state = .attackingPill(attack)
+        }
     }
 
     /// Returns true when the tank races an enemy tank for a dead pillbox
@@ -137,8 +154,10 @@ extension TravisBrain {
                   entry.kind.rawValue, pill.number, pill.armorLevel, entry.value, entry.cost)
             noteRule("agenda")
             switch entry.kind {
-            case .pickUp, .finish:
+            case .pickUp:
                 startPillAttack(pill)
+            case .finish:
+                startFinish(of: pill)
             case .repair:
                 startRepairTrip(to: pill)
             }

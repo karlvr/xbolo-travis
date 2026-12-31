@@ -3299,8 +3299,52 @@ deaths a game:
 - An escape on land must give way to a retreat. Without that, a damaged tank
   died on its way out.
 - A tank that has a firing spot must still take an open lane when it can.
-- A tank that starts on a weak pillbox with 20 armour and fires down to 10 was
-  no better than one that starts with 30.
+- A tank that started on a weak pillbox with 20 armour and fired down to 10 died
+  more often. That version also had the two faults above, so it shows little
+  about the armour. The next section measures it alone.
+
+### Less armour for a weak pillbox
+
+The user's idea: the tank should go for a weak pillbox with less armour,
+above all behind walls or when the pillbox is very weak. A fixed limit of 30
+armour stood in the way.
+
+- **The armour follows the expected hits.** `armourToAttack` takes the hits that
+  the tank expects until the pillbox is dead, less the shells that the walls
+  stop. `weakPillArmour` is the least, and 30 stays the most. A pillbox that
+  others cover still needs 30, because the estimate does not count their hits.
+- **Walls to finish.** A tank out of range with too little armour for a finish in
+  the open gets walls and goes back in, instead of a drive to a base. It gives
+  up when it gets no walls (`countsOnWalls`). It does not do this with an enemy
+  tank near.
+- **No second death at the same place.** A new tank went straight back to a weak
+  pillbox that others cover, and died there up to 11 times in a game. The tank
+  now leaves it alone for `deadlyPillMinutes` after a death near it.
+
+Hits of the target on the tank for each attack, 96 games alone:
+
+| Armour of the pillbox | No hit | Without walls | Behind walls |
+|---|---|---|---|
+| 1 | 77% | 0.7 | 0.2 |
+| 2 | 61% | 0.7 | 0.3 |
+| 3 | 70% | 0.7 | 0.2 |
+| 4 | 36% | 0.8 | 0.1 |
+| 5 to 8 | 17 to 36% | 1.4 to 2.9 | 0.0 to 0.4 |
+
+| With the rules against without | Result |
+|---|---|
+| Alone, 96 games of 30 minutes: pillboxes taken | 14.7 against 14.7 |
+| Alone: deaths | 0.86 against 0.83, at most 3 in a game against 6 |
+| 128 duels of 30 minutes: bases held | −0.02 ± 0.22 |
+| 128 duels: pillboxes held | +0.02 ± 0.14 |
+| 128 duels: deaths | 676 against 707 |
+| 128 duels: builders lost a game | 1.02 against 0.77 |
+
+The play is level. The tank finishes with little armour about 1.5 times in a game
+alone, but only about once in 4 duels. The first 64 duels had 1.12 builders lost against
+0.66, and the next 64 had 0.92 against 0.88. No builder of the first 64 died during
+such a finish, so the difference is likely chance, but it needs a look in later
+duels.
 
 ## Decisions
 

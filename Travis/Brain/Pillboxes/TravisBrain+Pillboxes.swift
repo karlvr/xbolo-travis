@@ -61,6 +61,9 @@ struct PillAttack {
     var phase = Phase.approaching
     /// The walls that stop the pillbox's shells, when the attack uses them.
     var take: WallTake?
+    /// True when the armour of the tank is enough only behind walls. The
+    /// attack then ends when the tank gets none.
+    var countsOnWalls = false
     /// True after the brain planned walls for this attack, with or without
     /// a plan. A plan costs time, so it is made once.
     var wallsPlanned = false
@@ -146,6 +149,9 @@ struct PillMemory {
     /// The tiles of the pillboxes that the brain could not attack, and leaves
     /// alone for a while.
     var paused = Cooldowns<TilePos>()
+    /// The numbers of the pillboxes for which the brain found no walls a short
+    /// time ago.
+    var withoutWalls = Cooldowns<Int>()
     /// The way to get a firing spot for each pillbox, and the step count at
     /// which the brain found it. Nil means that the brain found no way.
     var attackWays: [Int: (tick: Int, way: PillAttackWay?)] = [:]
@@ -248,17 +254,42 @@ extension TravisBrain {
     /// attack.
     var pillAttackArmourMargin: Int { 10 }
 
-    /// Returns the armour with which the tank starts an attack on `pill`. A
-    /// weak pillbox takes a few shells, so the tank goes with less.
-    func armourToAttack(_ pill: PillInfo) -> Int {
-        return Parameters.goals.agenda && isWeak(pill) ? agendaMinArmour : pillAttackMinArmour
+    /// Returns the armour with which the tank starts an attack on `pill` from
+    /// behind `walls` walls. For a weak pillbox, the armour covers the hits
+    /// that the tank expects until the pillbox is dead: few for a very weak
+    /// one, and fewer behind walls.
+    func armourToAttack(_ pill: PillInfo, walls: Int) -> Int {
+        guard Parameters.goals.agenda, isWeak(pill) else { return pillAttackMinArmour }
+        // The estimate counts only the hits of `pill` itself.
+        guard world.pillsCovering(pill).isEmpty else { return agendaMinArmour }
+        let needed = armourToFinish(pill, interval: pillHeat.fireInterval(of: pill.number), walls: walls)
+        return min(agendaMinArmour, Int(max(needed, Parameters.sorties.weakPillArmour).rounded(.up)))
+    }
+
+    /// The tiles from a pillbox within which the death of the tank counts as a
+    /// death at that pillbox.
+    var deadlyPillDistance: Float { 12 }
+
+    /// Notes a death of the tank at `tile`. The tank leaves the weak and dead
+    /// pillboxes near it alone for `Parameters.pillChoice.deadlyPillMinutes`,
+    /// when other pillboxes cover them: a new tank would die there again.
+    func noteDeathNearPills(at tile: TilePos) {
+        let minutes = Parameters.pillChoice.deadlyPillMinutes
+        guard minutes > 0 else { return }
+        for pill in world.pills where pill.armorLevel <= agendaWeakArmour && pill.ownership != .friendly
+            && pill.pos.floatDistance(to: tile) <= deadlyPillDistance && !world.pillsCovering(pill).isEmpty {
+            NSLog("[Brain] The tank died near pillbox %d (armour %d), which others cover — leaving it alone for %.0f minutes",
+                  pill.number, pill.armorLevel, minutes)
+            pillMemory.paused.extend(pill.pos, for: Int(minutes * 60) * kTicksPerSec, at: tickCount)
+        }
     }
 
     /// Returns the armour at which the tank gives up its way in to `pill`. It
     /// is `pillAttackArmourMargin` less than a sortie starts with, so an attack
     /// that can start does not end at once.
     func armourToGiveUp(_ attack: PillAttack, on pill: PillInfo) -> Int {
-        let start = attack.returns == 0 ? armourToAttack(pill)
+        let walls = attack.take?.walls.count ?? (attack.wallsPlanned ? 0 : expectedWalls(for: pill))
+        let start = attack.returns == 0 ? armourToAttack(pill, walls: walls)
             : attack.finishing ? 10
             : Int(Parameters.sorties.burstRetryArmour)
         return start - pillAttackArmourMargin
@@ -302,7 +333,7 @@ extension TravisBrain {
         if case .approaching = attack.phase, attack.take == nil, Parameters.pillChoice.shooterFirst,
            let other = world.pillsThreatening(tankTile).first(where: {
                $0.number != pill.number && $0.ownership == .hostile && $0.armorLevel > 0 && $0.armorLevel <= pill.armorLevel
-               && Int(stocks.armour) >= armourToAttack($0)
+               && Int(stocks.armour) >= armourToAttack($0, walls: 0)
            }) {
             NSLog("[Brain] Pillbox %d covers the way to pillbox %d — taking it first", other.number, pill.number)
             startPillAttack(other)
@@ -476,6 +507,27 @@ extension TravisBrain {
             attack.wallsPlanned = false
             route.restart()
             return
+        }
+        if !otherPillFires, attack.returns < finishReturnsLimit,
+           !canFinish(pill, interval: PillHeatTracker.calmInterval) {
+            do throws(GoalSkip) {
+                try checkFinishBehindWalls(of: pill)
+                NSLog("[Brain] Walls to finish pillbox %d (armour %d) with %d armour", pill.number, pill.armorLevel,
+                      stocks.armour)
+                attack.returns += 1
+                attack.take = nil
+                attack.spot = nil
+                attack.wallsPlanned = false
+                attack.wantsWalls = true
+                attack.countsOnWalls = true
+                attack.finishing = true
+                attack.endedWithBurst = false
+                route.restart()
+                return
+            } catch {
+                NSLog("[Brain] No finish behind walls of pillbox %d (armour %d) with %d armour, %d trees: %@", pill.number,
+                      pill.armorLevel, stocks.armour, stocks.trees, error.reason)
+            }
         }
         if !otherPillFires, attack.returns < finishReturnsLimit,
            canFinish(pill, interval: PillHeatTracker.calmInterval) {
@@ -678,7 +730,7 @@ extension TravisBrain {
         // free to fire from: walls can shut those pillboxes out.
         // When the tank has too few trees for the walls, it gets them first.
         let needsWalls = !attack.wallsPlanned && attack.spot == nil && gameState.builder != .dead
-            && !skipsWallsOnOpenLane(to: pill)
+            && (attack.countsOnWalls || !skipsWallsOnOpenLane(to: pill))
             && !opensWithoutWalls(attack, pill: pill)
             && (attack.wantsWalls || wantsWallTake(pill: pill, ignoringTrees: true)
                 || attackSpot(for: pill, near: tankTile).map { hasSlowWayOut(from: $0.tile, pill: pill) } ?? true)
@@ -712,6 +764,14 @@ extension TravisBrain {
         if attack.take == nil, attack.spot == nil {
             let reason = reasonForNoWalls(attack, needsWalls: needsWalls)
             NSLog("[Brain] No walls for pillbox %d: %@", pill.number, reason)
+            if needsWalls, attack.wallsPlanned {
+                pillMemory.withoutWalls.pause(pill.number, for: pillRetrySteps, at: tickCount)
+            }
+            if attack.countsOnWalls {
+                NSLog("[Brain] Armour too low to finish pillbox %d without walls", pill.number)
+                state = .scanning
+                return true
+            }
         }
         if let take = attack.take, attack.spot == nil {
             NSLog("[Brain] Walls for pillbox %d%@: %d, and %d against other pillboxes, firing from (%d, %d)",
