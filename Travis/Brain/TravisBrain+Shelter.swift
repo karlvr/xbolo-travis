@@ -135,8 +135,7 @@ extension TravisBrain {
         noteRule("shelter")
         shelterWork.plan = plan
         refuel.base = base
-        route.path = nil
-        route.replanCounter = replanInterval
+        route.restart()
         state = .retreatingToRefuel
         return true
     }
@@ -175,7 +174,7 @@ extension TravisBrain {
             return true
         }
         guard tankTile == plan.stage || plan.orders > 0 else {
-            if route.replanCounter >= replanInterval || route.path == nil {
+            if route.needsPlan {
                 planPathToTarget(from: tankTile, to: plan.stage)
             }
             if let path = route.path, !path.isEmpty {

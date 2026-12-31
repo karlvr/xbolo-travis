@@ -235,8 +235,7 @@ extension TravisBrain {
                 return
             }
             refuel.base = base
-            route.path = nil
-            route.replanCounter = replanInterval
+            route.restart()
             state = tankTile == base.pos ? .refueling : .retreatingToRefuel
         case "trees":
             let forests = treeStockForests(near: tankTile, within: forcedTreeTripTiles)

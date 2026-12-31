@@ -154,8 +154,124 @@ extension TravisBrain {
     /// them now. A place that the tank revisits is done when it is in view.
     func exploreTargetIsDone(_ target: TilePos) -> Bool {
         if exploration.isRevisit {
-            return (exploration.memory.ticksSinceSeen(target, at: tickCount) ?? Int.max) < replanInterval
+            return (exploration.memory.ticksSinceSeen(target, at: tickCount) ?? Int.max) < Route.planInterval
         }
         return world.unknownTileCounter().unknown(around: target, radius: viewRadius) < minExploreGain
+    }
+
+    func handleExploring(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+        if needsShellsFirst(tankTile: tankTile) {
+            NSLog("[Brain] Out of shells — refuelling before exploring")
+            exploration.target = nil
+            state = .scanning
+            return
+        }
+        // Check if a base target has appeared while exploring
+        if let target = pickTargetBase(tankTile: tankTile) {
+            baseAttack.target = target
+            planPathToTarget(from: tankTile, to: target.pos, breakWalls: true)
+            state = .navigatingToBase
+            return
+        }
+
+        // Check if we can already see the explore target chunk (no need to walk right up to it)
+        if let target = exploration.target {
+            if exploreTargetIsDone(target) {
+                // We can see it from here — pick a new target
+                exploration.target = nil
+                exploration.failCount = 0
+            }
+        }
+
+        if exploration.target == nil {
+            if hasUnseenTargetsToFind, let target = pickExploreTarget(tankTile: tankTile) {
+                exploration.target = target
+                exploration.isRevisit = false
+                exploration.failCount = 0
+                NSLog("[Brain] Explore target: (%d, %d)", target.x, target.y)
+                if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploration.byBoat) {
+                    // Can't reach this place — note its chunk and try another
+                    exploration.memory.noteFailure(of: chunkFor(target), at: tickCount)
+                    exploration.target = nil
+                    return
+                }
+            } else if hasUnseenTargetsToFind {
+                // Every place is explored or unreachable. A round on foot is
+                // followed by a round with a boat, which may reach more. After
+                // that round, the tank stops looking for unseen targets.
+                if exploration.byBoat {
+                    NSLog("[Brain] The reachable map has been seen — no more exploring for unseen targets")
+                    exploration.reachableMapSeen = true
+                } else {
+                    NSLog("[Brain] Nothing more to explore on foot — exploring with a boat")
+                    exploration.byBoat = true
+                    exploration.memory.forgetFailures()
+                }
+                state = .scanning
+                return
+            } else if mayRevisit(tankTile: tankTile), let target = pickRevisitTarget(tankTile: tankTile) {
+                exploration.target = target
+                exploration.isRevisit = true
+                exploration.failCount = 0
+                // The brain chooses its goal again each second, so the same
+                // revisit starts again and again: it logs only a new place.
+                if exploration.lastLoggedRevisit != target {
+                    NSLog("[Brain] Revisiting (%d, %d), not seen for %d seconds", target.x, target.y,
+                          (exploration.memory.ticksSinceSeen(target, at: tickCount) ?? 0) / kTicksPerSec)
+                    exploration.lastLoggedRevisit = target
+                }
+                if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploration.byBoat) {
+                    exploration.memory.noteFailure(of: chunkFor(target), at: tickCount)
+                    exploration.target = nil
+                    exploration.isRevisit = false
+                    return
+                }
+            } else {
+                state = .scanning
+                return
+            }
+        }
+
+        // A visit to a place that the tank has not seen for a long time has
+        // the lowest priority: the brain chooses its goal again each second.
+        if exploration.isRevisit && route.planIsOld {
+            exploration.target = nil
+            exploration.isRevisit = false
+            state = .scanning
+            return
+        }
+
+        // Replan periodically
+        if route.planIsOld, let target = exploration.target {
+            // Also re-check for bases each replan
+            if let base = pickTargetBase(tankTile: tankTile) {
+                baseAttack.target = base
+                planPathToTarget(from: tankTile, to: base.pos, breakWalls: true)
+                state = .navigatingToBase
+                return
+            }
+            if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploration.byBoat) {
+                exploration.failCount += 1
+            }
+        }
+
+        // Follow the path
+        if let path = route.path, !path.isEmpty {
+            followPathBreakingWalls(path, cmd: cmd, gameState: gameState, tolerance: SteeringController.travelTolerance)
+        } else {
+            // Can't reach explore target — wait for replan. exploreFailCount
+            // is incremented in planPathToTarget when pathfinding fails.
+            cmd.decelerate = true
+            if exploration.failCount >= maxExploreFailures {
+                // Mark this chunk as explored (even though we couldn't reach it)
+                // so we don't keep trying
+                if let target = exploration.target {
+                    exploration.memory.noteFailure(of: chunkFor(target), at: tickCount)
+                }
+                exploration.target = nil
+                exploration.isRevisit = false
+                exploration.failCount = 0
+            }
+        }
     }
 }

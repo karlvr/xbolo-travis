@@ -297,8 +297,7 @@ extension TravisBrain {
             }
             trip.forest = next
             treeSupply.trip = trip
-            route.path = nil
-            route.replanCounter = replanInterval
+            route.restart()
         }
         if distance(trip.forest.vec2f, gameState.tankposition) <= treeTripStopDistance {
             cmd.decelerate = true
@@ -312,7 +311,7 @@ extension TravisBrain {
             }
             return
         }
-        if route.replanCounter >= replanInterval || route.path == nil {
+        if route.needsPlan {
             if !planPathToTarget(from: tankTile, to: trip.forest) {
                 groundWork.failedRoads.insert(trip.forest)
                 return
@@ -334,8 +333,7 @@ extension TravisBrain {
             treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
         }
         treeSupply.trip = nil
-        route.path = nil
-        route.replanCounter = replanInterval
+        route.restart()
         state = trip.resumesPillAttack && pillAttack != nil ? .attackingPill : .scanning
     }
 }

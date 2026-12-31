@@ -350,7 +350,7 @@ extension TravisBrain {
                 return
             }
             landingWork?.waiting = false
-            if route.replanCounter >= replanInterval || route.path == nil {
+            if route.needsPlan {
                 guard planPathToTarget(from: tankTile, to: work.tile, breakWalls: true, wallShells: 1) else {
                     endLandingWork()
                     return
@@ -368,7 +368,7 @@ extension TravisBrain {
                 // tile is close and the wall is in its shot.
                 if let firing = work.firingTile, work.shotTick == nil,
                    !(inShot && firing.floatDistance(to: tankTile) <= 1.5) {
-                    if route.replanCounter >= replanInterval || route.path == nil {
+                    if route.needsPlan {
                         guard planPathToTarget(from: tankTile, to: firing) else {
                             fortWork.failedPlacements.insert(work.tile)
                             endLandingWork()
@@ -416,7 +416,7 @@ extension TravisBrain {
                 && world.shellPathIsClear(from: gameState.tankposition, to: work.tile)
             if let firing = work.firingTile, work.shotTick == nil,
                !(inShot && firing.floatDistance(to: tankTile) <= 1.5) {
-                if route.replanCounter >= replanInterval || route.path == nil {
+                if route.needsPlan {
                     guard planPathToTarget(from: tankTile, to: firing) else {
                         landings.blockers[work.tile] = nil
                         endLandingWork()
@@ -468,7 +468,7 @@ extension TravisBrain {
                 }
                 return
             }
-            if route.replanCounter >= replanInterval || route.path == nil {
+            if route.needsPlan {
                 guard planPathToTarget(from: tankTile, to: work.tile, breakWalls: false) else {
                     endLandingWork()
                     return

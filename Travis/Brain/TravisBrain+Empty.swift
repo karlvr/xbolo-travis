@@ -44,8 +44,7 @@ extension TravisBrain {
                         base: base)
         noteRule("emptyRefuel")
         refuel.base = base
-        route.path = nil
-        route.replanCounter = replanInterval
+        route.restart()
         state = .retreatingToRefuel
         return true
     }

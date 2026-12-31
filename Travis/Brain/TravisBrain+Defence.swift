@@ -286,7 +286,7 @@ extension TravisBrain {
                                cmd: cmd)
             return
         }
-        if route.replanCounter >= replanInterval || route.path == nil {
+        if route.needsPlan {
             guard planPathToTarget(from: tankTile, to: current.stand) else {
                 NSLog("[Brain] No path to (%d, %d) for the defence", current.stand.x, current.stand.y)
                 endDefence()

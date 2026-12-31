@@ -209,7 +209,7 @@ extension TravisBrain {
                 endBuilderShot(pause: builderShotPauseTicks)
                 return
             }
-            if route.path == nil || route.replanCounter >= replanInterval || route.path?.waypoints.last != builderTile {
+            if route.needsPlan || route.path?.waypoints.last != builderTile {
                 guard planPathToTarget(from: tankTile, to: builderTile, breakWalls: false) else {
                     endBuilderShot(pause: builderShotShortPauseTicks)
                     return

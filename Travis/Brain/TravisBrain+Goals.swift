@@ -83,7 +83,7 @@ extension TravisBrain {
     /// Sends the tank to refuel, or to put pillboxes down, at `base`.
     func startRefuel(at base: BaseInfo, tankTile: TilePos) {
         refuel.base = base
-        route.replanCounter = replanInterval
+        route.planSoon()
         state = tankTile == base.pos ? .refueling : .retreatingToRefuel
     }
 
@@ -154,8 +154,7 @@ extension TravisBrain {
         repairs.lastTrips[pill.number] = tickCount
         noteRule("repairTrip")
         repairs.trip = (pill.number, tickCount)
-        route.path = nil
-        route.replanCounter = replanInterval
+        route.restart()
         state = .repairingPill
         return true
     }
@@ -173,8 +172,7 @@ extension TravisBrain {
               plan.target ?? -1, plan.target.flatMap { world.pill(number: $0)?.owner } ?? -1, plan.spot.x, plan.spot.y, plan.base.x, plan.base.y)
         noteRule("spike")
         spikes.plan = plan
-        route.path = nil
-        route.replanCounter = replanInterval
+        route.restart()
         state = .spiking
         return true
     }
@@ -418,5 +416,55 @@ extension TravisBrain {
         noteRule("park")
         park(cmd: scan.cmd, gameState: scan.gameState, tankTile: scan.tankTile)
         return true
+    }
+
+    func handleScanning(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
+        // Don't stand still while deciding — if we're in danger, keep moving.
+        // If we're on a friendly base, decelerate (refuel while thinking).
+        let onFriendlyBase = world.base(at: tankTile)?.ownership == .friendly
+        let inDanger = !world.pillsThreatening(tankTile).isEmpty
+
+        if onFriendlyBase {
+            cmd.decelerate = true  // Park on base to refuel
+            // A tank that waits on its base sets off the moat mines there.
+            if let base = world.base(at: tankTile), !inDanger {
+                shootMoatMine(near: base, cmd: cmd, gameState: gameState, tankTile: tankTile)
+                if fortWork.moat.shot != nil { return }
+            }
+        } else if inDanger {
+            cmd.accelerate = true  // Keep moving — don't be a sitting duck
+        }
+
+        if let weak = PlayStyle.current.stolenPillArmour {
+            handleThiefScanning(weak: weak, cmd: cmd, gameState: gameState, tankTile: tankTile)
+            return
+        }
+
+        // A tank on a friendly base with stocks, such as a base that it just
+        // took, fills up before it drives on: the base is under the tank. A
+        // tank that stops in the range of a pillbox takes its fire.
+        if TakeParameters.active.topUpOnBase > 0, let base = world.base(at: tankTile), base.ownership == .friendly,
+           world.pillsInRange(base.pos).isEmpty,
+           refuel.lastTopUp.map({ $0.base != base.number || tickCount - $0.tick > topUpRepeatSteps }) ?? true {
+            let baseStocks = stocksOf(base, at: gameTick)
+            let lacksShells = Float(stocks.shells) < topUpBelow && baseStocks.shells >= topUpBaseMinimum
+            let lacksArmour = Float(stocks.armour) < topUpBelow && baseStocks.armour >= topUpBaseMinimum
+            if lacksShells || lacksArmour {
+                NSLog("[Brain] Filling up on the base at (%d, %d): %d armour and %d shells", base.pos.x, base.pos.y,
+                      stocks.armour, stocks.shells)
+                refuel.lastTopUp = (base.number, tickCount)
+                noteRule("topUp")
+                refuel.base = base
+                state = .refueling
+                return
+            }
+        }
+
+        updatePhase(tankTile: tankTile)
+        // Dead, weak and damaged pillboxes come before the other goals.
+        if startAgendaGoal(tankTile: tankTile, gameState: gameState) { return }
+
+        startGoal(for: GoalScan(cmd: cmd, gameState: gameState, tankTile: tankTile,
+                                target: pickTargetBase(tankTile: tankTile)))
     }
 }

@@ -57,8 +57,7 @@ extension TravisBrain {
         boat.neededUntil = 0
         boat.site = site
         boat.startTick = tickCount
-        route.path = nil
-        route.replanCounter = replanInterval
+        route.restart()
         state = .buildingBoat
     }
 
@@ -84,7 +83,7 @@ extension TravisBrain {
             return
         }
         if tankTile != site.stand {
-            if route.replanCounter >= replanInterval || route.path == nil {
+            if route.needsPlan {
                 planPathToTarget(from: tankTile, to: site.stand, breakWalls: true, allowBoats: false)
             }
             if let path = route.path, !path.isEmpty {

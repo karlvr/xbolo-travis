@@ -355,7 +355,7 @@ extension TravisBrain {
 
     private func endAngeringPill() {
         fortWork.angryPill = nil
-        route.replanCounter = replanInterval
+        route.planSoon()
         state = .scanning
     }
 }

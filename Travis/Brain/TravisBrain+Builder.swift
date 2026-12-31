@@ -709,7 +709,7 @@ extension TravisBrain {
             applySteeringToCmd(steering.steerToward(target: builder, gameState: gameState, stopAtTarget: true), cmd: cmd)
             return
         }
-        if route.replanCounter >= replanInterval || route.path == nil {
+        if route.needsPlan {
             if !planPathToTarget(from: tankTile, to: builderTile) {
                 pauseBuilderFetch()
                 state = .scanning

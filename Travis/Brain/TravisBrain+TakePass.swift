@@ -189,7 +189,7 @@ extension TravisBrain {
             return true
         }
         let tankTile = TilePos(x: Int(tank.x), y: Int(tank.y))
-        if attack.passWait == nil || route.replanCounter >= replanInterval || route.path == nil {
+        if attack.passWait == nil || route.needsPlan {
             guard let wait = takeLaneWait(for: pill, near: tank),
                   planPathToTarget(from: tankTile, to: wait) else {
                 attack.passWait = nil

@@ -103,8 +103,7 @@ extension TravisBrain {
             state = .gettingTrees
             return true
         }
-        route.path = nil
-        route.replanCounter = replanInterval
+        route.restart()
         return false
     }
 

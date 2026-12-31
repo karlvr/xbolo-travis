@@ -328,4 +328,15 @@ extension TravisBrain {
         return nil
     }
 
+
+    /// Logs the tile when the tank drives on slow ground that its path does
+    /// not cross, once for each tile: the steering left the path there.
+    func noteSlowGroundOffPath(gameState: GSRobotGameState, tankTile: TilePos) {
+        guard tankTile != lastSlowTile, gameState.tankhasboat == 0, world.tankSpeed(on: tankTile) < kGrassMaxSpeed,
+              let path = route.path, !path.waypoints.contains(tankTile) else { return }
+        lastSlowTile = tankTile
+        let nearest = path.waypoints.min { $0.distance(to: tankTile) < $1.distance(to: tankTile) }
+        NSLog("[Brain] Off the path on slow ground at (%d, %d) in the state %@, the nearest waypoint (%d, %d)",
+              tankTile.x, tankTile.y, "\(state)", nearest?.x ?? -1, nearest?.y ?? -1)
+    }
 }

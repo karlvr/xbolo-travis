@@ -234,8 +234,7 @@ extension TravisBrain {
               plan.base.x, plan.base.y)
         noteRule("forwardPill")
         spikes.plan = plan
-        route.path = nil
-        route.replanCounter = replanInterval
+        route.restart()
         state = .spiking
         return true
     }

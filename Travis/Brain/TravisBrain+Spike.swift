@@ -178,7 +178,7 @@ extension TravisBrain {
             cmd.decelerate = true
             return
         }
-        if route.replanCounter >= replanInterval || route.path == nil {
+        if route.needsPlan {
             guard planPathToTarget(from: tankTile, to: plan.stand, breakWalls: false) else {
                 spikes.failedSpots[plan.spot] = tickCount + spikeRetrySteps
                 endSpike()

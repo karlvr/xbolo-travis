@@ -72,8 +72,7 @@ extension TravisBrain {
                       closeEnemy ? "an enemy tank is near" : (quiet ? "no enemy tank near" : "the time is over"))
                 hiding.spot = nil
                 hiding.blockedUntil = tickCount + hidingPauseSteps
-                route.path = nil
-                route.replanCounter = replanInterval
+                route.restart()
                 return false
             }
             if tankTile == spot.tile && gameState.tankspeed < 0.3 {
@@ -83,7 +82,7 @@ extension TravisBrain {
                 return true
             }
             hiding.spot = spot
-            if route.replanCounter >= replanInterval || route.path == nil {
+            if route.needsPlan {
                 if !planPathToTarget(from: tankTile, to: spot.tile, avoidingTanks: true) {
                     hiding.spot = nil
                     hiding.blockedUntil = tickCount + hidingPauseSteps
@@ -106,8 +105,7 @@ extension TravisBrain {
         NSLog("[Brain] Hiding in the forest at (%d, %d) from the enemy tank with %d armour, the base is %.0f tiles away",
               tile.x, tile.y, gameState.tankarmor, fightOrFlight.baseTiles ?? -1)
         hiding.spot = HidingSpot(tile: tile, startTick: tickCount, arrivedTick: nil, lastEnemyTick: tickCount)
-        route.path = nil
-        route.replanCounter = replanInterval
+        route.restart()
         return true
     }
 }

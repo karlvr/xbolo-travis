@@ -128,8 +128,7 @@ extension TravisBrain {
             case .repair:
                 repairs.lastTrips[pill.number] = tickCount
                 repairs.trip = (pill.number, tickCount)
-                route.path = nil
-                route.replanCounter = replanInterval
+                route.restart()
                 state = .repairingPill
             }
             return true
