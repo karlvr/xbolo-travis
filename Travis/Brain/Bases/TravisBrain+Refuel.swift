@@ -38,6 +38,8 @@ struct RefuelMemory {
 
 extension TravisBrain {
 
+    /// The stocks of a neutral base, which is full until a tank takes it.
+    var neutralBaseStocks: StockAmounts { StockAmounts(armour: 90, shells: 90, mines: 90) }
     /// The stocks that the brain assumes for a friendly base whose stocks it
     /// never saw.
     var unseenBaseStocks: StockAmounts {
@@ -87,7 +89,8 @@ extension TravisBrain {
 
     /// Returns the estimated stocks of `base` at `tick`.
     func stocksOf(_ base: BaseInfo, at tick: Int32) -> StockAmounts {
-        return friendlyStocks.estimate(of: base.number, at: tick) ?? unseenBaseStocks
+        if let estimate = friendlyStocks.estimate(of: base.number, at: tick) { return estimate }
+        return world.base(at: base.pos)?.ownership == .neutral ? neutralBaseStocks : unseenBaseStocks
     }
 
     /// Returns the safe friendly bases, the cheapest first. The cost of a

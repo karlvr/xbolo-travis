@@ -9,6 +9,11 @@ import Foundation
 
 /// The supply of trees, and the forest that the builder cuts.
 final class TreeParameters {
+    /// Below this number of trees, a tank that passes forest stops there, and the
+    /// builder gets trees up to `forestStopFill`. 0 never stops.
+    @Parameter var forestStopTrees: Float = 16
+    /// The trees with which the tank drives on after a stop at forest.
+    @Parameter var forestStopFill: Float = 28
     /// True when the builder gets trees on the way to a pillbox.
     @Parameter var treesInAttacks = true
     /// True when a trip for trees for the walls of a pillbox attack may go to
@@ -124,6 +129,12 @@ final class RoadParameters {
     /// builder can lay road on it: the tank has the trees, or forest is near to
     /// get them on the way. The tank then does not drive far round water.
     @Parameter var bridgePaths = true
+    /// True when the builder lays the roads of the path on every drive, also on
+    /// one that does not shoot walls.
+    @Parameter var roadsOnAllDrives = true
+    /// True when a tank in river water without a boat gets a road under it, and
+    /// does not wait in the water when it cannot.
+    @Parameter var leaveWater = true
     /// Above 0, the builder lays road before an attack on the slow and river tiles
     /// of the way out, up to this many tiles behind the firing spot: on the line
     /// away from the pillbox, where its shells push the tank, and on the two dodge

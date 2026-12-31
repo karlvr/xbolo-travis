@@ -229,6 +229,12 @@ extension TravisBrain {
         return room(1) >= room(-1) ? 1 : -1
     }
 
+    /// The half tiles ahead in which the way out looks at the ground.
+    var wayOutSteps: Int { 6 }
+    /// The share of a way out over fast ground that a kept heading still
+    /// needs. Below it, the tank looks for a better way.
+    var keptWayOutShare: Float { 0.6 }
+
     /// Turns the tank away from `pill` while it accelerates. A pillbox aims
     /// where a tank at its present velocity will be, so the shells miss a
     /// tank that turns and speeds up. A tank that drives straight away at
@@ -246,35 +252,38 @@ extension TravisBrain {
         // Slow ground, such as swamp, counts only with `fastWayOut` off: a
         // slow tank stays long in the fire.
         let fastOnly = Parameters.sorties.fastWayOut
-        func clearance(_ heading: Float) -> Int {
-            var steps = 0
-            for step in 1...6 {
+        // The ground of a way out: the sum over 3 tiles, 1 for each half tile
+        // of fast ground, less for forest, which hides the tank and stops
+        // shells, and little for other slow ground. Water and walls end it.
+        func ground(_ heading: Float) -> Float {
+            var sum: Float = 0
+            for step in 1...wayOutSteps {
                 let reach = Float(step) * 0.5
                 let p = Vec2f(x: gameState.tankposition.x + cosf(heading) * reach,
                               y: gameState.tankposition.y - sinf(heading) * reach)
                 let tile = tilePosFromVec2f(p)
                 guard world.tankSpeed(on: tile) > 0, !world.isWaterTile(at: tile) else { break }
-                if fastOnly, tile != tilePosFromVec2f(gameState.tankposition),
-                   world.tankSpeed(on: tile) < kGrassMaxSpeed { break }
-                steps += 1
+                sum += !fastOnly || world.tankSpeed(on: tile) >= kGrassMaxSpeed ? 1
+                    : world.isForestTile(at: tile) ? 0.7 : 0.2
             }
-            return steps
+            return sum
         }
+        let best = Float(wayOutSteps)
         var target = away + side * base * Float.pi / 180
-        var bestClearance = -1
         var offsets = [base, -base, base + 20, -base - 20, base + 40, -base - 40, base + 60, base + 80, base + 100]
         // On a lane of road, the tank leaves straight along it.
         if world.tile(at: tilePosFromVec2f(gameState.tankposition)) == .roadTile {
             offsets.insert(0, at: 0)
         }
-        if Parameters.sorties.keepWayOut, let held = cease.heading, clearance(held) >= 2 {
+        if Parameters.sorties.keepWayOut, let held = cease.heading, ground(held) >= best * keptWayOutShare {
             target = held
         } else {
+            var bestGround: Float = -1
             for offset in offsets {
                 let heading = away + side * offset * Float.pi / 180
-                let c = clearance(heading)
-                if c == 6 { target = heading; break }
-                if c > bestClearance { bestClearance = c; target = heading }
+                let sum = ground(heading)
+                if sum > bestGround + 0.1 { bestGround = sum; target = heading }
+                if sum >= best { break }
             }
             cease.heading = target
         }
@@ -284,6 +293,25 @@ extension TravisBrain {
         } else if diff < -0.05 {
             cmd.right = true
         }
-        cmd.accelerate = true
+        if turnsOffFastGround(diff: diff) {
+            cmd.decelerate = true
+        } else {
+            cmd.accelerate = true
+        }
+    }
+
+    /// The angle in radians to its way out below which a tank drives on.
+    var wayOutTurnAngle: Float { 0.5 }
+    /// The distance in tiles ahead of the tank at which slow ground makes it
+    /// turn on the spot.
+    var wayOutLookAhead: Float { 0.8 }
+
+    /// Returns true when the tank still turns by `diff` to its way out, stands
+    /// on fast ground and would drive onto slow ground or water now.
+    private func turnsOffFastGround(diff: Float) -> Bool {
+        guard Parameters.sorties.turnOnFastGround, abs(diff) > wayOutTurnAngle,
+              world.tankSpeed(on: tankTile) >= kGrassMaxSpeed else { return false }
+        let ahead = tilePosFromVec2f(pointAhead(tiles: wayOutLookAhead))
+        return world.isWaterTile(at: ahead) || world.tankSpeed(on: ahead) < kGrassMaxSpeed
     }
 }

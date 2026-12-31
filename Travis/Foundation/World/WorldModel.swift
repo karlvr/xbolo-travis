@@ -26,6 +26,22 @@ class WorldModel {
     /// a base to refuel: a river road may then use the last trees. The
     /// owner of the world model sets it before each update.
     var urgentCrossing = false
+    /// True when the tank can replace the shells that it spends on walls soon.
+    /// The owner of the world model sets it before each update.
+    var shellsArePlentiful = false
+    /// The conditions under which the tank wades through rivers, or nil when its
+    /// stocks matter more than its way.
+    var wading: Wading?
+
+    /// What makes a river tile unsafe for a tank that wades through it.
+    struct Wading {
+        /// The numbers of the pillboxes that fire fast: a wall does not stop
+        /// their shells for as long as the tank needs in the water.
+        let hotPills: Set<Int>
+        /// The distance in tiles from an enemy tank within which the tank does
+        /// not wade.
+        let enemyDistance: Float
+    }
     /// True when the tank has the shells to shoot mines on its path.
     private(set) var canClearMines: Bool = false
     /// The tanks of players who are not allies, that the player sees now.

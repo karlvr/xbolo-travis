@@ -102,6 +102,9 @@ extension TravisBrain {
             }
             refuel.offBaseSince = nil
 
+            // A neutral base becomes friendly as soon as the tank stands on it.
+            if world.base(at: base.pos)?.ownership == .neutral { return }
+
             // Check if base is still friendly
             if world.base(at: base.pos)?.ownership != .friendly {
                 // Base was captured from us!

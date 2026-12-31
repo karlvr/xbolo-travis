@@ -428,8 +428,7 @@ extension TravisBrain {
            !(inShot && firing.floatDistance(to: tankTile) <= 1.5) {
             if route.needsPlan, !planPathToTarget(from: tankTile, to: firing) { return false }
             if let path = route.path, !path.isEmpty {
-                applySteeringToCmd(steering.followPath(path, gameState: gameState,
-                                                       tolerance: SteeringController.exactPath), cmd: cmd)
+                followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.exactPath)
             }
             return true
         }
@@ -478,8 +477,7 @@ extension TravisBrain {
             }
         }
         if let path = route.path, !path.isEmpty {
-            applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance),
-                               cmd: cmd)
+            followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.travelTolerance)
         }
     }
 

@@ -517,7 +517,7 @@ extension WorldModel {
                       roadBehind ? hasRoomBehindWithRoads(spot, awayFrom: pill.pos) : hasRoomBehind(spot, awayFrom: pill.pos)
                 else { continue }
                 let riverBehind = roadBehind ? riverTilesBehind(spot, awayFrom: pill.pos) : []
-                let covering = pillsThreatening(spot).filter { $0.number != pill.number }
+                let covering = pillsFiring(onSpot: spot).filter { $0.number != pill.number }
                 guard covering.count <= maxCovers else { continue }
                 let centre = spot.vec2f
                 let candidates = pillShotTiles(from: pill.pos, to: centre, maxDistance: cutForest ? 5 : 3.6)

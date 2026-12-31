@@ -41,6 +41,7 @@ extension WorldModel {
                 // every 15 ticks (0.3s). Treat as near-impassable so the
                 // pathfinder strongly avoids it. A builder that lays road on
                 // it makes it a road tile, after a wait.
+                if isSafeToWade(at: pos) { return Self.wadedRiverCost }
                 return canBridgeRivers ? Self.bridgedRiverCost : 20.0
             case .boatTile:
                 // Boat pickup! Make this attractive — slightly cheaper than road
@@ -61,6 +62,26 @@ extension WorldModel {
         case .impassable: return nil
         case .unknown: return 3.0  // Moderate cost — encourage exploration
         }
+    }
+
+    /// The cost of a river tile that counts only the time in it: the tank is 4
+    /// times slower there than on grass.
+    static let wadedRiverCost: Float = 5.5
+
+    /// Returns true when the tank wades through rivers (`wading`) and is safe on
+    /// the river tile `pos`: no enemy tank is near it, and each hostile pillbox
+    /// in range of it is calm and has a wall or a pillbox in its line of fire.
+    func isSafeToWade(at pos: TilePos) -> Bool {
+        guard let wading else { return false }
+        return !enemyTanks.contains { distance($0.position, pos.vec2f) < wading.enemyDistance }
+            && pillsInRange(pos).allSatisfy { pill in
+                // Forest does not count: one shell clears it.
+                !wading.hotPills.contains(pill.number)
+                    && pillShotTiles(from: pill.pos, to: pos.vec2f, maxDistance: distance(pill.pos.vec2f, pos.vec2f) - 0.4)
+                        .contains { tile in
+                            isWall(at: tile) || pills.contains { $0.pos == tile && $0.ownership == .friendly && $0.armorLevel > 0 }
+                        }
+            }
     }
 
     /// Extra cost for tiles adjacent to slower or impassable terrain.
@@ -105,14 +126,15 @@ extension WorldModel {
     /// wall takes 5 shells, a damaged wall 1 to 4, at 13 ticks for each; a
     /// tile of road takes 16 ticks. The rubble is slow.
     /// A wall in the range of a live hostile pillbox is cover, and the tank
-    /// stands still while it shoots, so such a wall gives nil.
+    /// stands still while it shoots, so such a wall gives nil. While
+    /// `shellsArePlentiful`, a wall costs only the time for it.
     func wallBreakCost(at pos: TilePos) -> Float? {
         guard pillsThreatening(pos).isEmpty else { return nil }
         switch tile(at: pos) {
         case .wallTile:
-            return 12.0
+            return shellsArePlentiful ? 8.0 : 12.0
         case .damagedWallTile:
-            return 9.0
+            return shellsArePlentiful ? 7.0 : 9.0
         default:
             return nil
         }

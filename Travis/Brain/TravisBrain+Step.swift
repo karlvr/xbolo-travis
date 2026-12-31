@@ -77,6 +77,8 @@ extension TravisBrain {
 
         // Update world model
         world.urgentCrossing = isUrgentCrossing()
+        world.shellsArePlentiful = hasPlentifulShells()
+        world.wading = wadingForEscape()
         world.update(from: gameState)
         gameTick = gameState.tick
         exploration.memory.noteView(from: tilePosFromVec2f(gameState.tankposition), at: tickCount)
@@ -319,6 +321,8 @@ extension TravisBrain {
 
         waitForBuilder(cmd: cmd)
         useBuilder(cmd: cmd)
+        holdForTrees(cmd: cmd)
+        leaveWater(cmd: cmd)
 
         // With no goal, stop: the tank keeps its speed until it brakes, and
         // it can coast into the sea.

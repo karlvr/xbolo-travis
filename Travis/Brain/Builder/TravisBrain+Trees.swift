@@ -29,6 +29,11 @@ struct TreeTrip {
 /// The supply of trees: the pauses between trips, and the map of the tiles near
 /// forest.
 struct TreeSupply {
+    /// The step at which the tank stopped at forest to fill up with trees, or
+    /// nil while it does not.
+    var forestStopTick: Int?
+    /// The step before which the tank does not stop at forest again.
+    var forestStopBlockedUntil = 0
     /// The step count before which the brain does not start a trip for trees.
     var tripBlockedUntil = 0
     /// The step before which no stock trip for trees starts (see `startTreeStockTrip`).
@@ -42,6 +47,59 @@ struct TreeSupply {
 }
 
 extension TravisBrain {
+
+    // MARK: - Stops at forest
+
+    /// The distance in tiles from the tank to forest at which it stops for
+    /// trees.
+    var forestStopReach: Float { 2.5 }
+    /// The longest stop at forest, and the pause after a stop, in steps.
+    var forestStopTimeout: Int { 750 }
+    var forestStopPause: Int { 500 }
+
+    /// Returns true when the goal of the tank can wait for trees: it drives to
+    /// a base, explores, retreats or goes to a live pillbox before any walls,
+    /// no enemy tank threatens it, and no pillbox can fire at it.
+    private func canStopForTrees() -> Bool {
+        guard Parameters.trees.forestStopTrees > 0, tickCount >= treeSupply.forestStopBlockedUntil,
+              gameState.builder != .dead, fightOrFlight.threat == nil,
+              world.pillsThreatening(tankTile).isEmpty, !goesOnWater() else { return false }
+        if let attack = state.pillAttack {
+            guard case .approaching = attack.phase, attack.take == nil,
+                  let pill = world.pill(number: attack.pill) else { return false }
+            return pill.armorLevel > 0
+        }
+        return collectsTrees && state.kind != .scanning
+    }
+
+    /// Returns the forest that the builder cuts in a stop of the tank, or nil
+    /// when the tank does not stop: it starts a stop below
+    /// `Parameters.trees.forestStopTrees` and ends it at `forestStopFill`.
+    func forestStopTile() -> TilePos? {
+        let limit = treeSupply.forestStopTick == nil ? Parameters.trees.forestStopTrees : Parameters.trees.forestStopFill
+        guard Float(stocks.trees) < limit, canStopForTrees(),
+              let forest = world.nearestForest(to: tankTile, within: Int(forestStopReach.rounded(.up))),
+              distance(forest.vec2f, gameState.tankposition) <= forestStopReach,
+              !groundWork.failedRoads.contains(forest), mayHarvest(forest), builderIsSafe(at: forest) else { return nil }
+        return forest
+    }
+
+    /// Holds the tank while it fills up with trees, and ends the stop when it
+    /// has them, when no forest is left or after `forestStopTimeout`.
+    func holdForTrees(cmd: GSRobotCommandState) {
+        guard let start = treeSupply.forestStopTick else { return }
+        let isDone = gameState.builder == .inTank && builderJob == nil && forestStopTile() == nil
+        if isDone || !canStopForTrees() || tickCount - start > forestStopTimeout {
+            NSLog("[Brain] Stopped %d steps at forest: %d trees", tickCount - start, stocks.trees)
+            treeSupply.forestStopTick = nil
+            treeSupply.forestStopBlockedUntil = tickCount + forestStopPause
+            return
+        }
+        cmd.accelerate = false
+        cmd.decelerate = true
+        cmd.left = false
+        cmd.right = false
+    }
 
     // MARK: - Tree budget
 
@@ -310,7 +368,7 @@ extension TravisBrain {
             }
         }
         if let path = route.path, !path.isEmpty {
-            applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance), cmd: cmd)
+            followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.travelTolerance)
         } else {
             cmd.decelerate = true
         }

@@ -9,6 +9,9 @@ import Foundation
 
 /// The walls for a pillbox attack, and the firing spot behind them.
 final class WallParameters {
+    /// The tiles from the tank within which a base that can fill it makes shells
+    /// cheap: the tank then shoots its way through walls sooner. 0 never does.
+    @Parameter var plentifulBaseTiles: Float = 20
     /// The walls that the builder builds for one attack.
     @Parameter var wallCount: Float = 2
     /// True when the brain builds walls for every attack that it can build them
@@ -57,6 +60,10 @@ final class WallParameters {
     /// tank gets in more than one trip. A pillbox with a larger plan costs more as
     /// a target.
     @Parameter var bigWallPlans = true
+    /// True when a firing spot in deep forest counts as in the fire of the other
+    /// pillboxes in range: the builder clears the forest, and firing shows the
+    /// tank.
+    @Parameter var coversForestSpots = true
     /// The most walls next to a pillbox tile that the tank shoots so that the
     /// pillbox does not cut a passage, as in a maze. 0 turns this off.
     @Parameter var mazeWalls: Float = 2
@@ -160,6 +167,9 @@ final class SortieParameters {
     /// True when the tank keeps the heading of its way out of a pillbox's range
     /// until something blocks it, instead of a new choice on each tick.
     @Parameter var keepWayOut = true
+    /// True when a tank on fast ground that leaves the range of a pillbox turns on
+    /// the spot while slow ground lies ahead of it, instead of driving onto it.
+    @Experiment var turnOnFastGround = false
     /// True when the tank attacks a cool pillbox near while the pillbox that it
     /// attacked cools.
     @Parameter var coolPartners = true
@@ -263,6 +273,9 @@ final class PickupParameters {
     /// Above 0, a tank that carries this many pillboxes or more puts them down at
     /// a base before it attacks another pillbox.
     @Parameter var placeCarriedPills: Float = 2
+    /// True when a tank that carries a pillbox attacks a live one only when it
+    /// expects little damage, and otherwise puts its pillboxes down first.
+    @Parameter var protectCarriedPills = true
 
     // MARK: Experiments
 
@@ -300,6 +313,9 @@ final class PillChoiceParameters {
     /// The tiles by which the weakened pillbox of the last attack counts as nearer
     /// in the choice of a pillbox to take.
     @Parameter var unfinishedPillTiles: Float = 30
+    /// The tiles that a pillbox counts nearer while walls from an attack on it
+    /// still stand. 0 gives such a pillbox no preference.
+    @Parameter var preparedPillTiles: Float = 25
     /// The tiles by which a neutral pillbox that covers a friendly base counts as
     /// nearer in the choice of a pillbox to take, in games with opponents. Its
     /// capture opens the base for refuelling and gives a pillbox that can cover

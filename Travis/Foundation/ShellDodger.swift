@@ -42,6 +42,13 @@ struct ShellDodger {
     /// still.
     let keepsSpeed: Bool
 
+    /// Returns true when the tile at a point stops a shell that flies over it. A
+    /// shell that such a tile stops before it reaches the tank does not count.
+    var stopsShell: (Vec2f) -> Bool = { _ in false }
+
+    /// The step in tiles in which the dodger follows a shell to the tank.
+    static let coverStep: Float = 0.2
+
     /// A turn command for the next tick.
     enum Turn {
         case left
@@ -316,8 +323,23 @@ struct ShellDodger {
     /// second.
     static let maxTurnRate: Float = 2.5
 
+    /// Returns true when a tile stops a shell at `start` with `velocity` within
+    /// the next `tiles` tiles. The tile that the shell flies over now does not
+    /// count: a pillbox does not stop its own shell.
+    private func isStopped(from start: Vec2f, velocity: Vec2f, tiles: Float) -> Bool {
+        let own = tilePosFromVec2f(start)
+        var step = Self.coverStep
+        while step <= tiles {
+            let point = Vec2f(x: start.x + velocity.x / kShellVelocity * step, y: start.y + velocity.y / kShellVelocity * step)
+            if tilePosFromVec2f(point) != own, stopsShell(point) { return true }
+            step += Self.coverStep
+        }
+        return false
+    }
+
     /// Returns the shells whose distance to the tank decreases, as their
-    /// position and velocity in tiles per second.
+    /// position and velocity in tiles per second. Shells that `stopsShell`
+    /// tiles stop first are left out.
     private func approachingShells<Shells: Collection>(_ shells: Shells, tank: Vec2f) -> [(position: Vec2f, velocity: Vec2f)]
         where Shells.Element == Shell {
         var result: [(position: Vec2f, velocity: Vec2f)] = []
@@ -326,7 +348,8 @@ struct ShellDodger {
             let toTank = Vec2f(x: tank.x - shell.position.x, y: tank.y - shell.position.y)
             let closing = toTank.x * velocity.x + toTank.y * velocity.y
             let reach = kShellVelocity * horizon + hitDistance
-            if closing > 0 && distanceSquared(tank, shell.position) < reach * reach {
+            if closing > 0 && distanceSquared(tank, shell.position) < reach * reach
+                && !isStopped(from: shell.position, velocity: velocity, tiles: closing / kShellVelocity - hitDistance) {
                 result.append((shell.position, velocity))
             }
         }

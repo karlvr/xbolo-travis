@@ -113,6 +113,9 @@ final class BaseParameters {
     /// The tiles that each pillbox that covers a base adds to the cost of the base
     /// in the choice of a base to take, for a tank with full armour.
     @Parameter var baseCoverTiles: Float = 40
+    /// True when forest between a pillbox and a base counts as cover for a tank
+    /// that takes the base.
+    @Parameter var forestCoversBases = true
     /// The tiles that each armour point of a hostile base adds to its cost in the
     /// choice of a base to take.
     @Parameter var baseArmourTiles: Float = 0.5
@@ -161,6 +164,9 @@ final class RefuelParameters {
     /// The extra tiles that a defended base costs in the choice of a refuel base,
     /// while the tank does not need a safe refuel.
     @Parameter var reserveBaseTiles: Float = 20
+    /// True when a neutral base that no pillbox covers counts as a base to refuel
+    /// at: the tank takes it on arrival.
+    @Parameter var refuelsAtNeutralBases = true
     /// A tank with fewer shells than this keeps away from the enemy tanks in its
     /// paths and in its choice of a base, and refuels before its other goals. A
     /// new tank has no shells in a tournament game. 0 is off.

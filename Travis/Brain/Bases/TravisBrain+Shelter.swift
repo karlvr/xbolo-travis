@@ -173,7 +173,7 @@ extension TravisBrain {
                 planPathToTarget(from: tankTile, to: plan.stage)
             }
             if let path = route.path, !path.isEmpty {
-                applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.exactPath), cmd: cmd)
+                followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.exactPath)
             }
             return true
         }

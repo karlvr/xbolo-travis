@@ -75,7 +75,22 @@ extension TravisBrain {
         // With `duelWallShells`, a tank with an enemy in the game keeps its
         // shells for pillboxes and drives round walls.
         let duel = Parameters.fights.duelWallShells
-        return duel > 0 && world.hasOpponents ? max(10, Int32(duel)) : 10
+        return duel > 0 && world.hasOpponents ? max(10, Int32(duel))
+            : world.shellsArePlentiful ? 5 : 10
+    }
+
+    /// Returns true when a base near gives the tank the shells back that it
+    /// spends on walls: a neutral or friendly base within
+    /// `Parameters.walls.plentifulBaseTiles` tiles, with the shells for a full
+    /// tank and outside the range of hostile pillboxes. Neutral bases are full.
+    func hasPlentifulShells() -> Bool {
+        let reach = Parameters.walls.plentifulBaseTiles
+        guard reach > 0 else { return false }
+        return world.bases.contains { base in
+            base.ownership != .hostile && base.pos.floatDistance(to: tankTile) <= reach
+                && (base.ownership == .neutral || stocksOf(base, at: gameTick).shells >= Float(kMaxShells))
+                && world.pillsInRange(base.pos).isEmpty
+        }
     }
     /// The distance from a wall on the path within which the tank stops and
     /// shoots it.
@@ -123,6 +138,33 @@ extension TravisBrain {
             }
         }
         applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: tolerance), cmd: cmd)
+    }
+
+    /// Follows `path` with the path `tolerance` of `SteeringController`, and
+    /// lays the roads that the path needs. The planner prices a river tile as
+    /// one that gets a road, so a drive that does not shoot walls uses this.
+    func followPathOverRoads(_ path: PathResult, cmd: GSRobotCommandState, tolerance: Float) {
+        if Parameters.roads.roadsOnAllDrives, roadAhead(on: path, cmd: cmd) { return }
+        applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: tolerance), cmd: cmd)
+    }
+
+    /// Gets a tank out of river water, which drains its shells and mines: the
+    /// builder lays a road under it, and a tank that stands still without one
+    /// drives to dry ground. Call this when the commands of the step are
+    /// complete but for the dodge of shells.
+    func leaveWater(cmd: GSRobotCommandState) {
+        guard Parameters.roads.leaveWater, gameState.tankhasboat == 0, world.tile(at: tankTile) == .riverTile,
+              gameState.tankspeed <= kRubbleMaxSpeed, builderJob == nil else { return }
+        if gameState.builder == .inTank, cmd.buildercommand == .BUILDERNILL, stocks.trees >= 2,
+           !groundWork.failedRoads.contains(tankTile), roadIsSafe(at: tankTile, from: gameState.tankposition) {
+            NSLog("[Brain] Builder: road under the tank at (%d, %d) in the river", tankTile.x, tankTile.y)
+            builderJob = .road(tile: tankTile, before: world.tile(at: tankTile))
+            cmd.sendBuilder(.BUILDERROAD, to: tankTile)
+            return
+        }
+        let stands = cmd.decelerate && !cmd.accelerate && !cmd.left && !cmd.right && !cmd.fire
+        guard stands, !state.isUnderPillFire, let dry = world.nearestDryTile(to: tankTile) else { return }
+        applySteeringToCmd(steering.steerToward(target: dry.vec2f, gameState: gameState, stopAtTarget: true), cmd: cmd)
     }
 
     /// Stops the tank, turns it toward `wall`, sets the gun range and fires
@@ -279,6 +321,23 @@ extension TravisBrain {
     func isUrgentCrossing() -> Bool {
         state.kind == .retreatingToRefuel || state.kind == .escaping
             || stocks.armour <= Int32(kMaxArmor / 3) || stocks.shells <= Int32(kLowShellsThreshold)
+    }
+
+    /// The distance in tiles from an enemy tank within which the tank does not
+    /// wade through a river.
+    var wadeEnemyDistance: Float { 14 }
+
+    /// Returns the conditions for a way through rivers, or nil when the tank does
+    /// not take one. A tank that gets away with carried pillboxes gives up its
+    /// shells for the shorter way: the pillboxes are worth more.
+    func wadingForEscape() -> WorldModel.Wading? {
+        guard Parameters.paths.wadesWithPills, stocks.pills > 0, fightOrFlight.threat == nil,
+              state.kind == .retreatingToRefuel || state.kind == .escaping else { return nil }
+        let hot = world.pills.filter {
+            $0.ownership == .hostile && $0.armorLevel > 0
+                && pillHeat.fireInterval(of: $0.number) < PillHeatTracker.calmInterval
+        }
+        return WorldModel.Wading(hotPills: Set(hot.map(\.number)), enemyDistance: wadeEnemyDistance)
     }
 
     /// The nearest distance in tiles from which the tank shoots a mine: the

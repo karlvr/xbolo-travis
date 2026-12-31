@@ -146,10 +146,13 @@ extension TravisBrain {
         // A carried pillbox goes to a home base without cover before the next
         // attack: a death would drop it.
         let delivers = homeDeliveryBase() != nil
+        let savesPills = canSaveCarriedPills()
         let agenda = agendaEntries()
         for entry in agenda.entries {
             if delivers, entry.kind == .finish { continue }
-            guard let pill = world.pill(number: entry.pill), noteAgendaStart(of: pill) else { continue }
+            guard let pill = world.pill(number: entry.pill) else { continue }
+            if entry.kind == .finish, savesPills, !isSafeTake(pill) { continue }
+            guard noteAgendaStart(of: pill) else { continue }
             NSLog("[Brain] Agenda: %@ pillbox %d (armour %d), value %.0f, %.0f tiles away",
                   entry.kind.rawValue, pill.number, pill.armorLevel, entry.value, entry.cost)
             noteRule("agenda")

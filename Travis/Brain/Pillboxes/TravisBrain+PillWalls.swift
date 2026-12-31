@@ -248,6 +248,7 @@ extension TravisBrain {
         }
         if (progress.missing.isEmpty && !cooling) || timedOut || outOfTrees {
             NSLog("[Brain] %d of %d walls for pillbox %d", progress.built, take.allWalls.count, pill.number)
+            if progress.built > 0 { pillMemory.preparedWalls[pill.number] = take.allWalls }
             // Without its cover walls, the firing spot is in the range of
             // other pillboxes.
             if take.coverWalls.contains(where: { !world.isWall(at: $0) }) {
@@ -330,7 +331,7 @@ extension TravisBrain {
                 }
             }
             if let path = route.path, !path.isEmpty {
-                applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.exactPath), cmd: cmd)
+                followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.exactPath)
             }
             return true
         }

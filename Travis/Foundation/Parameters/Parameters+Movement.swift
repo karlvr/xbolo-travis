@@ -9,6 +9,9 @@ import Foundation
 
 /// The cost of paths, above all the danger from pillboxes.
 final class PathParameters {
+    /// True when a tank that retreats with carried pillboxes takes a way through
+    /// rivers where no pillbox and no enemy tank can fire at it for long.
+    @Parameter var wadesWithPills = true
     /// The cost of a death on a path, in the time units of a road tile.
     @Parameter var deathCost: Float = 150
     /// True when a diagonal step of a path costs part of the speed of the two
@@ -64,6 +67,9 @@ final class DrivingParameters {
     /// True when the shell dodger prefers, of the speed changes that make the
     /// shells miss, the one that keeps the most speed.
     @Experiment var dodgeKeepsSpeed = false
+    /// True when the tank does not dodge a shell that a wall, forest or a pillbox
+    /// stops before it reaches the tank.
+    @Parameter var dodgeUsesCover = true
     /// True when the steering follows the path closely where it runs next to much
     /// slower ground.
     @Experiment var slowEdgePrecision = false

@@ -126,11 +126,11 @@ extension TravisBrain {
     }
 
     /// Returns the cost in tiles of a drive from `tankTile` to take `base`:
-    /// its distance, and 40 more tiles for each live hostile pillbox that
-    /// covers it, more when the tank is damaged (`WorldModel.armourFactor`).
+    /// its distance, and more tiles for each live hostile pillbox whose
+    /// shells reach it, more when the tank is damaged (`WorldModel.armourFactor`).
     func baseTargetCost(_ base: BaseInfo, from tankTile: TilePos) -> Float {
         return base.pos.floatDistance(to: tankTile)
-            + Parameters.bases.baseCoverTiles * world.armourFactor * Float(world.pillsThreatening(base.pos).count)
+            + Parameters.bases.baseCoverTiles * world.armourFactor * Float(world.pillsExposing(base.pos).count)
             + enemyClaimCost(at: base.pos, from: tankTile)
     }
 
@@ -155,11 +155,11 @@ extension TravisBrain {
     var refuelsOnBaseNearWay: Bool {
         guard case .navigatingToBase(let base) = state, world.base(at: base.pos)?.ownership == .neutral else { return false }
         return base.pos.floatDistance(to: tankTile) <= baseOnTheWayTiles + 2
-            && world.pillsThreatening(base.pos).isEmpty && fightOrFlight.threat == nil
+            && world.pillsExposing(base.pos).isEmpty && fightOrFlight.threat == nil
     }
 
     /// Turns the tank to a neutral base within `baseOnTheWayTiles` tiles that
-    /// no hostile pillbox covers, while it travels, explores, gets trees or
+    /// no shells of a hostile pillbox reach, while it travels, explores, gets trees or
     /// drives to a pillbox that it attacks without walls yet. A base near the
     /// way costs little, and it refuels the tank. Without a path to the base,
     /// the tank goes on with its goal, and leaves the base alone for
@@ -172,7 +172,7 @@ extension TravisBrain {
             // a base left behind can be explained.
             baseAttack.lastPassed = near.pos
             NSLog("[Brain] Passing the neutral base at (%d, %d) in the state %@, threatened by %d pillboxes",
-                  near.pos.x, near.pos.y, "\(state.kind)", world.pillsThreatening(near.pos).count)
+                  near.pos.x, near.pos.y, "\(state.kind)", world.pillsExposing(near.pos).count)
         }
         switch state {
         case .exploring, .gettingTrees, .navigatingToBase:
@@ -187,7 +187,7 @@ extension TravisBrain {
         }
         guard let base = world.neutralBases.first(where: {
             $0.pos.floatDistance(to: tankTile) <= baseOnTheWayTiles && $0.pos != last
-                && world.pillsThreatening($0.pos).isEmpty
+                && world.pillsExposing($0.pos).isEmpty
                 && !isUnreachable($0.pos)
                 && !baseAttack.failedDetours.isPaused($0.pos, at: tickCount)
         }) else { return }

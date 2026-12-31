@@ -66,10 +66,12 @@ extension TravisBrain {
     /// Near a hostile base the builder takes lone tiles and edges first, so
     /// that the forest there grows back late. Elsewhere it takes the tiles
     /// with the most forest neighbours first, so that the forest grows back
-    /// soon. Without `Parameters.trees.baseForestTiles`, every tile has the
-    /// same rank.
+    /// soon. Without `Parameters.trees.baseForestTiles`, and for a tank with
+    /// fewer trees than `Parameters.trees.forestStopTrees`, every tile has the
+    /// same rank, so that the nearest one comes first.
     func harvestRank(_ tile: TilePos) -> Int {
-        guard Parameters.trees.baseForestTiles > 0 else { return 0 }
+        guard Parameters.trees.baseForestTiles > 0,
+              Float(stocks.trees) >= Parameters.trees.forestStopTrees else { return 0 }
         let neighbours = forestNeighbours(of: tile)
         return isNearHostileBase(tile) ? neighbours - 9 : 8 - neighbours
     }

@@ -90,7 +90,7 @@ extension TravisBrain {
                 }
             }
             if let path = route.path, !path.isEmpty {
-                applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance), cmd: cmd)
+                followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.travelTolerance)
             } else {
                 cmd.decelerate = true
             }

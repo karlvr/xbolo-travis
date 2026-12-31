@@ -139,13 +139,18 @@ extension TravisBrain {
             send(.BUILDERPILL, to: spot, cmd: cmd)
         } else if let base = world.base(at: tankTile), base.ownership == .friendly {
             useBuilderOnBase(base, cmd: cmd)
-        } else if buildsForts, state.kind != .angeringPill, let damaged = world.pills.first(where: { pill in
+        } else if buildsForts || Parameters.forts.repairsBlockers, state.kind != .angeringPill, let damaged = world.pills.first(where: { pill in
             pill.ownership == .friendly && pill.armorLevel < pillRepairBelow && !isRetrieving(pill.number)
                 && distance(pill.pos.vec2f, gameState.tankposition) <= builderReach
-                && builderIsSafe(at: pill.pos) && world.builderCanWalk(from: gameState.tankposition, to: pill.pos)
+                && builderCanRepair(pill) && world.builderCanWalk(from: gameState.tankposition, to: pill.pos)
         }), hasTrees(1, for: .repairPill) {
             NSLog("[Brain] Builder: repair pillbox at (%d, %d) on the way", damaged.pos.x, damaged.pos.y)
             send(.BUILDERPILL, to: damaged.pos, cmd: cmd)
+        } else if let forest = forestStopTile() {
+            NSLog("[Brain] Builder: trees at (%d, %d) in a stop at forest, %d trees", forest.x, forest.y, stocks.trees)
+            if treeSupply.forestStopTick == nil { treeSupply.forestStopTick = tickCount }
+            builderJob = .road(tile: forest, before: world.tile(at: forest))
+            send(.BUILDERTREE, to: forest, cmd: cmd)
         } else if isCoolingPill, startCoolingWork(cmd: cmd) {
             // The builder works while a pillbox cools.
         } else if collectsTrees, let tile = enemyBaseMineSpot() {
@@ -293,7 +298,8 @@ extension TravisBrain {
         // shells of the next pillbox that it attacks.
         // A blocker helps only while a live hostile pillbox is left to take.
         let keepsBlocker = (posture.keepsBlocker && !isSecuringHome
-            && world.pills.contains { $0.ownership == .hostile && $0.armorLevel > 0 }) || keepsSpikePill
+            && (Parameters.pickup.protectCarriedPills ? blockerHasUse
+                : world.pills.contains { $0.ownership == .hostile && $0.armorLevel > 0 })) || keepsSpikePill
         if stocks.pills > (keepsBlocker ? 1 : 0), !savesPillsForHome(on: base),
            hasTrees(pillTrees, for: .placePill),
            let spot = pillSpot(around: base, fort: fortBase(near: tankTile)),
@@ -716,7 +722,7 @@ extension TravisBrain {
             }
         }
         if let path = route.path, !path.isEmpty {
-            applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance), cmd: cmd)
+            followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.travelTolerance)
         }
     }
 
@@ -796,8 +802,23 @@ extension TravisBrain {
     /// a tile that may hold a hidden mine. `origin` is the place where the
     /// builder leaves the tank, and the tank is there by default.
     func builderIsSafe(at tile: TilePos, from origin: Vec2f? = nil) -> Bool {
+        return world.pillsThreatening(tile).isEmpty && avoidsBuilderHazards(at: tile, from: origin)
+    }
+
+    /// Returns true when the builder can repair the friendly `pill`. With
+    /// `Parameters.forts.repairsBlockers`, a hostile pillbox in range of it does
+    /// not count while the tank itself is out of the range of every pillbox:
+    /// then no pillbox fires.
+    func builderCanRepair(_ pill: PillInfo) -> Bool {
+        guard Parameters.forts.repairsBlockers else { return builderIsSafe(at: pill.pos) }
+        return avoidsBuilderHazards(at: pill.pos)
+            && (world.pillsThreatening(pill.pos).isEmpty || world.pillsInRange(tankTile).isEmpty)
+    }
+
+    /// Returns true when no enemy tank, shell, mine or fire line endangers a
+    /// builder that walks from `origin` to `tile` and works there.
+    private func avoidsBuilderHazards(at tile: TilePos, from origin: Vec2f? = nil) -> Bool {
         return !hazards.threatens(from: origin ?? lastTankPosition, to: tile, world: world)
-            && world.pillsThreatening(tile).isEmpty
             && !world.enemyTanks.contains { distance($0.position, tile.vec2f) < builderEnemyDistance }
             && !world.routeCrossesFireLine(from: origin ?? lastTankPosition, to: tile.vec2f)
     }

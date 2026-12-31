@@ -12,6 +12,10 @@ final class FortParameters {
     /// Above 0, the tank drives near a badly damaged friendly pillbox within this
     /// many tiles so that the builder can repair it.
     @Parameter var repairTrips: Float = 60
+    /// True when the builder repairs a damaged friendly pillbox near the tank in
+    /// every posture, also in the range of a hostile pillbox. Pillboxes fire at
+    /// tanks only.
+    @Parameter var repairsBlockers = true
     /// True when an enemy builder near a friendly pillbox or a defended base is a
     /// threat to defend against, as an enemy tank is.
     @Parameter var defendFromBuilders = true

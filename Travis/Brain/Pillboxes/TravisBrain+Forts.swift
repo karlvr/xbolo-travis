@@ -203,20 +203,23 @@ extension TravisBrain {
     /// surround it. Then the nearest other safe friendly base with a free tile
     /// is the choice. Returns nil when the tank cannot put a pillbox down, or
     /// when that base is more than `fortDetour` farther than the nearest safe
-    /// friendly base.
+    /// friendly base and the tank does not put its pillboxes down before it
+    /// attacks (`Parameters.pickup.protectCarriedPills`).
     func pillDeliveryBase() -> BaseInfo? {
         if let home = homeDeliveryBase() { return home }
-        guard buildsForts, canPlacePill, let fort = fortBase(near: tankTile),
+        guard buildsForts || (Parameters.pickup.protectCarriedPills && !blockerHasUse),
+              canPlacePill, gameState.builder != .dead, let fort = fortBase(near: tankTile),
               let nearest = world.nearestSafeFriendlyBase(to: tankTile) else { return nil }
         func isOpen(_ base: BaseInfo) -> Bool {
-            return world.pillsThreatening(base.pos).isEmpty && pillSpot(around: base, fort: fort) != nil
+            return world.pillsThreatening(base.pos).isEmpty && !isUnreachable(base.pos)
+                && pillSpot(around: base, fort: fort) != nil
         }
         let best = baseGroup(of: fort).filter(isOpen)
             .min(by: { $0.pos.floatDistance(to: fort.pos) < $1.pos.floatDistance(to: fort.pos) })
             ?? world.friendlyBases.filter(isOpen)
                 .min(by: { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) })
         guard let base = best,
-              carriesPillsToPlace
+              carriesPillsToPlace || (Parameters.pickup.protectCarriedPills && stocks.pills > 0)
                 || base.pos.floatDistance(to: tankTile) <= nearest.pos.floatDistance(to: tankTile) + fortDetour else { return nil }
         return base
     }

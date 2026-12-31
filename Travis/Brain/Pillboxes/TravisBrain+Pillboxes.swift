@@ -143,6 +143,9 @@ struct PillMemory {
     var lastAttacked: Int?
     /// The last firing spot of an attack on each pillbox, by number.
     var lastFiringSpots: [Int: TilePos] = [:]
+    /// The walls that the builder built for the last walled attack on each
+    /// pillbox, by number.
+    var preparedWalls: [Int: [TilePos]] = [:]
     /// The orders that the builder had for each lane road of a pillbox
     /// attack.
     var laneRoadTries: [TilePos: Int] = [:]
@@ -729,9 +732,10 @@ extension TravisBrain {
         // Plan walls too when no tile out of the range of other pillboxes is
         // free to fire from: walls can shut those pillboxes out.
         // When the tank has too few trees for the walls, it gets them first.
+        let usesCarriedPill = canSaveCarriedPills()
         let needsWalls = !attack.wallsPlanned && attack.spot == nil && gameState.builder != .dead
-            && (attack.countsOnWalls || !skipsWallsOnOpenLane(to: pill))
-            && !opensWithoutWalls(attack, pill: pill)
+            && (attack.countsOnWalls || usesCarriedPill || !skipsWallsOnOpenLane(to: pill))
+            && (usesCarriedPill || !opensWithoutWalls(attack, pill: pill))
             && (attack.wantsWalls || wantsWallTake(pill: pill, ignoringTrees: true)
                 || attackSpot(for: pill, near: tankTile).map { hasSlowWayOut(from: $0.tile, pill: pill) } ?? true)
         let needsWallTrees = needsWalls && requiresWallTrees(for: pill)
@@ -765,7 +769,16 @@ extension TravisBrain {
             let reason = reasonForNoWalls(attack, needsWalls: needsWalls)
             NSLog("[Brain] No walls for pillbox %d: %@", pill.number, reason)
             if needsWalls, attack.wallsPlanned {
-                pillMemory.withoutWalls.pause(pill.number, for: pillRetrySteps, at: tickCount)
+                pillMemory.withoutWalls.pause(pill.number, for: usesCarriedPill ? carryingRetrySteps : pillRetrySteps,
+                                              at: tickCount)
+            }
+            if needsWalls, attack.wallsPlanned, canSaveCarriedPills(), !isSafeTake(pill) {
+                NSLog("[Brain] No attack on pillbox %d without walls while the tank carries %d pillboxes", pill.number,
+                      stocks.pills)
+                pillMemory.paused.pause(pill.pos, for: treeTripRetrySteps, at: tickCount)
+                route.path = nil
+                state = .scanning
+                return true
             }
             if attack.countsOnWalls {
                 NSLog("[Brain] Armour too low to finish pillbox %d without walls", pill.number)
@@ -994,6 +1007,11 @@ extension TravisBrain {
     /// The steps for which the brain does not attack a pillbox again after
     /// it found no way to attack it: a minute.
     var pillRetrySteps: Int { 3000 }
+
+    /// The steps for which a tank that carries pillboxes leaves out a pillbox
+    /// for which the brain found no walls: 4 minutes. It puts its pillboxes
+    /// down first.
+    var carryingRetrySteps: Int { 12000 }
 
     /// Gives up the attack on `pill` for a while, because the tank cannot
     /// reach it or a tile to shoot it from.

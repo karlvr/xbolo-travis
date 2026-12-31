@@ -175,11 +175,11 @@ extension TravisBrain {
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
     }
 
-    /// Returns true while the tank waits on the home base `base` for the
+    /// Returns true while the tank waits on the delivery base `base` for the
     /// builder to put a carried pillbox down. After `placementWaitSteps` the
     /// brain gives the base up for a while.
     func waitsForHomePill(on base: BaseInfo) -> Bool {
-        guard tankTile == base.pos, homeDeliveryBase()?.number == base.number else {
+        guard tankTile == base.pos, pillDeliveryBase()?.number == base.number else {
             phasePlan.placementWait = nil
             return false
         }
@@ -188,7 +188,7 @@ extension TravisBrain {
             return true
         }
         guard tickCount - wait.step > placementWaitSteps else { return true }
-        NSLog("[Brain] The builder put no pillbox down at the home base at (%d, %d)", base.pos.x, base.pos.y)
+        NSLog("[Brain] The builder put no pillbox down at the base at (%d, %d)", base.pos.x, base.pos.y)
         phasePlan.placementWait = nil
         route.unreachable.pause(base.pos, for: Route.unreachableCooldown, at: tickCount)
         return false

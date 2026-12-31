@@ -88,6 +88,49 @@ extension WorldModel {
         }
     }
 
+    /// Returns the live hostile pillboxes that can fire at a tank that fires
+    /// from `spot`: those of `pillsThreatening`, and with
+    /// `Parameters.walls.coversForestSpots` also for a spot in deep forest.
+    func pillsFiring(onSpot spot: TilePos) -> [PillInfo] {
+        guard Parameters.walls.coversForestSpots else { return pillsThreatening(spot) }
+        return pillsInRange(spot).filter { pillboxCanSee(pill: $0, target: spot) }
+    }
+
+    /// Returns the live hostile pillboxes whose shells reach a tank on `pos`:
+    /// those of `pillsThreatening` without forest on the way of their shells.
+    /// A shell clears one forest tile, so forest protects a tank that stops
+    /// for a short time only.
+    func pillsExposing(_ pos: TilePos) -> [PillInfo] {
+        let threats = pillsThreatening(pos)
+        guard Parameters.bases.forestCoversBases else { return threats }
+        return threats.filter { pill in
+            !pillShotTiles(from: pill.pos, to: pos.vec2f, maxDistance: distance(pill.pos.vec2f, pos.vec2f))
+                .contains { $0 != pos && isForestTile(at: $0) }
+        }
+    }
+
+    /// Returns the nearest tile to `pos` that is not water, that a tank can
+    /// drive on and that no more hostile pillboxes threaten than `pos`, within
+    /// `dryTileReach` tiles, or nil when there is none.
+    func nearestDryTile(to pos: TilePos) -> TilePos? {
+        let threats = pillsThreatening(pos).count
+        var best: (tile: TilePos, distance: Float)?
+        for dy in -Self.dryTileReach...Self.dryTileReach {
+            for dx in -Self.dryTileReach...Self.dryTileReach {
+                let tile = TilePos(x: pos.x + dx, y: pos.y + dy)
+                let away = tile.floatDistance(to: pos)
+                guard away < best?.distance ?? .infinity, !isWaterTile(at: tile), movementCost(at: tile) != nil,
+                      pillsThreatening(tile).count <= threats else { continue }
+                best = (tile, away)
+            }
+        }
+        return best?.tile
+    }
+
+    /// The distance in tiles within which a tank in water looks for dry
+    /// ground.
+    static let dryTileReach = 4
+
     /// Returns the nearest passable tile that no hostile pillbox threatens
     /// and that is clear of the fire lines of friendly pillboxes, within
     /// `maxTiles` tiles of a search from `pos`, or nil when there is none.
@@ -141,8 +184,9 @@ extension WorldModel {
         return nearest(candidates.filter { pillsThreatening($0.pos).isEmpty })
     }
 
-    /// Returns the friendly bases on which a tank can refuel: the bases that
-    /// no live hostile pillbox covers, or, when every base is covered, the
+    /// Returns the bases on which a tank can refuel. With
+    /// `Parameters.refuel.refuelsAtNeutralBases`, they include the neutral bases
+    /// that no pillbox can fire at. The friendly ones are the bases that no live hostile pillbox covers, or, when every base is covered, the
     /// bases that only pillboxes behind walls cover. The rules are those of
     /// `nearestSafeFriendlyBase`, but the result keeps all the bases so that
     /// a caller can rank them by other measures too. Bases whose numbers are
@@ -151,7 +195,9 @@ extension WorldModel {
         let candidates = friendlyBases.filter { !excluding.contains($0.number) }
         let clear = candidates.filter { pillsInRange($0.pos).isEmpty }
         let safe = clear.isEmpty ? candidates.filter { pillsThreatening($0.pos).isEmpty } : clear
-        return safe.map { RefuelCandidate(base: $0, onFireLine: isOnFireLine($0.pos.vec2f)) }
+        let neutral = Parameters.refuel.refuelsAtNeutralBases
+            ? neutralBases.filter { !excluding.contains($0.number) && pillsThreatening($0.pos).isEmpty } : []
+        return (safe + neutral).map { RefuelCandidate(base: $0, onFireLine: isOnFireLine($0.pos.vec2f)) }
     }
 
     /// Danger multiplier for tiles near hostile pillboxes. Returns 0 for safe

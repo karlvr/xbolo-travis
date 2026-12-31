@@ -62,6 +62,36 @@ extension TravisBrain {
         return limit > 0 && Float(stocks.pills) >= limit
     }
 
+    /// The armour with which a tank that carries pillboxes attacks a live one,
+    /// and the most hits that it accepts without walls.
+    var carryingAttackArmour: Int32 { 30 }
+    var carryingAttackHits: Float { 1.5 }
+
+    /// True when a death would drop a pillbox that the tank can put down at a
+    /// base first.
+    func canSaveCarriedPills() -> Bool {
+        Parameters.pickup.protectCarriedPills && stocks.pills > 0
+            && (blockerHasUse || pillDeliveryBase() != nil)
+    }
+
+    /// True when a carried pillbox can be cover in an attack: a live hostile
+    /// pillbox that no other one covers waits for walls.
+    var blockerHasUse: Bool {
+        gameState.builder != .dead && world.pills.contains {
+            $0.ownership == .hostile && $0.armorLevel > 0 && !isUnreachable($0.pos)
+                && !pillMemory.withoutWalls.isPaused($0.number, at: tickCount) && world.pillsCovering($0).isEmpty
+        }
+    }
+
+    /// Returns true when the tank expects little damage from an attack on the
+    /// live `pill`: it has the armour, no other pillbox covers `pill`, and the
+    /// attack has walls or takes few hits. A carried pillbox can be a wall.
+    func isSafeTake(_ pill: PillInfo) -> Bool {
+        guard stocks.armour >= carryingAttackArmour, world.pillsCovering(pill).isEmpty else { return false }
+        return expectedWalls(for: pill) > 0
+            || hitsToFinish(armour: Int(pill.armorLevel), interval: pillHeat.fireInterval(of: pill.number)) <= carryingAttackHits
+    }
+
     /// Returns the cost in tiles of an attack on `pill` from `tile`, before
     /// the reasons that make a pillbox a better or worse target now: the
     /// distance, and for a live pillbox its armour and the live hostile
@@ -94,10 +124,12 @@ extension TravisBrain {
             !emptyBases.contains($0.number) && world.pillsThreatening($0.pos).isEmpty
         }.count
         let minInterval = refuelBases >= 2 ? pillAttackMinIntervalManyBases : pillAttackMinInterval
+        let savesPills = includeLive && canSaveCarriedPills()
         let candidates = world.pills.filter { pill in
             guard pill.ownership == .hostile, !isUnreachable(pill.pos),
                   !pillMemory.paused.isPaused(pill.pos, at: tickCount), isWanted(pill) else { return false }
             if pill.armorLevel == 0 { return true }
+            if savesPills, !isSafeTake(pill) { return false }
             let interval = pillHeat.fireInterval(of: pill.number)
             // A tank that spawns in a boat in the range of a hot pillbox dies.
             let spawnsNear = interval < PillHeatTracker.calmInterval
@@ -117,8 +149,9 @@ extension TravisBrain {
                 ? Parameters.pillChoice.unfinishedPillTiles : 0
             let owned: Float = pill.owner >= 0 ? Parameters.pillChoice.enemyPillTiles : 0
             let opens: Float = world.hasOpponents && opensBase(pill) ? Parameters.pillChoice.opensBaseTiles : 0
+            let prepared: Float = isPrepared(pill) ? Parameters.pillChoice.preparedPillTiles : 0
             return plainCost(of: pill, from: tankTile) - unfinished - owned
-                - opens + repairCost(of: pill)
+                - opens - prepared + repairCost(of: pill)
                 // A pillbox that an enemy tank weakened is worth a visit.
                 + (pill.armorLevel > agendaWeakArmour ? enemyClaimCost(at: pill.pos, from: tankTile) : 0)
         }
@@ -149,6 +182,12 @@ extension TravisBrain {
         }
         guard let target = best?.pill, target.armorLevel > 0 else { return best?.pill }
         return gatePill(onWayTo: target, from: tankTile, among: candidates) ?? target
+    }
+
+    /// Returns true when a wall from the last walled attack on `pill` still
+    /// stands, so that the next attack needs less work.
+    func isPrepared(_ pill: PillInfo) -> Bool {
+        pillMemory.preparedWalls[pill.number]?.contains { world.isShellBlock(at: $0) } ?? false
     }
 
     /// Returns true when the capture of `pill` opens a friendly base for

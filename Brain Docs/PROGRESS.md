@@ -3346,6 +3346,38 @@ alone, but only about once in 4 duels. The first 64 duels had 1.12 builders lost
 such a finish, so the difference is likely chance, but it needs a look in later
 duels.
 
+### Water, trees, cover and carried pillboxes
+
+A play test of `bcd18b6` showed these faults. The numbers come from 24 traced games alone unless the text gives another count.
+
+- **Rivers.** The tank lost 65 shells a game in rivers, mostly with trees in stock, on drives that never built roads. All drives now build roads (`roadsOnAllDrives`), and a tank that stands in a river leaves it (`leaveWater`). The loss is 22 shells.
+- **Dodging.** A dodge now leaves out shells that a wall, forest or a pillbox stops (`dodgeUsesCover`). It also compares the ground where it ends with the hit that it avoids: slow ground costs more under fire, and water costs more with more shells and less with carried pillboxes.
+- **Way out of a pillbox's range.** The tank weighs the ground of each heading. Hits after the end of a sortie went from 0.86 to 0.68, and ways out with 3 hits or more from 16% to 9%. A turn on the spot next to slow ground (`turnOnFastGround`) gave 1.07 hits in one version, and stays off.
+- **Maze walls.** A wall costs less, and needs fewer shells, with a full base near (`plentifulBaseTiles`).
+- **Trees.** A tank with few trees stops at forest and fills up (`forestStopTrees`), and takes the nearest tree. The time with under 8 trees went from 22% to 14%.
+- **Neutral bases.** Forest counts as cover for a base that the tank takes (`forestCoversBases`), and neutral bases count for a refuel (`refuelsAtNeutralBases`). Long refuel drives past a neutral base went from 1.9 to 0.3 a game.
+- **Carried pillboxes.** A tank that carries a pillbox attacks only with walls or for a quick kill, and else puts it down first, also without opponents (`protectCarriedPills`). It wades through safe rivers to get away (`wadesWithPills`).
+- **Pairs of pillboxes.** A spot in deep forest counts as in the fire of the other pillbox (`coversForestSpots`).
+- **Standing walls.** A pillbox counts nearer while walls from the last attack stand (`preparedPillTiles`).
+- **Repairs.** The builder repairs a pillbox of ours near a hostile one while the tank is out of range (`repairsBlockers`).
+
+Alone, 48 games each, with one rule off (before the last dodge and water changes):
+
+| Version | Pillboxes taken | Deaths |
+|---|---|---|
+| `bcd18b6` | 14.67 ± 0.20 | 0.81 |
+| All rules | 13.25 ± 0.26 | 0.73 |
+| Without `protectCarriedPills` | 14.35 ± 0.30 | 0.94 |
+| Without `dodgeUsesCover` and `forestCoversBases` | 12.27 ± 0.33 | 1.12 |
+| Without another single rule | 13.1 to 13.6 | 0.62 to 1.06 |
+| The committed version | 13.33 ± 0.24 | 0.71 |
+
+`protectCarriedPills` costs about one pillbox a game alone. Nearly all refusals are at pillboxes 9 and 0, where the planner finds no walls. The rule stays on: the user asked for it, and it saves deaths.
+
+64 duels of 30 minutes against `bcd18b6`: −0.09 ± 0.31 bases held, −0.09 ± 0.21 pillboxes held, 364 deaths against 359, builders lost 1.00 against 0.86 a game (+0.14 ± 0.14).
+
+Open: the tank takes about 6 corners a game too fast and leaves its path there.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

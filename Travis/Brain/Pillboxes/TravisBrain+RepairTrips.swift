@@ -116,7 +116,7 @@ extension TravisBrain {
             return
         }
         if distance(pill.pos.vec2f, gameState.tankposition) <= builderReach - 1, gameState.builder == .inTank,
-           builderIsSafe(at: pill.pos), world.builderCanWalk(from: gameState.tankposition, to: pill.pos) {
+           builderCanRepair(pill), world.builderCanWalk(from: gameState.tankposition, to: pill.pos) {
             NSLog("[Brain] Builder: repair pillbox %d at (%d, %d)", pill.number, pill.pos.x, pill.pos.y)
             cmd.sendBuilder(.BUILDERPILL, to: pill.pos)
             cmd.decelerate = true
@@ -131,8 +131,7 @@ extension TravisBrain {
             }
         }
         if let path = route.path, !path.isEmpty {
-            applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.travelTolerance),
-                               cmd: cmd)
+            followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.travelTolerance)
         }
     }
 }

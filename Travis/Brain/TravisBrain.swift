@@ -45,7 +45,20 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     var pathfinder: Pathfinder!
     let steering = SteeringController()
     let aiming = AimingController()
-    let dodger = ShellDodger(keepsSpeed: Parameters.driving.dodgeKeepsSpeed)
+    /// The dodger without the cover on the map. Use `dodger`.
+    private let openDodger = ShellDodger(keepsSpeed: Parameters.driving.dodgeKeepsSpeed)
+    /// The dodger for the present map: it leaves out shells that a wall, forest
+    /// or a pillbox stops.
+    var dodger: ShellDodger {
+        guard Parameters.driving.dodgeUsesCover else { return openDodger }
+        var dodger = openDodger
+        let world = self.world
+        dodger.stopsShell = { point in
+            let pos = tilePosFromVec2f(point)
+            return world.stopsLandShell(world.tile(at: pos))
+        }
+        return dodger
+    }
     /// The classical fight controller. It also aims and fires outside a fight.
     let classicalFighter = ClassicalFightController()
     /// The controller of the tank in the state `fightingTank`. It also dodges

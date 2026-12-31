@@ -184,8 +184,7 @@ extension TravisBrain {
         if tankTile.floatDistance(to: plan.stand) <= 1 {
             cmd.decelerate = true
         } else if let path = route.path, !path.isEmpty {
-            applySteeringToCmd(steering.followPath(path, gameState: gameState, tolerance: SteeringController.exactPath),
-                               cmd: cmd)
+            followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.exactPath)
         }
     }
 
