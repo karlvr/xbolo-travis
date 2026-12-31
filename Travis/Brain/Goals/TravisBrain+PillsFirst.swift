@@ -85,7 +85,7 @@ extension TravisBrain {
         let reach = Int(min(Float(treeTripReach) + detour, direct + detour).rounded(.up))
         let candidates = world.forestTiles(near: tankTile, within: reach)
             .filter { tile in
-                added(tile) <= detour && !groundWork.failedRoads.contains(tile) && world.pillsThreatening(tile).isEmpty
+                added(tile) <= detour && !roadFails(at: tile) && world.pillsThreatening(tile).isEmpty
                     && builderIsSafe(at: tile, from: tile.vec2f)
             }
             .sorted { added($0) < added($1) }

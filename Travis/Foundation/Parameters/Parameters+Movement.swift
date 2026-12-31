@@ -64,6 +64,8 @@ final class DrivingParameters {
     /// True when the tank predicts several ways to drive along its path, and
     /// takes the fastest one.
     @Parameter var predictsDriving = true
+    /// True when a tank without a boat brakes before it slides into deep water.
+    @Parameter var brakesBeforeDeepWater = true
 
     // MARK: Experiments
 

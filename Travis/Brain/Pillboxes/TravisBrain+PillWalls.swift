@@ -163,7 +163,7 @@ extension TravisBrain {
             (world.isSlowRoadSite(tile) || world.tile(at: tile) == .riverTile) && !spotTiles.contains(tile)
                 && tankTile.floatDistance(to: tile) <= laneRoadReach
         }
-        let tiles = (spotTiles + laneTiles).filter { !groundWork.failedRoads.contains($0) }
+        let tiles = (spotTiles + laneTiles).filter { !roadFails(at: $0) }
             .sorted { $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile) }
         if gameState.builder == .outside,
            tiles.contains(where: { gameState.buildertargetx == Int32($0.x) && gameState.buildertargety == Int32($0.y) }) {
@@ -178,7 +178,7 @@ extension TravisBrain {
               target == spot ? "on the firing spot" : behind.contains(target) ? "behind the firing spot" : "on the way in",
               target.x, target.y, pill.number)
         pillMemory.laneRoadTries[target, default: 0] += 1
-        if pillMemory.laneRoadTries[target, default: 0] >= laneRoadMaxTries { groundWork.failedRoads.insert(target) }
+        if pillMemory.laneRoadTries[target, default: 0] >= laneRoadMaxTries { noteFailedRoad(at: target) }
         builderJob = .road(tile: target, before: world.tile(at: target))
         cmd.sendBuilder(forest ? .BUILDERTREE : .BUILDERROAD, to: target)
         cmd.decelerate = true
@@ -205,12 +205,12 @@ extension TravisBrain {
         let missingWalls = take.allWalls.filter { !world.isShellBlock(at: $0) }
         // A road that the builder did not build once is left out.
         // A forest firing spot is cleared first: the builder takes its trees.
-        let forestSpot = world.isForestTile(at: take.spot) && !groundWork.failedRoads.contains(take.spot) ? [take.spot] : []
+        let forestSpot = world.isForestTile(at: take.spot) && !roadFails(at: take.spot) ? [take.spot] : []
         // The lane roads and the causeway go out from the staging tile
         // together: a lane road past the water needs the causeway first.
         let roadsLeft = forestSpot + (take.roads.filter {
-                (world.isSlowRoadSite($0) || world.tile(at: $0) == .riverTile) && !groundWork.failedRoads.contains($0) }
-            + take.causeway.filter { world.tile(at: $0) == .riverTile && !groundWork.failedRoads.contains($0) })
+                (world.isSlowRoadSite($0) || world.tile(at: $0) == .riverTile) && !roadFails(at: $0) }
+            + take.causeway.filter { world.tile(at: $0) == .riverTile && !roadFails(at: $0) })
             .sorted { $0.floatDistance(to: take.staging) < $1.floatDistance(to: take.staging) }
         return WallProgress(forestSpot: forestSpot, roadsLeft: roadsLeft, missingWalls: missingWalls,
                             built: take.allWalls.count - missingWalls.count)
@@ -442,7 +442,7 @@ extension TravisBrain {
         if progress.roadsLeft.first == wall {
             let trees = progress.forestSpot.first == wall
             NSLog("[Brain] Builder: %@ at (%d, %d) for pillbox %d", trees ? "trees" : "road", wall.x, wall.y, pill.number)
-            if tries >= laneRoadMaxTries { groundWork.failedRoads.insert(wall) }
+            if tries >= laneRoadMaxTries { noteFailedRoad(at: wall) }
             cmd.sendBuilder(trees ? .BUILDERTREE : .BUILDERROAD, to: wall)
             return
         }

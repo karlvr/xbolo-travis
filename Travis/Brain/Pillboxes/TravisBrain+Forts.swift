@@ -140,7 +140,7 @@ extension TravisBrain {
     /// tank.
     func pillSpot(around base: BaseInfo, fort: BaseInfo?) -> PillSpot? {
         let maxPills = pillLimit(around: base, fort: fort)
-        let excluded = fortWork.failedPlacements.union(groundWork.failedRoads)
+        let excluded = fortWork.failedPlacements.union(groundWork.failedRoads.paused(at: tickCount))
         let cost: (TilePos) -> Float = { Float(min(self.traffic.count(at: $0), self.busyTileMaxCrossings)) * self.busyTileCost }
         if let spot = world.pillPlacementSpot(around: base, maxPills: maxPills, excluding: excluded, allowing: possiblePillWork,
                                               isAllowed: { self.builderIsSafe(at: $0, from: base.pos.vec2f) && !self.world.pillBlocksPassage(at: $0) },
@@ -429,7 +429,7 @@ extension TravisBrain {
                 let d = tile.floatDistance(to: base.pos)
                 guard d >= 3, d <= 5, [.grassTile, .swampTile, .rubbleTile].contains(world.tile(at: tile)),
                       world.base(at: tile) == nil, !world.pills.contains(where: { $0.pos == tile }),
-                      traffic.count(at: tile) == 0, !groundWork.failedRoads.contains(tile), !fortWork.moat.mined.contains(tile),
+                      traffic.count(at: tile) == 0, !roadFails(at: tile), !fortWork.moat.mined.contains(tile),
                       // Next to water, or next to a moat mine: one shot sets
                       // off a row of mines that touch, and the water floods
                       // all of the craters.
@@ -463,7 +463,7 @@ extension TravisBrain {
                 NSLog("[Brain] The builder did not mine (%d, %d) for the moat", tile.x, tile.y)
                 fortWork.moat.ordered[tile] = nil
                 fortWork.moat.mined.remove(tile)
-                groundWork.failedRoads.insert(tile)
+                noteFailedRoad(at: tile)
                 continue
             }
             fortWork.moat.mined.remove(tile)
@@ -486,7 +486,7 @@ extension TravisBrain {
         if let shot = fortWork.moat.shot, tickCount - shot.startTick > moatShotTimeout {
             NSLog("[Brain] The moat mine at (%d, %d) did not go off — giving up the tile", shot.tile.x, shot.tile.y)
             fortWork.moat.mined.remove(shot.tile)
-            groundWork.failedRoads.insert(shot.tile)
+            noteFailedRoad(at: shot.tile)
             fortWork.moat.shot = nil
             return
         }

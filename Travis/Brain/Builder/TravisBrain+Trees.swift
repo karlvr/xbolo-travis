@@ -82,7 +82,7 @@ extension TravisBrain {
         if Parameters.trees.fillsWhileWaiting { return baseHarvestForest(within: forestStopReach) }
         guard let forest = world.nearestForest(to: tankTile, within: Int(forestStopReach.rounded(.up))),
               distance(forest.vec2f, gameState.tankposition) <= forestStopReach,
-              !groundWork.failedRoads.contains(forest), mayHarvest(forest), builderIsSafe(at: forest) else { return nil }
+              !treesFail(at: forest), mayHarvest(forest), builderIsSafe(at: forest) else { return nil }
         return forest
     }
 
@@ -282,7 +282,7 @@ extension TravisBrain {
               gameState.builder == .inTank, gameState.tankhasboat == 0,
               isOutOfPillFire else { return false }
         let candidates = world.forestTiles(near: tankTile, within: treeTripReach)
-            .filter { !groundWork.failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }
+            .filter { !treesFail(at: $0) && builderIsSafe(at: $0, from: $0.vec2f) }
             .prefix(treeTripCandidates)
             .map { (tile: $0, maxCost: treeTripMaxCost) }
         let farCandidates = isIdle ? distantForest(from: tankTile).map { (tile: $0, maxCost: idleTreeTripMaxCost) } : []
@@ -291,7 +291,7 @@ extension TravisBrain {
             // A tile of grass costs 4/3 in a path.
             let drive = target.floatDistance(to: tankTile) * 4 / 3
             stopCandidates = world.forestTiles(near: target, within: treeStopReach)
-                .filter { tile in !groundWork.failedRoads.contains(tile) && world.pillsThreatening(tile).isEmpty
+                .filter { tile in !treesFail(at: tile) && world.pillsThreatening(tile).isEmpty
                     && builderIsSafe(at: tile, from: tile.vec2f) && !candidates.contains { $0.tile == tile } }
                 .sorted { $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile) }
                 .prefix(treeTripCandidates)
@@ -322,7 +322,7 @@ extension TravisBrain {
         var found: [TilePos] = []
         for tile in world.forestTiles(near: tankTile, within: idleTreeTripReach) {
             guard found.count < idleTreeTripCandidates else { break }
-            if !groundWork.failedRoads.contains(tile), found.allSatisfy({ $0.floatDistance(to: tile) >= idleTreeTripSpacing }),
+            if !treesFail(at: tile), found.allSatisfy({ $0.floatDistance(to: tile) >= idleTreeTripSpacing }),
                builderIsSafe(at: tile, from: tile.vec2f) {
                 found.append(tile)
             }
@@ -343,11 +343,11 @@ extension TravisBrain {
             finishTreeTrip(trip)
             return
         }
-        if world.tile(at: trip.forest) != .forestTile || groundWork.failedRoads.contains(trip.forest)
+        if world.tile(at: trip.forest) != .forestTile || treesFail(at: trip.forest)
             || !builderIsSafe(at: trip.forest, from: trip.forest.vec2f) {
             // The builder took the trees of this tile, or cannot take them.
             guard let next = world.forestTiles(near: tankTile, within: treeTripReach)
-                .first(where: { !groundWork.failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }) else {
+                .first(where: { !treesFail(at: $0) && builderIsSafe(at: $0, from: $0.vec2f) }) else {
                 finishTreeTrip(trip)
                 return
             }
@@ -361,13 +361,13 @@ extension TravisBrain {
                 builderJob = .road(tile: trip.forest, before: world.tile(at: trip.forest))
                 cmd.sendBuilder(.BUILDERTREE, to: trip.forest)
             } else if gameState.builder == .inTank {
-                groundWork.failedRoads.insert(trip.forest)
+                noteFailedTrees(at: trip.forest)
             }
             return
         }
         if route.needsPlan {
             if !planPathToTarget(from: tankTile, to: trip.forest) {
-                groundWork.failedRoads.insert(trip.forest)
+                noteFailedTrees(at: trip.forest)
                 return
             }
         }

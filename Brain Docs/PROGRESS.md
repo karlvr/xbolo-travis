@@ -3460,6 +3460,41 @@ The log check still counts loops in the state `exploring` in duels. They are not
 
 The restructure in the same round did not change the play: `TravisBrain.interruptions`, `pillDelivery`, `TurnMemory`, and the split of the builder and the pillbox attacks into smaller files.
 
+### A second review: a lost builder, a closed way out, and the coast
+
+This review looked for lost time and for deaths that a better choice prevents, in 128 games alone and in 14 games with a trace of each step.
+
+| Fault | Cause | Now |
+|---|---|---|
+| The tank attacks for minutes without its builder, up to 12 minutes in one game. | It did not fetch a builder in the range of a hostile pillbox, and one failed start of a fetch ended the only try for a new builder. | It meets the builder out of range (`fetchStrandedBuilder`). During an attack it does so only for a builder more than 12 tiles away: a near one comes back at the firing spot. |
+| 25 deaths in 140 sorties at pillbox 9 | The way out led along a walled road, 8 tiles in range. | The tank shoots a hole in the wall behind its firing spot before the attack (`opensWayOut`). 3 deaths in 151 sorties. |
+| 13 drownings at (103, 154) | `DrivePredictor` stops before water on the path, so nothing kept the tank from deep water next to a road that the builder lays across a river. | The tank brakes before deep water (`brakesBeforeDeepWater`). |
+| The tank goes back for a pillbox in the sea. | `liesInDeepWater` needed deep water on four sides. | Three sides are enough. |
+| Long walks of the builder at the central lake | The tank did not wait next to a river. | It moves up over the new roads (`stagingNearRivers`). |
+| A tile where the builder failed once stayed closed for the game, for roads and trees alike. | One set for both. | Two `Cooldowns`, 5 minutes each. |
+
+128 games alone with varied starts, each switch alone and then all of them, minus the version before (14.57 taken, 0.88 deaths):
+
+| Version | Taken | Deaths |
+|---|---|---|
+| `opensWayOut` | +0.09 ± 0.08 | -0.21 ± 0.06 |
+| `fetchStrandedBuilder` | +0.17 ± 0.09 | -0.05 ± 0.06 |
+| `brakesBeforeDeepWater` | +0.09 ± 0.08 | -0.09 ± 0.07 |
+| `stagingNearRivers` | +0.09 ± 0.11 | -0.02 ± 0.07 |
+| All | +0.34 ± 0.13 | -0.30 ± 0.08 |
+
+Each version alone also has the changes without a switch: the failed tiles, the pillbox in the sea and the new builder.
+
+Two sets of 64 duels against the version before, minus that version:
+
+| Held over the game | Seeds 1901 on | Seeds 2001 on |
+|---|---|---|
+| Pillboxes | -0.02 ± 0.17 | +0.31 ± 0.20 |
+| Bases | +0.01 ± 0.32 | +0.27 ± 0.32 |
+| Builders lost | +0.28 ± 0.16 | +0.08 ± 0.18 |
+
+Still open: on the north coast, the tank dies in the range of pillbox 6 on its slow way home over swamp with almost no armour.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

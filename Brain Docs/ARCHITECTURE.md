@@ -163,7 +163,7 @@ The states of `BrainState` are:
 | `fightingTank` | Shoot an enemy tank within 6.5 tiles. The brain ends the fight, and the fight controller controls the tank: it aims where the shell meets the tank, keeps a distance, fires and dodges shells. `FightParameters` holds the distances of the classical controller. |
 | `buildingBoat` | Drive next to a river that reaches the sea, and build a boat on it. |
 | `angeringPill` | Shoot a friendly pillbox about 3 times when an enemy tank is in its range, so that it fires fast at the enemy. |
-| `fetchingBuilder` | Drive to the builder when it cannot walk to the tank for 2 seconds (a river, a wall or a corner stops it, or the tank is on water), or when it has been out for 30 seconds while the tank has no goal. The fetch may take twice the usual time of its path. After a failed fetch, the tank does not wait for the builder for a minute. |
+| `fetchingBuilder` | Drive to the builder when it cannot walk to the tank for 2 seconds (a river, a wall or a corner stops it, or the tank is on water), or when it has been out for 30 seconds while the tank has no goal. The fetch may take twice the usual time of its path. After a failed fetch, the tank does not wait for the builder for a minute. A builder that is cut off in the range of a hostile pillbox is safe there, because a pillbox fires only at tanks: the tank drives to the nearest tile out of range from which the builder can walk to it (`fetchStrandedBuilder`). |
 | `defending` | Drive to a defended base within 30 tiles that a visible enemy tank threatens (within 9 tiles of it), or else to a free tile next to such a friendly pillbox, and stay there while the enemy is near. On a base, the base refuels the tank. The tank fires at the nearest enemy in range, and a fight starts as in other states. The defence ends when the base or the pillbox is lost, or 10 seconds after the last sighting of an enemy near it. |
 | `gettingTrees` | Drive to the nearest safe forest tile, stop next to it, and send the builder for trees until the tank has the trees that a goal needs. The state ends after 40 seconds. |
 | `shootingBuilder` | Stand and shoot an enemy builder that is out of its tank. |
@@ -370,7 +370,9 @@ aims at the centre of the tank, so the walls stop its shells. The tank aims
 at a part of the pillbox tile where its own shells pass the walls
 (`WallTake.swift`). A carried pillbox takes the place of a wall when the
 tank has one, because it stops 15 shells, and a wall stops 5. The tank
-waits out of range while the builder builds them, one on each trip. The
+waits out of range while the builder builds them, one on each trip. It moves
+up as the work moves on, also onto the roads that the builder laid across a
+river (`stagingNearRivers`), so that the builder walks less. The
 brain plans walls only for a firing spot on its own side of the pillbox.
 
 A take has two sorties. The first, behind two walls, takes a full pillbox
@@ -379,7 +381,9 @@ at full speed, almost straight away from the pillbox. A pillbox gives each
 shell the sideways speed of the tank, so a tank that keeps its speed and
 heading is always hit, and one that drives straight away leaves the reach
 of the shells before they catch it. The way out turns from deep water and
-walls. Then the builder builds the walls again, as few as one sortie
+walls. Where a wall one tile thick closes the way straight back, the tank
+shoots a hole in it on its way in, before the pillbox can fire at it, and the
+builder lays road on the rubble (`TravisBrain+WayOut.swift`). Then the builder builds the walls again, as few as one sortie
 needs, and the tank goes back in when the pillbox is cool enough for that
 sortie to kill it (`walledSortieHits`). When the pillbox dies, the tank
 waits out of the way until the pillbox's shells in flight have landed, and

@@ -58,6 +58,10 @@ struct PillAttack {
     let pill: Int
     /// The tile that the tank drives to, to shoot the pillbox.
     var spot: TilePos?
+    /// The wall that the tank opens for its way out, and the step at which it
+    /// began, or nil when it opens none.
+    var wayOutWall: WayOutWall?
+    var wayOutStep: Int?
     var phase = Phase.approaching
     /// The walls that stop the pillbox's shells, when the attack uses them.
     var take: WallTake?

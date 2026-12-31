@@ -252,6 +252,9 @@ extension TravisBrain {
             // the tile centre and the place where the tank stands.
             attack.coverLimit = (found?.coverShells ?? 0) > 0 ? found!.coverShells + 1 : 0
         }
+        if let spot = attack.spot, opensWayOut(from: spot, pill: pill, attack: &attack, cmd: cmd) {
+            return
+        }
         if let spot = attack.spot, paveSpot(spot, pill: pill, cmd: cmd) {
             return
         }

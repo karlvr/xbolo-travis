@@ -231,8 +231,10 @@ extension WorldModel {
     /// Returns the tile where the tank waits out of the range of `pill` and
     /// of every other hostile pillbox while the builder works on `work`:
     /// the tile nearest to `work` within 6 tiles of it that the tank can
-    /// drive onto, a tile from water. Returns nil when no tile is at least
-    /// 2 tiles nearer to `work` than `current`.
+    /// drive onto, a tile from water. With `Parameters.walls.stagingNearRivers`,
+    /// a tile next to a river counts too, when the way from `current` is a
+    /// straight line over land. Returns nil when no tile is at least 2 tiles
+    /// nearer to `work` than `current`.
     func workStagingTile(for pill: TilePos, work: TilePos, current: TilePos) -> TilePos? {
         var best: TilePos?
         var bestDistance = current.floatDistance(to: work) - 2
@@ -241,10 +243,12 @@ extension WorldModel {
                 let tile = TilePos(x: work.x + ox, y: work.y + oy)
                 let d = tile.floatDistance(to: work)
                 guard d < bestDistance, tile.floatDistance(to: pill) > Self.pillRange + 0.6, !isWaterTile(at: tile),
-                      movementCost(at: tile) != nil, pillsThreatening(tile).isEmpty,
-                      !(-1...1).contains(where: { ny in
-                          (-1...1).contains { nx in isWaterTile(at: TilePos(x: tile.x + nx, y: tile.y + ny)) } })
-                else { continue }
+                      movementCost(at: tile) != nil, pillsThreatening(tile).isEmpty else { continue }
+                let around = (-1...1).flatMap { ny in (-1...1).map { nx in TilePos(x: tile.x + nx, y: tile.y + ny) } }
+                if around.contains(where: { isWaterTile(at: $0) }) {
+                    guard Parameters.walls.stagingNearRivers, !around.contains(where: { isDeepWater(at: $0) }),
+                          tankSpeed(on: tile) >= kGrassMaxSpeed, builderCanWalk(from: current.vec2f, to: tile) else { continue }
+                }
                 best = tile
                 bestDistance = d
             }

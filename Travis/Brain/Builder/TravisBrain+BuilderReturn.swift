@@ -232,7 +232,11 @@ extension TravisBrain {
         let builderTile = tilePosFromVec2f(gameState.builderposition)
         // Within 0.75 tiles of the tank, the builder walks in freely.
         let builderDistance = distance(gameState.builderposition, gameState.tankposition)
-        guard state.kind != .fetchingBuilder, builderDistance > 0.75, world.pillsThreatening(builderTile).isEmpty else { return }
+        guard state.kind != .fetchingBuilder, builderDistance > 0.75 else { return }
+        guard world.pillsThreatening(builderTile).isEmpty else {
+            considerFetchingStrandedBuilder()
+            return
+        }
         let blocked = keepsBuilder(gameState) && builderWatch.blockedSince.map { tickCount - $0 >= builderBlockedTicks } == true
             && !shouldRetreat()
         let idle = (state.kind == .scanning || state.kind == .exploring) && tickCount - since >= builderStuckTicks
@@ -240,16 +244,79 @@ extension TravisBrain {
         // An enemy tank can shoot a builder that walks across the map: the
         // tank meets it, unless a pillbox fires at the tank.
         let landed = builderWatch.landed && builderDistance > 1.5 && Parameters.builder.fetchLandedBuilder
-            && isOutOfPillFire && state.kind != .attackingPill
+            && isOutOfPillFire && state.kind != .attackingPill && !shouldRetreat()
         guard blocked || idle || landed else { return }
-        // One drive to meet a landed builder: a failed one does not repeat.
-        builderWatch.landed = false
-        guard planPathToTarget(from: tankTile, to: builderTile), let path = route.path else {
-            // Try again later, and do not wait for the builder meanwhile.
+        startBuilderFetch(at: builderTile)
+    }
+
+    /// Starts to fetch a builder in the range of a hostile pillbox that cannot
+    /// walk to the tank. A pillbox fires only at tanks, so the builder is safe
+    /// there and the tank is not: the tank drives to a tile out of range, from
+    /// which the builder can walk to it (`builderMeetingTile`).
+    private func considerFetchingStrandedBuilder() {
+        guard Parameters.builder.fetchStrandedBuilder, tickCount >= builderWatch.waitPausedUntil,
+              builderWatch.blockedSince.map({ tickCount - $0 >= builderBlockedTicks }) == true,
+              isOutOfPillFire, !shouldRetreat(), fightOrFlight.threat == nil else { return }
+        switch state {
+        case .scanning, .exploring, .navigatingToBase, .gettingTrees, .landingWork:
+            break
+        case .attackingPill:
+            // A tank that goes for a dead pillbox does not need the builder. A
+            // builder near the attack, on the wall that it just built for
+            // example, comes back when the tank drives to its firing spot.
+            guard !state.isUnderPillFire, let attack = state.pillAttack,
+                  let pill = world.pill(number: attack.pill), pill.armorLevel > 0,
+                  distance(gameState.builderposition, gameState.tankposition) > strandedInAttackDistance else { return }
+        default:
+            return
+        }
+        guard let tile = builderMeetingTile() else {
             pauseBuilderFetch()
             return
         }
-        NSLog("[Brain] Fetching the builder at (%d, %d)", builderTile.x, builderTile.y)
+        startBuilderFetch(at: tile)
+    }
+
+    /// The distance in tiles from the tank beyond which it breaks off an attack to
+    /// fetch a stranded builder.
+    private var strandedInAttackDistance: Float { 12 }
+
+    /// The tiles from a stranded builder within which the tank meets it.
+    private var builderMeetingReach: Int { 10 }
+
+    /// Returns the tile where the tank meets its builder: the tile of the builder
+    /// itself when no hostile pillbox covers it, else the nearest land tile that
+    /// none covers and to which the builder can walk. Returns nil when there is
+    /// none.
+    private func builderMeetingTile() -> TilePos? {
+        let builder = gameState.builderposition
+        let builderTile = tilePosFromVec2f(builder)
+        guard !world.pillsThreatening(builderTile).isEmpty else { return builderTile }
+        var best: (tile: TilePos, distance: Float)?
+        for dy in -builderMeetingReach...builderMeetingReach {
+            for dx in -builderMeetingReach...builderMeetingReach {
+                let tile = TilePos(x: builderTile.x + dx, y: builderTile.y + dy)
+                let away = tile.floatDistance(to: builderTile)
+                guard away < best?.distance ?? .infinity, world.tankSpeed(on: tile) > 0, !world.isWaterTile(at: tile),
+                      world.pillsThreatening(tile).isEmpty, world.builderCanWalk(from: builder, to: tile) else { continue }
+                best = (tile, away)
+            }
+        }
+        return best?.tile
+    }
+
+    /// Starts the drive to `tile`, where the tank meets its builder. When no path
+    /// leads there, the tank goes on without the builder for a while.
+    private func startBuilderFetch(at tile: TilePos) {
+        guard planPathToTarget(from: tankTile, to: tile), let path = route.path else {
+            builderWatch.landed = false
+            pauseBuilderFetch()
+            return
+        }
+        let builderTile = tilePosFromVec2f(gameState.builderposition)
+        NSLog("[Brain] Fetching the builder at (%d, %d)%@", builderTile.x, builderTile.y,
+              tile == builderTile ? "" : " from (\(tile.x), \(tile.y)), out of the range of the pillboxes")
+        builderWatch.meetingTile = tile == builderTile ? nil : tile
         builderWatch.fetchDeadline = tickCount + max(fetchTimeout, path.waypoints.count * fetchTicksPerWaypoint)
         state = .fetchingBuilder
     }
@@ -302,6 +369,7 @@ extension TravisBrain {
             if gameState.builder == .outside {
                 NSLog("[Brain] Cannot fetch the builder")
                 builderWatch.waitPausedUntil = tickCount + builderWaitPause
+                builderWatch.landed = false
             }
             builderWatch.outSince = gameState.builder == .outside ? tickCount : nil
             route.path = nil
@@ -314,6 +382,11 @@ extension TravisBrain {
             return
         }
         let builderTile = tilePosFromVec2f(builder)
+        if let meeting = builderWatch.meetingTile, !world.pillsThreatening(builderTile).isEmpty {
+            // The builder walks to the tank by itself from here.
+            driveToMeetBuilder(at: meeting, cmd: cmd)
+            return
+        }
         if tankTile != builderTile, tankTile.distance(to: builderTile) <= 1, world.isWall(at: builderTile),
            stocks.shells > 0, gameState.tankhasboat == 0 {
             shoot(wall: builderTile, cmd: cmd)
@@ -329,6 +402,23 @@ extension TravisBrain {
                 state = .scanning
                 return
             }
+        }
+        if let path = route.path, !path.isEmpty {
+            followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.travelTolerance)
+        }
+    }
+
+    /// Drives to `meeting`, and stands there until the builder comes.
+    private func driveToMeetBuilder(at meeting: TilePos, cmd: GSRobotCommandState) {
+        if tankTile.distance(to: meeting) <= 1 {
+            applySteeringToCmd(steering.steerToward(target: meeting.vec2f, gameState: gameState, stopAtTarget: true), cmd: cmd)
+            builderWatch.lastWaitStep = tickCount
+            return
+        }
+        if route.needsPlan, !planPathToTarget(from: tankTile, to: meeting) {
+            pauseBuilderFetch()
+            state = .scanning
+            return
         }
         if let path = route.path, !path.isEmpty {
             followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.travelTolerance)

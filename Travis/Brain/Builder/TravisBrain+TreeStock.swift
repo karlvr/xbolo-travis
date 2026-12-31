@@ -44,7 +44,7 @@ extension TravisBrain {
     /// and no hostile pillbox covers it.
     func treeStockForests(near tankTile: TilePos, within maxTiles: Float) -> [TilePos] {
         Array(world.forestTiles(near: tankTile, within: Int(maxTiles))
-            .filter { !groundWork.failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) && isClearOfPills(around: $0) }
+            .filter { !treesFail(at: $0) && builderIsSafe(at: $0, from: $0.vec2f) && isClearOfPills(around: $0) }
             .prefix(treeTripCandidates))
     }
 

@@ -62,11 +62,53 @@ struct GroundWork {
     /// The river tile on which the brain last did not lay a road, for the
     /// log.
     var lastSkippedRoad: TilePos?
-    /// The tiles where the builder could not build a road or get trees.
-    var failedRoads: Set<TilePos> = []
+    /// The tiles where the builder could not build, for a while.
+    var failedRoads = Cooldowns<TilePos>()
+    /// The forest tiles where the builder could not get trees, for a while.
+    var failedTrees = Cooldowns<TilePos>()
 }
 
 extension TravisBrain {
+
+    // MARK: - Tiles where the builder failed
+
+    /// The steps for which the brain leaves a tile alone after the builder
+    /// failed there: 5 minutes. What stopped the builder, such as a wall or an
+    /// enemy tank, can be gone later.
+    private var failedTilePause: Int { 300 * kTicksPerSec }
+
+    /// Returns true when the builder could not build on `tile` a short time ago.
+    func roadFails(at tile: TilePos) -> Bool { groundWork.failedRoads.isPaused(tile, at: tickCount) }
+
+    /// Returns true when the builder could not get trees from `tile` a short
+    /// time ago.
+    func treesFail(at tile: TilePos) -> Bool { groundWork.failedTrees.isPaused(tile, at: tickCount) }
+
+    /// Notes that the builder could not build on `tile`.
+    func noteFailedRoad(at tile: TilePos) { groundWork.failedRoads.pause(tile, for: failedTilePause, at: tickCount) }
+
+    /// Notes that the builder could not get trees from `tile`.
+    func noteFailedTrees(at tile: TilePos) { groundWork.failedTrees.pause(tile, for: failedTilePause, at: tickCount) }
+
+    // MARK: - Deep water
+
+    /// The distance in tiles that the tank keeps from deep water, beyond its
+    /// stopping distance.
+    private var deepWaterMargin: Float { 0.3 }
+
+    /// Brakes a tank without a boat that would otherwise slide into deep water,
+    /// where it drowns. The tank turns on while it brakes, and drives on when its
+    /// way is clear. Call this when the drive commands of the step are complete.
+    func brakeBeforeDeepWater(cmd: GSRobotCommandState) {
+        guard Parameters.driving.brakesBeforeDeepWater, gameState.tankhasboat == 0 else { return }
+        let reach = stoppingDistance(speed: gameState.tankspeed) + deepWaterMargin
+        let slidesIn = stride(from: Float(0.1), through: reach, by: 0.1).contains {
+            world.isDeepWater(at: tilePosFromVec2f(pointAhead(tiles: $0)))
+        }
+        guard slidesIn else { return }
+        cmd.accelerate = false
+        cmd.decelerate = true
+    }
 
     // MARK: - Walls
 
@@ -156,7 +198,7 @@ extension TravisBrain {
         guard Parameters.roads.leaveWater, gameState.tankhasboat == 0, world.tile(at: tankTile) == .riverTile,
               gameState.tankspeed <= kRubbleMaxSpeed, builderJob == nil else { return }
         if gameState.builder == .inTank, cmd.buildercommand == .BUILDERNILL, stocks.trees >= 2,
-           !groundWork.failedRoads.contains(tankTile), roadIsSafe(at: tankTile, from: gameState.tankposition) {
+           !roadFails(at: tankTile), roadIsSafe(at: tankTile, from: gameState.tankposition) {
             NSLog("[Brain] Builder: road under the tank at (%d, %d) in the river", tankTile.x, tankTile.y)
             builderJob = .road(tile: tankTile, before: world.tile(at: tankTile))
             cmd.sendBuilder(.BUILDERROAD, to: tankTile)
@@ -238,7 +280,7 @@ extension TravisBrain {
         // A slow tank on a river tile drains its shells and mines: the road
         // goes on its own tile too.
         let drains = world.tile(at: tankTile) == .riverTile && gameState.tankspeed <= kRubbleMaxSpeed
-            && Parameters.roads.roadUnderTank && !groundWork.failedRoads.contains(tankTile)
+            && Parameters.roads.roadUnderTank && !roadFails(at: tankTile)
         guard let index = ahead.firstIndex(where: { ($0 != tankTile || drains) && wanted($0) }),
               distance(ahead[index].vec2f, position) <= (world.tile(at: ahead[index]) == .riverTile
                                                             ? riverRoadDistance : roadAheadDistance) else { return false }
@@ -264,7 +306,7 @@ extension TravisBrain {
             : gameState.builder != .inTank ? "the builder is out"
             : stocks.trees < trees ? "too few trees"
             : cmd.buildercommand != .BUILDERNILL ? "the builder has another order"
-            : groundWork.failedRoads.contains(tile) ? "a failed road"
+            : roadFails(at: tile) ? "a failed road"
             : !roadIsSafe(at: tile, from: position) ? "the builder is not safe"
             : !world.builderCanWalk(from: position, to: tile) ? "the builder cannot walk there"
             : nil
@@ -274,7 +316,7 @@ extension TravisBrain {
         if reason == "too few trees", !rubble, Parameters.roads.bridgePaths, gameState.builder == .inTank,
            cmd.buildercommand == .BUILDERNILL, builderJob == nil,
            let forest = world.nearestForest(to: tankTile, within: Int(builderReach)),
-           !groundWork.failedRoads.contains(forest), builderIsSafe(at: forest), world.builderCanWalk(from: position, to: forest) {
+           !treesFail(at: forest), builderIsSafe(at: forest), world.builderCanWalk(from: position, to: forest) {
             NSLog("[Brain] Builder: trees at (%d, %d) for the river road at (%d, %d)", forest.x, forest.y, tile.x, tile.y)
             builderJob = .road(tile: forest, before: world.tile(at: forest))
             cmd.sendBuilder(.BUILDERTREE, to: forest)

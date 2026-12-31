@@ -74,6 +74,9 @@ final class WallParameters {
     /// True when the tank waits for the builder on the out-of-range tile nearest
     /// to its next job, when that tile is 2 tiles nearer than the planned one.
     @Parameter var nearStaging = true
+    /// True when that tile may lie next to a river, such as on a road that the
+    /// builder laid across it.
+    @Parameter var stagingNearRivers = true
     /// True when the tank shoots down a blocker pillbox after the attack that used
     /// it, and picks it up again, unless the blocker stands near a friendly base.
     @Parameter var retrieveBlockers = true
@@ -132,6 +135,9 @@ final class SortieParameters {
     /// The angle in degrees between the way out and the line from the pillbox to
     /// the tank.
     @Parameter var dodgeAngle: Float = 15
+    /// True when the tank shoots a hole in a wall behind its firing spot before
+    /// the attack, so that it can leave straight away from the pillbox.
+    @Parameter var opensWayOut = true
     /// The hits after which a sortie without walls ends, so that the tank leaves
     /// while its shells are still in flight. 0 keeps the tank firing until its
     /// armour runs low.

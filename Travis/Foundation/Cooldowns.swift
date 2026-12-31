@@ -31,6 +31,11 @@ struct Cooldowns<Key: Hashable> {
         ends[key].map { now < $0 } ?? false
     }
 
+    /// Returns the things that the brain leaves alone at the step `now`.
+    func paused(at now: Int) -> [Key] {
+        ends.filter { now < $0.value }.map(\.key)
+    }
+
     /// Ends every pause.
     mutating func removeAll() {
         ends.removeAll()

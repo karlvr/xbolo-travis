@@ -211,7 +211,7 @@ extension TravisBrain {
         case .repairingPill(let number, _):
             repairs.paused.pause(number, for: repairTripPause, at: tickCount)
         case .gettingTrees(let trip):
-            groundWork.failedRoads.insert(trip.forest)
+            noteFailedTrees(at: trip.forest)
             treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
         case .spiking(let plan):
             spikes.failedSpots.pause(plan.spot, for: spikeRetrySteps, at: tickCount)
@@ -340,6 +340,7 @@ extension TravisBrain {
         if state.kind != .fightingTank && !state.isUnderPillFire && !standsForRefuel {
             applyShellDodging(cmd: cmd)
         }
+        brakeBeforeDeepWater(cmd: cmd)
 
         // A shell can kill the tank's own builder.
         if cmd.fire && hazards.shotEndangersBuilder(gameState: gameState, world: world) {

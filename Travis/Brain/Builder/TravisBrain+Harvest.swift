@@ -123,7 +123,7 @@ extension TravisBrain {
             for dx in -radius...radius {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 let d = spot.floatDistance(to: tankTile)
-                guard d <= reach, world.tile(at: spot) == .forestTile, !groundWork.failedRoads.contains(spot),
+                guard d <= reach, world.tile(at: spot) == .forestTile, !treesFail(at: spot),
                       mayHarvest(spot) else { continue }
                 let cost = harvestCost(spot, distance: d)
                 if let current = best, current.cost <= cost { continue }
@@ -197,7 +197,7 @@ extension TravisBrain {
             for dx in -radius...radius {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 guard distance(spot.vec2f, gameState.tankposition) <= reach, world.tile(at: spot) == .forestTile,
-                      !groundWork.failedRoads.contains(spot), mayHarvest(spot) else { continue }
+                      !treesFail(at: spot), mayHarvest(spot) else { continue }
                 // The builder walks to the forest, and stays there for its work.
                 let walk = builderWalkSeconds(from: gameState.tankposition, to: spot.vec2f)
                 let start = builderStartSeconds
@@ -277,7 +277,7 @@ extension TravisBrain {
             for dx in -radius...radius {
                 let spot = TilePos(x: tankTile.x + dx, y: tankTile.y + dy)
                 guard spot.floatDistance(to: tankTile) <= builderReach, world.tile(at: spot) == .forestTile,
-                      !groundWork.failedRoads.contains(spot) else { continue }
+                      !treesFail(at: spot) else { continue }
                 let harvest = harvests.min { $0.floatDistance(to: spot) < $1.floatDistance(to: spot) }
                     .flatMap { $0.floatDistance(to: spot) <= tiles / 2 ? $0 : nil }
                 let base = bases.min { $0.floatDistance(to: spot) < $1.floatDistance(to: spot) }

@@ -157,6 +157,9 @@ final class RoadParameters {
 final class BuilderParameters {
     /// True when the tank drives to a new builder that lands by parachute.
     @Parameter var fetchLandedBuilder = true
+    /// True when the tank fetches a builder that is cut off from it in the range
+    /// of a hostile pillbox: it meets the builder out of range.
+    @Parameter var fetchStrandedBuilder = true
     /// True when the tank opens a way to the landing tile of its own builder after
     /// a death, when walls close it in, and the builder walls in the landing tile
     /// of an enemy builder that the tank killed.

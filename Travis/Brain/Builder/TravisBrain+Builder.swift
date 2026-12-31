@@ -46,6 +46,9 @@ struct BuilderWatch {
     /// The step count at which the tank gives up the current fetch of the
     /// builder.
     var fetchDeadline = 0
+    /// The tile where the tank meets a builder that stands in the range of a
+    /// hostile pillbox, or nil when the tank drives to the builder itself.
+    var meetingTile: TilePos?
     /// The step count from which the builder, out of the tank, cannot walk
     /// to the tank, or nil while it can.
     var blockedSince: Int?
@@ -165,7 +168,7 @@ extension TravisBrain {
             // The builder cuts or mines the forest of the enemy.
         } else if let forest = forestUnderWay(), stocks.trees < Int32(kMaxTrees) - 1,
                   collectsTrees, !goesOnWater(),
-                  !groundWork.failedRoads.contains(forest), builderIsSafe(at: forest),
+                  !treesFail(at: forest), builderIsSafe(at: forest),
                   treesNearRange || !pathEntersPillRange(within: builderTripLookAhead) {
             // Forest on the way slows the tank: a tree from it costs nothing
             // and clears the way.
@@ -202,7 +205,7 @@ extension TravisBrain {
         }
         guard let forest = world.nearestForest(to: tankTile, within: Int(passingTreeReach.rounded(.up))),
               distance(forest.vec2f, gameState.tankposition) <= passingTreeReach,
-              !groundWork.failedRoads.contains(forest), mayHarvest(forest), builderIsSafe(at: forest) else { return nil }
+              !treesFail(at: forest), mayHarvest(forest), builderIsSafe(at: forest) else { return nil }
         return (forest, nil)
     }
 
@@ -288,7 +291,7 @@ extension TravisBrain {
         if !Parameters.trees.fillsWhileWaiting, stocks.trees < treeBudget,
            let forest = roadSpot(from: position, forestOnly: true)
             ?? world.nearestForest(to: tankTile, within: Int(builderReach)),
-           !groundWork.failedRoads.contains(forest), builderIsSafe(at: forest),
+           !treesFail(at: forest), builderIsSafe(at: forest),
            world.builderCanWalk(from: position, to: forest) {
             NSLog("[Brain] Builder: trees at (%d, %d) while a pillbox cools", forest.x, forest.y)
             builderJob = .road(tile: forest, before: world.tile(at: forest))
@@ -398,7 +401,7 @@ extension TravisBrain {
                 let forest = kind == .forestTile && Parameters.forts.forestMines
                 guard forest || [.roadTile, .grassTile, .swampTile, .rubbleTile, .craterTile].contains(kind),
                       world.base(at: tile) == nil, !world.pills.contains(where: { $0.pos == tile }),
-                      traffic.count(at: tile) == 0, !groundWork.failedRoads.contains(tile), !fortWork.moat.mined.contains(tile) else { continue }
+                      traffic.count(at: tile) == 0, !roadFails(at: tile), !fortWork.moat.mined.contains(tile) else { continue }
                 // The firing ring of a guard pillbox, where the tank of an
                 // attacker can back away, and the tiles for its walls.
                 let ring = guards.contains { pill in
@@ -525,7 +528,7 @@ extension TravisBrain {
         case .road(let tile, let before):
             if world.tile(at: tile) == before {
                 NSLog("[Brain] Builder: no change at (%d, %d)", tile.x, tile.y)
-                groundWork.failedRoads.insert(tile)
+                if before == .forestTile { noteFailedTrees(at: tile) } else { noteFailedRoad(at: tile) }
             }
         }
     }
@@ -571,7 +574,7 @@ extension TravisBrain {
                   !forestOnly || world.tile(at: tile) == .forestTile,
                   let saving = world.roadSaving(at: tile) else { continue }
             let total = Float(count) * saving
-            guard total > bestSaving, !groundWork.failedRoads.contains(tile), builderIsSafe(at: tile),
+            guard total > bestSaving, !roadFails(at: tile), builderIsSafe(at: tile),
                   world.builderCanWalk(from: position, to: tile) else { continue }
             best = tile
             bestSaving = total
