@@ -24,6 +24,16 @@ struct ShelterPlan {
     var orders = 0
 }
 
+/// The preparation of a refuel behind walls.
+struct ShelterWork {
+    /// The refuel behind walls that the tank prepares now, or nil.
+    var plan: ShelterPlan?
+    /// True while the tank gets the trees for a shelter.
+    var getsTrees = false
+    /// The step of the last order for a wall of `shelterWork.plan`.
+    var lastOrder: Int?
+}
+
 extension TravisBrain {
 
     /// The stocks that a base needs to be worth the walls.
@@ -41,7 +51,7 @@ extension TravisBrain {
     /// True while a weak tank gets the trees for a shelter. It does not
     /// retreat then, unless an enemy tank is near.
     var isOnShelterTrip: Bool {
-        shelterTrip && fightOrFlight.threat == nil && (state == .gettingTrees || state == .scanning)
+        shelterWork.getsTrees && fightOrFlight.threat == nil && (state == .gettingTrees || state == .scanning)
     }
 
     /// Plans walls for the nearest friendly base with stocks that one
@@ -50,7 +60,7 @@ extension TravisBrain {
     /// fits.
     func planShelter(near tankTile: TilePos) -> ShelterPlan? {
         let count = Int(TakeParameters.active.shelterWalls)
-        guard count > 0, lastBuilderState == 1,
+        guard count > 0, builderWatch.lastState == 1,
               fightOrFlight.threat == nil else { return nil }
         let bases = world.friendlyBases.filter { base in
             let stock = stocksOf(base, at: gameTick)
@@ -100,15 +110,15 @@ extension TravisBrain {
     /// has too few trees. Returns false when the tank is not weak, no plan
     /// exists, or it finds no trees.
     func startShelterRefuel(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        let hadTrip = shelterTrip
-        shelterTrip = false
+        let hadTrip = shelterWork.getsTrees
+        shelterWork.getsTrees = false
         guard TakeParameters.active.shelterWalls > 0,
               stocks.armour < calmRefuelMinArmour || Float(stocks.shells) < RefuelPlanner.goOnShells,
               let plan = planShelter(near: tankTile), let base = world.friendlyBases.first(where: { $0.number == plan.base })
         else {
             if tickCount % 500 == 0 {
                 NSLog("[Brain] No shelter plan: %d armour, %d shells, %d trees, builder state %d, enemy near %@", stocks.armour,
-                      stocks.shells, stocks.trees, lastBuilderState, fightOrFlight.threat == nil ? "no" : "yes")
+                      stocks.shells, stocks.trees, builderWatch.lastState, fightOrFlight.threat == nil ? "no" : "yes")
             }
             return false
         }
@@ -117,13 +127,13 @@ extension TravisBrain {
             guard !hadTrip, startTreeTrip(needed: shelterTrees, resumesPillAttack: false, toward: base.pos,
                                           gameState: gameState, tankTile: tankTile) else { return false }
             NSLog("[Brain] Trees first for the shelter against pillbox %d", plan.pill)
-            shelterTrip = true
+            shelterWork.getsTrees = true
             return true
         }
         NSLog("[Brain] Shelter against pillbox %d: %d walls for the base at (%d, %d), %d armour, %d shells and %d trees",
               plan.pill, plan.walls.count, base.pos.x, base.pos.y, stocks.armour, stocks.shells, stocks.trees)
         noteRule("shelter")
-        shelter = plan
+        shelterWork.plan = plan
         refuelBase = base
         currentPath = nil
         replanCounter = replanInterval
@@ -135,10 +145,10 @@ extension TravisBrain {
     /// Returns false when the walls stand or the plan has failed; then the
     /// tank goes on to the base, or gives the base up.
     func handleShelter(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        guard let plan = shelter else { return false }
+        guard let plan = shelterWork.plan else { return false }
         guard refuelBase?.number == plan.base, let base = refuelBase, world.base(at: base.pos)?.ownership == .friendly,
               world.pill(number: plan.pill).map({ $0.ownership == .hostile && $0.armorLevel > 0 }) ?? false else {
-            shelter = nil
+            shelterWork.plan = nil
             return false
         }
         let missing = plan.walls.first { ![.wallTile, .damagedWallTile].contains(world.tile(at: $0)) }
@@ -150,7 +160,7 @@ extension TravisBrain {
             }
             NSLog("[Brain] The shelter at the base at (%d, %d) stands after %d steps", base.pos.x, base.pos.y,
                   tickCount - plan.startStep)
-            shelter = nil
+            shelterWork.plan = nil
             return false
         }
         let failed = tickCount - plan.startStep > shelterTimeout || fightOrFlight.threat != nil
@@ -159,7 +169,7 @@ extension TravisBrain {
             NSLog("[Brain] No shelter at the base at (%d, %d): %d orders, %d trees, builder state %d", base.pos.x, base.pos.y,
                   plan.orders, gameState.tanktrees, gameState.builderstate)
             deadlyBases[base.number] = tickCount + calmRefuelPause
-            shelter = nil
+            shelterWork.plan = nil
             state = .scanning
             cmd.decelerate = true
             return true
@@ -178,10 +188,10 @@ extension TravisBrain {
             // The pillbox fires only at a tank, and the tank is out of its
             // range, so the builder is safe in it.
             guard !hazards.threatens(from: gameState.tankposition, to: wall, world: world) else { return true }
-            if lastShelterOrder.map({ tickCount - $0 > 50 }) ?? true {
+            if shelterWork.lastOrder.map({ tickCount - $0 > 50 }) ?? true {
                 NSLog("[Brain] Builder: wall at (%d, %d) for the shelter against pillbox %d", wall.x, wall.y, plan.pill)
-                lastShelterOrder = tickCount
-                shelter?.orders += 1
+                shelterWork.lastOrder = tickCount
+                shelterWork.plan?.orders += 1
             }
             cmd.buildercommand = .BUILDERWALL
             cmd.builderx = Int32(wall.x)

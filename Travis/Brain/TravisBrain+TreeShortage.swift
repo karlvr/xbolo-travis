@@ -34,11 +34,11 @@ extension TravisBrain {
     func hasTrees(_ needed: Int32, for job: TreeJob, gameState: GSRobotGameState) -> Bool {
         let have = gameState.tanktrees
         guard have < needed else { return true }
-        let last = treeShortageTicks[job]
+        let last = treeSupply.shortageTicks[job]
         if last.map({ tickCount - $0 > treeShortageGapSteps }) ?? true {
             NSLog("[Brain] Too few trees for %@: has %d, needs %d", job.rawValue, have, needed)
         }
-        treeShortageTicks[job] = tickCount
+        treeSupply.shortageTicks[job] = tickCount
         return false
     }
 }

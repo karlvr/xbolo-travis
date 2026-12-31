@@ -129,7 +129,7 @@ extension TravisBrain {
         guard let pill = wallReturnTarget(tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
         NSLog("[Brain] Back to pillbox %d behind walls instead of refuelling: the tank has %d armour and %d shells, the pillbox %d armour",
               pill.number, scan.gameState.tankarmor, scan.gameState.tankshells, pill.armorLevel)
-        wallReturns[pill.number, default: 0] += 1
+        pillMemory.wallReturns[pill.number, default: 0] += 1
         noteRule("wallReturn")
         startPillAttack(pill)
         pillAttack?.wantsWalls = true
@@ -151,9 +151,9 @@ extension TravisBrain {
     private func startRepairTripGoal(_ scan: GoalScan) -> Bool {
         guard let pill = repairTripTarget(tankTile: scan.tankTile, gameState: scan.gameState) else { return false }
         NSLog("[Brain] Driving to repair pillbox %d (armour %d)", pill.number, pill.armorLevel)
-        lastRepairTrip[pill.number] = tickCount
+        repairs.lastTrips[pill.number] = tickCount
         noteRule("repairTrip")
-        repairTrip = (pill.number, tickCount)
+        repairs.trip = (pill.number, tickCount)
         currentPath = nil
         replanCounter = replanInterval
         state = .repairingPill
@@ -172,7 +172,7 @@ extension TravisBrain {
         NSLog("[Brain] Spike for pillbox %d of player %d: a pillbox at (%d, %d) shoots through it at the base at (%d, %d)",
               plan.target ?? -1, plan.target.flatMap { world.pill(number: $0)?.owner } ?? -1, plan.spot.x, plan.spot.y, plan.base.x, plan.base.y)
         noteRule("spike")
-        spike = plan
+        spikes.plan = plan
         currentPath = nil
         replanCounter = replanInterval
         state = .spiking
@@ -319,7 +319,7 @@ extension TravisBrain {
     /// did.
     private func startBoatTrip(_ scan: GoalScan) -> Bool {
         guard needsBoat(gameState: scan.gameState, tankTile: scan.tankTile, ignoringTrees: true),
-              let site = world.boatBuildSite(near: scan.tankTile, excluding: failedBoatSites) else { return false }
+              let site = world.boatBuildSite(near: scan.tankTile, excluding: boat.failedSites) else { return false }
         return startBuildingBoatOrGetTrees(at: site, gameState: scan.gameState, tankTile: scan.tankTile)
     }
 
@@ -400,7 +400,7 @@ extension TravisBrain {
     private func startExploreUnseenGoal(_ scan: GoalScan) -> Bool {
         guard hasUnseenTargetsToFind else { return false }
         noteRule("exploreUnseen")
-        if !(exploreByBoat && startBoatTrip(scan)) {
+        if !(exploration.byBoat && startBoatTrip(scan)) {
             transitionToExploring(tankTile: scan.tankTile)
         }
         return true

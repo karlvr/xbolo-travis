@@ -60,7 +60,7 @@ extension TravisBrain {
             else { continue }
             NSLog("[Brain] Stocking trees at (%d, %d): has %d, keeps %d", forest.x, forest.y,
                   gameState.tanktrees, wantedTrees)
-            treeTrip = TreeTrip(forest: forest, wantedTrees: wantedTrees, neededTrees: 0,
+            treeSupply.trip = TreeTrip(forest: forest, wantedTrees: wantedTrees, neededTrees: 0,
                                 startTick: tickCount, resumesPillAttack: false)
             state = .gettingTrees
             return true
@@ -76,7 +76,7 @@ extension TravisBrain {
     func startTreeStockTrip(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         let params = TakeParameters.active
         guard params.treeStock > 0, params.treeStockTiles > 0, stocks.trees < treeStockTarget,
-              tickCount >= treeStockBlockedUntil, tickCount >= treeTripBlockedUntil,
+              tickCount >= treeSupply.stockBlockedUntil, tickCount >= treeSupply.tripBlockedUntil,
               isReadyForTreeStockTrip(gameState: gameState, tankTile: tankTile)
         else { return false }
         let forests = treeStockForests(near: tankTile, within: params.treeStockTiles)
@@ -85,7 +85,7 @@ extension TravisBrain {
         guard startTreeStockTrip(to: forests, tankTile: tankTile, maxCost: params.treeStockTiles * 2,
                                  wantedTrees: treeStockTarget, gameState: gameState)
         else {
-            treeStockBlockedUntil = tickCount + treeStockRetrySteps
+            treeSupply.stockBlockedUntil = tickCount + treeStockRetrySteps
             return false
         }
         return true

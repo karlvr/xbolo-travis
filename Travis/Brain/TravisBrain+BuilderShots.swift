@@ -299,9 +299,9 @@ extension TravisBrain {
             state = .refueling
         case .defending where defence != nil:
             state = .defending
-        case .gettingTrees where treeTrip != nil:
+        case .gettingTrees where treeSupply.trip != nil:
             state = .gettingTrees
-        case .buildingBoat where boatSite != nil:
+        case .buildingBoat where boat.site != nil:
             state = .buildingBoat
         default:
             currentPath = nil

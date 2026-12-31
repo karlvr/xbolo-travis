@@ -78,7 +78,7 @@ extension TravisBrain {
     /// failed.
     func startTreeTripOnTheWay(to pill: PillInfo, needed: Int32, gameState: GSRobotGameState,
                                tankTile: TilePos) -> Bool {
-        guard tickCount >= treeTripBlockedUntil, gameState.builderstate == 1, gameState.tankhasboat == 0,
+        guard tickCount >= treeSupply.tripBlockedUntil, gameState.builderstate == 1, gameState.tankhasboat == 0,
               world.pillsThreatening(tankTile).isEmpty else { return false }
         let detour = TakeParameters.active.treeDetourTiles
         let direct = pill.pos.floatDistance(to: tankTile)
@@ -98,7 +98,7 @@ extension TravisBrain {
                   path.totalCost <= treeTripMaxCost else { continue }
             NSLog("[Brain] Trees at (%d, %d) on the way to pillbox %d: %.1f tiles more, has %d trees", forest.x, forest.y,
                   pill.number, added(forest), gameState.tanktrees)
-            treeTrip = TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, passingTreeTarget)),
+            treeSupply.trip = TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, passingTreeTarget)),
                                 neededTrees: needed, startTick: tickCount, resumesPillAttack: true)
             state = .gettingTrees
             return true

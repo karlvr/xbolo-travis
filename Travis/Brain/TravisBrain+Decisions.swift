@@ -27,7 +27,7 @@ extension TravisBrain {
         case .attackingPill:
             return GoalKey(kind: "pill", target: pillAttack?.pill)
         case .fightingTank:
-            return GoalKey(kind: "fight", target: fightPlayer)
+            return GoalKey(kind: "fight", target: fight.player)
         case .gettingTrees:
             return GoalKey(kind: "trees", target: nil)
         case .exploring:
@@ -43,9 +43,9 @@ extension TravisBrain {
         case .buildingBoat:
             return GoalKey(kind: "boat", target: nil)
         case .repairingPill:
-            return GoalKey(kind: "repair", target: repairTrip?.pill)
+            return GoalKey(kind: "repair", target: repairs.trip?.pill)
         case .spiking:
-            return GoalKey(kind: "spike", target: spike?.target)
+            return GoalKey(kind: "spike", target: spikes.plan?.target)
         case .angeringPill:
             return GoalKey(kind: "angerPill", target: angryPill?.pill)
         case .fetchingBuilder:

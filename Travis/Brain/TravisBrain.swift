@@ -70,6 +70,15 @@ struct CaptureTry {
     var obstructedSince: Int32?
 }
 
+/// The drives to repair badly damaged friendly pillboxes.
+struct RepairTrips {
+    /// The friendly pillbox that the tank drives to repair, and the step of
+    /// the start of the drive.
+    var trip: (pill: Int, tick: Int)?
+    /// The step of the last drive to repair each friendly pillbox.
+    var lastTrips: [Int: Int] = [:]
+}
+
 // MARK: - Travis Brain
 
 /// A robot brain that captures bases, explores the map, attacks and captures
@@ -101,7 +110,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
                 NSLog("[Brain] %@ → %@", "\(oldValue)", "\(state)")
                 // An attempt to drive onto a base ends with the attack.
                 captureTry = nil
-                hidingSpot = nil
+                hiding.spot = nil
             }
         }
     }
@@ -123,25 +132,14 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     var progress = ProgressTracker()
     /// True when the tank was alive on the previous step.
     var wasAlive = false
-    /// The state of the builder on the previous step: 0 dead, 1 in the tank,
-    /// 2 out of the tank.
-    var lastBuilderState: Int32 = 1
+    /// Where the own builder is, and the waits for it.
+    var builderWatch = BuilderWatch()
     var lastHadBoat = false
     var unreachableTargets: [TilePos: Int] = [:]  // pos -> tick when it was blacklisted
 
     // Exploration state
-    /// When the tank saw each part of the map, and the chunks where it could
-    /// not reach a place to explore.
-    var explorationMemory = ExplorationMemory()
-    var exploreTarget: TilePos?
-    /// True when the explore target is a place that the tank has not seen for
-    /// a long time, and not a place with unknown tiles.
-    var exploreIsRevisit = false
-    var exploreFailCount = 0
-    /// True when a round of exploration with a boat found no place left to
-    /// reach. Then the brain stops its search for the unseen bases and
-    /// pillboxes, until the tank can reach more of the map.
-    var reachableMapSeen = false
+    /// The exploration of the map.
+    var exploration = Exploration()
     /// The step count of the last spawn of the tank.
     var lastSpawnTick = 0
     /// The tile that the brain drives to while it escapes pillbox range.
@@ -160,33 +158,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     /// The friendly pillbox that the brain shoots to make it fire fast, and
     /// the step count at which it started.
     var angryPill: (pill: Int, startTick: Int)?
-    /// The spike that the tank sets out to place, or nil.
-    var spike: SpikePlan?
-    /// The tiles of the spikes that the tank placed. The tank makes these
-    /// pillboxes angry when an enemy tank is in their range.
-    var spikeSpots: Set<TilePos> = []
-    /// The tick before which the tank does not try a spike tile again, by tile.
-    var failedSpikes: [TilePos: Int] = [:]
-    /// The step count at which the builder last left the tank, or nil while
-    /// it is in the tank or dead.
-    var builderOutSince: Int?
-    /// The builder state in the last step of the builder fetch check.
-    var fetchBuilderState: Int32 = 1
-    /// True when a new builder landed by parachute and is not back in the
-    /// tank yet.
-    var builderLanded = false
-    /// The step count at which the tank gives up the current fetch of the
-    /// builder.
-    var fetchDeadline = 0
-    /// The step count from which the builder, out of the tank, cannot walk
-    /// to the tank, or nil while it can.
-    var builderBlockedSince: Int?
-    /// The step count until which the tank does not wait for its builder,
-    /// after a failed fetch.
-    var builderWaitPausedUntil = 0
-    /// The position of the builder when it last moved, and the step count
-    /// of that move.
-    var builderStill = (position: Vec2f(x: 0, y: 0), tick: 0)
+    /// The spikes and forward pillboxes.
+    var spikes = SpikeMemory()
     /// The step count from which the tank waits for its builder, or nil
     /// while it does not wait. The end of each wait goes to the log, with the
     /// last job of the builder.
@@ -205,18 +178,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     /// For each player, the step count until which the tank does not shoot
     /// the builder of that player again, after a shot that failed.
     var builderShotPausedUntil: [Int: Int] = [:]
-    /// The position of the builder on this step, when it is out of the tank.
-    var lastBuilderPosition = Vec2f(x: 0, y: 0)
-    /// The river tile on which the builder builds a boat, and the land tile
-    /// where the tank waits, while the brain builds a boat.
-    var boatSite: (river: TilePos, stand: TilePos)?
-    /// The step count until which the budget of trees counts a boat: the brain
-    /// needed one at a goal that it could not reach on foot.
-    var boatNeededUntil = 0
-    /// The step count at which the brain started to build the boat.
-    var boatBuildStartTick = 0
-    /// The river tiles where the brain could not build a boat.
-    var failedBoatSites: Set<TilePos> = []
+    /// The boat that the brain builds or needs.
+    var boat = BoatWork()
     /// The decision records that wait for `debugInfo`, and the forced goal of
     /// a test.
     var decisions = DecisionRecorder()
@@ -298,7 +261,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
             if wasAlive {
                 // Just died — reset everything for respawn
                 NSLog("[Brain] Tank died — resetting state")
-                NSLog("[Brain] Tank died carrying %d pillboxes and %d trees, builder state %d", stocks.pills, stocks.trees, lastBuilderState)
+                NSLog("[Brain] Tank died carrying %d pillboxes and %d trees, builder state %d", stocks.pills, stocks.trees, builderWatch.lastState)
                 NSLog("[Brain] Chase so far: %@ (hits on the tank: %d by tanks, %d by pillboxes, %d unknown)", chaseWatch.summary,
                       chaseWatch.hitCounts.tanks, chaseWatch.hitCounts.pillboxes, chaseWatch.hitCounts.unknown)
                 DangerLog.shared?.recordDeath(tick: gameState.tick, armourBefore: lastArmour)
@@ -314,19 +277,19 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         if !wasAlive {
             // The tank spawned here, at the start or after a death. Its
             // stocks now are those of a new tank.
-            respawn.noteSpawn(at: tilePosFromVec2f(gameState.tankposition), shells: gameState.tankshells)
+            deathRefuel.respawn.noteSpawn(at: tilePosFromVec2f(gameState.tankposition), shells: gameState.tankshells)
             lastSpawnTick = tickCount
-            if respawn.lastSpawnShells != nil && respawnLogged != respawn.deathRefuels {
-                respawnLogged = respawn.deathRefuels
+            if deathRefuel.respawn.lastSpawnShells != nil && deathRefuel.logged != deathRefuel.respawn.deathRefuels {
+                deathRefuel.logged = deathRefuel.respawn.deathRefuels
                 NSLog("[Brain] A new tank has %d shells, so a death %@ the tank", gameState.tankshells,
-                      respawn.deathRefuels ? "refuels" : "does not refuel")
+                      deathRefuel.respawn.deathRefuels ? "refuels" : "does not refuel")
             }
         }
-        if lastBuilderState != 0 && gameState.builderstate == 0 && wasAlive {
+        if builderWatch.lastState != 0 && gameState.builderstate == 0 && wasAlive {
             NSLog("[Brain] Builder lost")
             noteOwnBuilderDeath(gameState: gameState)
         }
-        lastBuilderState = gameState.builderstate
+        builderWatch.lastState = gameState.builderstate
         wasAlive = true
         let stateBefore = state
 
@@ -338,7 +301,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         lastArmour = gameState.tankarmor
         stocks = TankStocks(shells: gameState.tankshells, trees: gameState.tanktrees, pills: gameState.tankpillcount,
                             armour: gameState.tankarmor, mines: gameState.tankmines)
-        lastBuilderPosition = gameState.builderposition
+        builderWatch.position = gameState.builderposition
         lastTankPosition = gameState.tankposition
         world.openBlockedTiles(at: tickCount)
 
@@ -346,7 +309,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         world.urgentCrossing = isUrgentCrossing(gameState: gameState)
         world.update(from: gameState)
         gameTick = gameState.tick
-        explorationMemory.noteView(from: tilePosFromVec2f(gameState.tankposition), at: tickCount)
+        exploration.memory.noteView(from: tilePosFromVec2f(gameState.tankposition), at: tickCount)
         friendlyStocks.update(from: gameState)
         let passedBefore = hostileArmour.passedShells
         hostileArmour.update(from: gameState, firedAt: firedAtBase)
@@ -373,7 +336,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
             world.pillIntervals = pillHeat.roundedIntervals()
             world.attackedPill = state == .attackingPill ? pillAttack?.pill : nil
         }
-        MotionLog.shared?.record(tick: gameState.tick, gameState: gameState, world: world, fighting: fightPlayer)
+        MotionLog.shared?.record(tick: gameState.tick, gameState: gameState, world: world, fighting: fight.player)
         if let log = DangerLog.shared, tickCount - lastSpawnTick > 1 {
             log.record(tick: gameState.tick, gameState: gameState, armourBefore: armourBefore, world: world,
                        heat: pillHeat, attacked: state == .attackingPill ? pillAttack?.pill : nil)
@@ -385,8 +348,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
             NSLog("[Brain] Boat status changed: %@", currentHasBoat ? "got boat" : "lost boat")
             if currentHasBoat && tickCount - lastSpawnTick > 5 {
                 // A boat reaches places that the tank could not reach before.
-                explorationMemory.forgetFailures()
-                reachableMapSeen = false
+                exploration.memory.forgetFailures()
+                exploration.reachableMapSeen = false
             }
             currentPath = nil
             replanCounter = replanInterval  // Force immediate replan
@@ -442,9 +405,9 @@ public class TravisBrain: NSObject, GSRobotProtocol {
                 // The same drive would fail again at once.
                 pauseBuilderFetch()
             }
-            if state == .spiking, let plan = spike {
-                failedSpikes[plan.spot] = tickCount + spikeRetrySteps
-                spike = nil
+            if state == .spiking, let plan = spikes.plan {
+                spikes.failedSpots[plan.spot] = tickCount + spikeRetrySteps
+                spikes.plan = nil
             }
             if state == .attackingPill {
                 if let attack = pillAttack, let pill = world.pill(number: attack.pill) {
@@ -454,9 +417,9 @@ public class TravisBrain: NSObject, GSRobotProtocol {
             } else if let target = targetBase {
                 unreachableTargets[target.pos] = tickCount
             }
-            if let target = exploreTarget {
-                explorationMemory.noteFailure(of: chunkFor(target), at: tickCount)
-                exploreTarget = nil
+            if let target = exploration.target {
+                exploration.memory.noteFailure(of: chunkFor(target), at: tickCount)
+                exploration.target = nil
             }
             progress.reset()
             currentPath = nil
@@ -595,20 +558,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
 
     // MARK: - State of attacks, fights and the builder
 
-    /// True when exploration may take a boat: after a round of exploration
-    /// on foot found nothing more to explore, for other islands. Without
-    /// this, a tank that boards a boat explores the open sea along the coast.
-    var exploreByBoat = false
-    /// The number of the player whose tank the brain fights.
-    var fightPlayer: Int?
-    /// The last tick at which the brain had a clear shot at its fight
-    /// target.
-    var fightClearTick: Int32 = 0
-    /// The tick before which the brain does not start a new fight.
-    var fightCooldownUntil: Int32 = 0
-    /// The last sighting of the fight target, for the shots into forest
-    /// after the target goes out of sight.
-    var fightSighting: FightSighting?
+    /// The fight with an enemy tank.
+    var fight = FightMemory()
     /// The work that the builder went out for last, or nil when the builder
     /// went out for nothing that the brain checks.
     var builderJob: BuilderJob? {
@@ -617,18 +568,12 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     /// When the brain sent the builder out for `builderJob`, and whether the
     /// builder has left the tank since.
     var builderJobProgress: BuilderJobProgress?
-    /// The step at which the tank began to wait at the edge of a pillbox
-    /// range for its builder, or nil.
-    var builderHoldSince: Int?
     /// The step at which the tank left the base where it refuels, or nil.
     var offBaseSince: Int?
     /// The last slow tile off the path that the brain logged.
     var lastSlowTile: TilePos?
-    /// The orders that the builder had for each lane road of a pillbox
-    /// attack.
-    var laneRoadTries: [TilePos: Int] = [:]
-    /// The live pillbox that the tank attacked last, or nil.
-    var lastAttackedPill: Int?
+    /// What the brain learned about each pillbox.
+    var pillMemory = PillMemory()
     /// The neutral base that the tank passed last, for the log.
     var lastPassedBase: TilePos?
     /// The river tile on which the brain last did not lay a road, for the
@@ -647,15 +592,10 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     /// The moat work round fort bases: the mined tiles that the tank shoots
     /// to craters, and the number of tiles dug.
     var moat = MoatWork()
-    /// The last firing spot of an attack on each pillbox, by number.
-    var lastFiringSpots: [Int: TilePos] = [:]
     /// The last mine on a path that the tank shot at, for the log.
     var lastShotMine: TilePos?
-    /// The tile where the own builder lands after its death, while it is in
-    /// the air.
-    var ownLanding: TilePos?
-    /// The tiles where the builders that the tank shot land, by player.
-    var enemyLandings: [Int: EnemyLanding] = [:]
+    /// The landing tiles of builders, and the cover to clear.
+    var landings = LandingMemory()
     /// The step at which the tank began to wait for a hot pillbox on its way
     /// to calm down, or nil while it does not wait.
     var calmCrossingTick: Int?
@@ -682,9 +622,6 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         return true
     }
 
-    /// The rubble of walls that were cover against friendly pillboxes, for the
-    /// builder to mine.
-    var coverMines: Set<TilePos> = []
     /// The players whose alliance requests the brain accepted, so that it
     /// asks the game once for each request.
     var acceptedAllianceRequests: Set<Int> = []
@@ -721,28 +658,12 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     /// which the tank does not start another: 60 seconds. A drained base
     /// sends the tank on at once, and the tank would come back.
     var ratioRefuelPause: Int { 3000 }
-    /// The carried pillboxes that the builder put down as blockers in an
-    /// attack, by tile, with the number of the pillbox under attack.
-    var blockers: [TilePos: Int] = [:]
-    /// The blockers that the tank shot down to pick up, with the step of
-    /// the last shot.
-    var retrievedBlockers: [Int: Int] = [:]
     /// The work at a landing tile in the state `landingWork`.
     var landingWork: LandingWork?
-    /// The trip for trees in progress, if any.
-    var treeTrip: TreeTrip?
-    /// The step count before which the brain does not start a trip for trees.
-    var treeTripBlockedUntil = 0
-    /// The step before which no stock trip for trees starts (see `startTreeStockTrip`).
-    var treeStockBlockedUntil = 0
-    /// The tiles within `treeDetourRadius` of forest, and the step count at
-    /// which the brain made the map. Nil before the first map.
-    var nearForest: [Bool]?
-    var nearForestTick = 0
+    /// The trips for trees, and the forest near the paths.
+    var treeSupply = TreeSupply()
     /// The tiles where the builder could not build a road or get trees.
     var failedRoads: Set<TilePos> = []
-    /// The step of the last tree shortage of each job (see `hasTrees`).
-    var treeShortageTicks: [TreeJob: Int] = [:]
     /// How often the tank drove onto each tile on foot in this game.
     var traffic = TileTraffic()
     /// How often each enemy tank drives onto each tile while the tank sees
@@ -775,10 +696,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     /// The sum of the hits for each second of chase that all the opponents land,
     /// on the last step.
     var opponentsRate: Float = 0
-    /// The forest tile where the tank hides during a retreat, or nil.
-    var hidingSpot: HidingSpot?
-    /// The step count before which the tank does not hide.
-    var hidingBlockedUntil = 0
+    /// The hiding in forest during a retreat.
+    var hiding = Hiding()
     /// The game tick of the last fall of the tank's armour, and the armour on
     /// the last step. A tank on a base gains armour, so a fall is a hit.
     var lastHitTick: Int32 = -10000
@@ -790,55 +709,21 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     var flightOverride: FlightLog.Override?
     /// The stance that the brain chose at the last step.
     var posture = Posture.alone
-    /// The tiles of pillboxes that the brain could not attack, and the step
-    /// count before which it does not try again.
-    var pillRetryAfter: [TilePos: Int] = [:]
-    /// The recent starts of agenda entries, by pillbox number.
-    var agendaStarts: [Int: AgendaStarts] = [:]
+    /// The recent work on the entries of the agenda.
+    var agendaMemory = AgendaMemory()
     /// The home bases and the phase of the game.
     var phasePlan = PhasePlan()
-    /// The enemy base that a forward pillbox covers, with the step at which
-    /// the pillbox stood. The tank takes this base next.
-    var forwardBase: (pos: TilePos, step: Int)?
     /// The covered bases near which the tank died, by number, with the step
     /// until which it does not refuel there.
     var deadlyBases: [Int: Int] = [:]
-    /// The refuel behind walls that the tank prepares now, or nil.
-    var shelter: ShelterPlan?
-    /// True while the tank gets the trees for a shelter.
-    var shelterTrip = false
-    /// The step of the last order for a wall of `shelter`.
-    var lastShelterOrder: Int?
-    /// The place of the last revisit that the brain logged.
-    var lastRevisitTarget: TilePos?
-    /// The tick before which the agenda skips a pillbox, by number.
-    var agendaPausedUntil: [Int: Int] = [:]
-    /// The way to get a firing spot for each pillbox, and the step count at
-    /// which the brain found it. Nil means that the brain found no way.
-    var attackWays: [Int: (tick: Int, way: PillAttackWay?)] = [:]
-    /// For each dead pillbox, whether the tank could go for it at the step
-    /// count `tick` with `armour` armour (`canPickUp`).
-    var pickupChecks: [Int: (tick: Int, armour: Int32, canPickUp: Bool)] = [:]
-    /// The numbers of the pillboxes that the tank may shoot through heavy
-    /// cover (`pillHeavyCoverShellsLimit`), because it had nothing else to do.
-    var heavyCoverPills: Set<Int> = []
+    /// The refuel behind walls.
+    var shelterWork = ShelterWork()
 
-    /// What the tank learned about its respawns: where it spawned, and
-    /// whether a new tank has the stocks to attack.
-    var respawn = RespawnModel()
-    /// The last value of `respawn.deathRefuels` that the brain wrote to the
-    /// log.
-    var respawnLogged = false
-    /// True when a death refuels the tank for less than a trip to a base, and
-    /// the tank carries no pillbox. Then the tank acts at low stocks
-    /// instead of a long drive to a base. The brain updates it on each step.
-    var refuelsByDeath = false
-    /// True when the last check found a death cheaper than a trip to a base,
-    /// without the rule for carried pillboxes.
-    var deathIsCheaper = false
+    /// The comparison of a death with a drive to refuel.
+    var deathRefuel = DeathRefuel()
     /// The tiles where the tank spawned. The game spawns the tank at the
     /// starts of the map, in a boat.
-    var spawnPoints: Set<TilePos> { respawn.points }
+    var spawnPoints: Set<TilePos> { deathRefuel.respawn.points }
 
     // MARK: - Debug Info
 
@@ -876,21 +761,21 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         case .retreatingToRefuel:
             // A tank that hides in forest, or that waits for a pillbox to
             // calm down, waits on purpose.
-            return hidingSpot?.arrivedTick == nil && calmCrossingTick == nil && (shelter?.orders ?? 0) == 0
+            return hiding.spot?.arrivedTick == nil && calmCrossingTick == nil && (shelterWork.plan?.orders ?? 0) == 0
         case .navigatingToBase, .exploring, .escaping, .fetchingBuilder, .repairingPill:
             return true
         case .spiking:
             // The tank waits on purpose on the stand tile of a spike.
-            return spike.map { tilePosFromVec2f(lastTankPosition).floatDistance(to: $0.stand) > 1 } ?? true
+            return spikes.plan.map { tilePosFromVec2f(lastTankPosition).floatDistance(to: $0.stand) > 1 } ?? true
         case .landingWork:
             // The tank waits on purpose while the builder walls in a
             // landing tile.
             return !(landingWork?.waiting ?? false)
         case .gettingTrees:
             // The tank waits next to the forest while the builder works.
-            return treeTrip.map { distance($0.forest.vec2f, lastTankPosition) > treeTripStopDistance } ?? false
+            return treeSupply.trip.map { distance($0.forest.vec2f, lastTankPosition) > treeTripStopDistance } ?? false
         case .buildingBoat:
-            return boatSite.map { tilePosFromVec2f(lastTankPosition) != $0.stand } ?? false
+            return boat.site.map { tilePosFromVec2f(lastTankPosition) != $0.stand } ?? false
         case .attackingPill:
             // While the builder builds the walls, the tank waits on purpose
             // at the staging tile.
@@ -917,7 +802,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         case .retreatingToRefuel, .refueling:
             return refuelBase?.pos
         case .exploring:
-            return exploreTarget
+            return exploration.target
         case .escaping:
             return escapeTarget
         case .attackingPill:
@@ -926,19 +811,19 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         case .fightingTank:
             return fightTarget.map { tilePosFromVec2f($0.position) }
         case .buildingBoat:
-            return boatSite?.stand
+            return boat.site?.stand
         case .angeringPill:
             return angryPill.flatMap { world.pill(number: $0.pill)?.pos }
         case .fetchingBuilder:
-            return tilePosFromVec2f(lastBuilderPosition)
+            return tilePosFromVec2f(builderWatch.position)
         case .repairingPill:
-            return repairTrip.flatMap { world.pill(number: $0.pill)?.pos }
+            return repairs.trip.flatMap { world.pill(number: $0.pill)?.pos }
         case .spiking:
-            return spike?.spot
+            return spikes.plan?.spot
         case .landingWork:
             return landingWork?.tile
         case .gettingTrees:
-            return treeTrip?.forest
+            return treeSupply.trip?.forest
         case .defending:
             return defence?.stand
         case .scanning, .shootingBuilder:
@@ -1005,11 +890,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         return limit > 0 && Float(stocks.pills) >= limit
     }
 
-    /// The friendly pillbox that the tank drives to repair, and the step of
-    /// the start of the drive.
-    var repairTrip: (pill: Int, tick: Int)?
-    /// The step of the last drive to repair each friendly pillbox.
-    var lastRepairTrip: [Int: Int] = [:]
+    /// The drives to repair friendly pillboxes.
+    var repairs = RepairTrips()
 
     /// Returns the nearest friendly pillbox with `repairTripArmour` armour or
     /// less within `repairTripDistance` tiles and out of the builder's
@@ -1030,7 +912,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
             .filter { $0.ownership == .friendly && $0.armorLevel <= repairTripArmour && !isRetrieving($0.number)
                 && $0.pos.floatDistance(to: tankTile) <= repairTripDistance
                 && distance($0.pos.vec2f, gameState.tankposition) > builderReach
-                && tickCount - (lastRepairTrip[$0.number] ?? -Int.max / 2) > 3000
+                && tickCount - (repairs.lastTrips[$0.number] ?? -Int.max / 2) > 3000
                 && winsRepairRace(for: $0, gameState: gameState) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
         guard let target, hasTrees(1, for: .repairTrip, gameState: gameState) else { return nil }
@@ -1051,18 +933,18 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         NSLog("[Brain] No drive to repair pillbox %d: an enemy tank gets there first (%.0f s against %.0f s)",
               pill.number, ours, theirs)
         // Look again in about 10 seconds.
-        lastRepairTrip[pill.number] = tickCount - 2500
+        repairs.lastTrips[pill.number] = tickCount - 2500
         return false
     }
 
-    /// Drives toward the pillbox of `repairTrip` until the builder can reach
+    /// Drives toward the pillbox of `repairs.trip` until the builder can reach
     /// it, and sends the builder to repair it. The drive ends when the
     /// pillbox is repaired or lost, or after 30 seconds.
     func handleRepairingPill(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let trip = repairTrip, let pill = world.pill(number: trip.pill), pill.ownership == .friendly,
+        guard let trip = repairs.trip, let pill = world.pill(number: trip.pill), pill.ownership == .friendly,
               pill.armorLevel <= repairTripArmour, tickCount - trip.tick <= repairTripSteps,
               hasTrees(1, for: .repairTripEnd, gameState: gameState) else {
-            repairTrip = nil
+            repairs.trip = nil
             state = .scanning
             return
         }
@@ -1070,8 +952,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         // than the repair is worth: the tank tries again later.
         if let threat = world.pillsThreatening(tankTile).first {
             NSLog("[Brain] Pillbox %d fires on the way to repair pillbox %d — trying again later", threat.number, pill.number)
-            lastRepairTrip[pill.number] = tickCount + repairUnderFirePause
-            repairTrip = nil
+            repairs.lastTrips[pill.number] = tickCount + repairUnderFirePause
+            repairs.trip = nil
             state = .scanning
             return
         }
@@ -1082,13 +964,13 @@ public class TravisBrain: NSObject, GSRobotProtocol {
             cmd.builderx = Int32(pill.pos.x)
             cmd.buildery = Int32(pill.pos.y)
             cmd.decelerate = true
-            repairTrip = nil
+            repairs.trip = nil
             state = .scanning
             return
         }
         if replanCounter >= replanInterval || currentPath == nil {
             guard planPathToTarget(from: tankTile, to: pill.pos, breakWalls: false) else {
-                repairTrip = nil
+                repairs.trip = nil
                 state = .scanning
                 return
             }
@@ -1132,14 +1014,11 @@ public class TravisBrain: NSObject, GSRobotProtocol {
             .filter { $0.ownership == .hostile && $0.armorLevel > 0 && $0.armorLevel <= damagedPillArmour
                 && $0.pos.floatDistance(to: tankTile) <= damagedPillDistance
                 && gameState.tankshells >= Int32($0.armorLevel) + Int32(kLowShellsThreshold) + 2
-                && tickCount >= (pillRetryAfter[$0.pos] ?? 0)
+                && tickCount >= (pillMemory.retryAfter[$0.pos] ?? 0)
                 && canFinish($0, interval: PillHeatTracker.calmInterval, gameState: gameState) }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
     }
 
-    /// The attacks on each pillbox, by number, that went back in behind walls
-    /// since the tank last filled up.
-    var wallReturns: [Int: Int] = [:]
 
     /// Returns the pillbox that the tank last attacked, when the tank can go
     /// straight back in behind walls: the pillbox is near and alive, the tank
@@ -1149,9 +1028,9 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     /// otherwise.
     func wallReturnTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
         let limit = Int(TakeParameters.active.wallReturn)
-        if gameState.tankarmor >= Int32(kMaxArmor) - 2 { wallReturns.removeAll() }
-        guard limit > 0, let number = lastAttackedPill, gameState.builderstate != 0,
-              gameState.tankarmor >= 20, (wallReturns[number] ?? 0) < limit,
+        if gameState.tankarmor >= Int32(kMaxArmor) - 2 { pillMemory.wallReturns.removeAll() }
+        guard limit > 0, let number = pillMemory.lastAttacked, gameState.builderstate != 0,
+              gameState.tankarmor >= 20, (pillMemory.wallReturns[number] ?? 0) < limit,
               let pill = world.pills.first(where: { $0.number == number }),
               pill.ownership == .hostile, pill.armorLevel > 0,
               pill.pos.floatDistance(to: tankTile) <= 15,
@@ -1173,7 +1052,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     func startPillAttack(_ pill: PillInfo) {
         NSLog("[Brain] Target: pillbox %d at (%d, %d), armour %d, owner %d", pill.number, pill.pos.x, pill.pos.y, pill.armorLevel, pill.owner)
         pillAttack = PillAttack(pill: pill.number)
-        if pill.armorLevel > 0 { lastAttackedPill = pill.number }
+        if pill.armorLevel > 0 { pillMemory.lastAttacked = pill.number }
         currentPath = nil
         replanCounter = replanInterval
         state = .attackingPill
@@ -1782,7 +1661,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     func handleExploring(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
         if needsShellsFirst(tankTile: tankTile) {
             NSLog("[Brain] Out of shells — refuelling before exploring")
-            exploreTarget = nil
+            exploration.target = nil
             state = .scanning
             return
         }
@@ -1795,55 +1674,55 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         }
 
         // Check if we can already see the explore target chunk (no need to walk right up to it)
-        if let target = exploreTarget {
+        if let target = exploration.target {
             if exploreTargetIsDone(target) {
                 // We can see it from here — pick a new target
-                exploreTarget = nil
-                exploreFailCount = 0
+                exploration.target = nil
+                exploration.failCount = 0
             }
         }
 
-        if exploreTarget == nil {
+        if exploration.target == nil {
             if hasUnseenTargetsToFind, let target = pickExploreTarget(tankTile: tankTile) {
-                exploreTarget = target
-                exploreIsRevisit = false
-                exploreFailCount = 0
+                exploration.target = target
+                exploration.isRevisit = false
+                exploration.failCount = 0
                 NSLog("[Brain] Explore target: (%d, %d)", target.x, target.y)
-                if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploreByBoat) {
+                if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploration.byBoat) {
                     // Can't reach this place — note its chunk and try another
-                    explorationMemory.noteFailure(of: chunkFor(target), at: tickCount)
-                    exploreTarget = nil
+                    exploration.memory.noteFailure(of: chunkFor(target), at: tickCount)
+                    exploration.target = nil
                     return
                 }
             } else if hasUnseenTargetsToFind {
                 // Every place is explored or unreachable. A round on foot is
                 // followed by a round with a boat, which may reach more. After
                 // that round, the tank stops looking for unseen targets.
-                if exploreByBoat {
+                if exploration.byBoat {
                     NSLog("[Brain] The reachable map has been seen — no more exploring for unseen targets")
-                    reachableMapSeen = true
+                    exploration.reachableMapSeen = true
                 } else {
                     NSLog("[Brain] Nothing more to explore on foot — exploring with a boat")
-                    exploreByBoat = true
-                    explorationMemory.forgetFailures()
+                    exploration.byBoat = true
+                    exploration.memory.forgetFailures()
                 }
                 state = .scanning
                 return
             } else if mayRevisit(tankTile: tankTile), let target = pickRevisitTarget(tankTile: tankTile) {
-                exploreTarget = target
-                exploreIsRevisit = true
-                exploreFailCount = 0
+                exploration.target = target
+                exploration.isRevisit = true
+                exploration.failCount = 0
                 // The brain chooses its goal again each second, so the same
                 // revisit starts again and again: it logs only a new place.
-                if lastRevisitTarget != target {
+                if exploration.lastLoggedRevisit != target {
                     NSLog("[Brain] Revisiting (%d, %d), not seen for %d seconds", target.x, target.y,
-                          (explorationMemory.ticksSinceSeen(target, at: tickCount) ?? 0) / kTicksPerSec)
-                    lastRevisitTarget = target
+                          (exploration.memory.ticksSinceSeen(target, at: tickCount) ?? 0) / kTicksPerSec)
+                    exploration.lastLoggedRevisit = target
                 }
-                if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploreByBoat) {
-                    explorationMemory.noteFailure(of: chunkFor(target), at: tickCount)
-                    exploreTarget = nil
-                    exploreIsRevisit = false
+                if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploration.byBoat) {
+                    exploration.memory.noteFailure(of: chunkFor(target), at: tickCount)
+                    exploration.target = nil
+                    exploration.isRevisit = false
                     return
                 }
             } else {
@@ -1854,15 +1733,15 @@ public class TravisBrain: NSObject, GSRobotProtocol {
 
         // A visit to a place that the tank has not seen for a long time has
         // the lowest priority: the brain chooses its goal again each second.
-        if exploreIsRevisit && replanCounter >= replanInterval {
-            exploreTarget = nil
-            exploreIsRevisit = false
+        if exploration.isRevisit && replanCounter >= replanInterval {
+            exploration.target = nil
+            exploration.isRevisit = false
             state = .scanning
             return
         }
 
         // Replan periodically
-        if replanCounter >= replanInterval, let target = exploreTarget {
+        if replanCounter >= replanInterval, let target = exploration.target {
             // Also re-check for bases each replan
             if let base = pickTargetBase(tankTile: tankTile) {
                 targetBase = base
@@ -1870,8 +1749,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
                 state = .navigatingToBase
                 return
             }
-            if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploreByBoat) {
-                exploreFailCount += 1
+            if !planPathToTarget(from: tankTile, to: target, breakWalls: true, allowBoats: exploration.byBoat) {
+                exploration.failCount += 1
             }
         }
 
@@ -1882,15 +1761,15 @@ public class TravisBrain: NSObject, GSRobotProtocol {
             // Can't reach explore target — wait for replan. exploreFailCount
             // is incremented in planPathToTarget when pathfinding fails.
             cmd.decelerate = true
-            if exploreFailCount >= maxExploreFailures {
+            if exploration.failCount >= maxExploreFailures {
                 // Mark this chunk as explored (even though we couldn't reach it)
                 // so we don't keep trying
-                if let target = exploreTarget {
-                    explorationMemory.noteFailure(of: chunkFor(target), at: tickCount)
+                if let target = exploration.target {
+                    exploration.memory.noteFailure(of: chunkFor(target), at: tickCount)
                 }
-                exploreTarget = nil
-                exploreIsRevisit = false
-                exploreFailCount = 0
+                exploration.target = nil
+                exploration.isRevisit = false
+                exploration.failCount = 0
             }
         }
     }
@@ -1899,8 +1778,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
 
     func resetBrainState() {
         state = .scanning
-        shelter = nil
-        shelterTrip = false
+        shelterWork.plan = nil
+        shelterWork.getsTrees = false
         targetBase = nil
         currentPath = nil
         refuelBase = nil
@@ -1908,19 +1787,19 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         pathFailCount = 0
         progress.reset()
         unreachableTargets.removeAll()
-        exploreTarget = nil
+        exploration.target = nil
         escapeTarget = nil
         pillAttack = nil
         captureTry = nil
-        fightPlayer = nil
-        hidingSpot = nil
+        fight.player = nil
+        hiding.spot = nil
         angryPill = nil
-        treeTrip = nil
-        boatNeededUntil = 0
-        exploreFailCount = 0
+        treeSupply.trip = nil
+        boat.neededUntil = 0
+        exploration.failCount = 0
         // Keep the exploration memory: a place that the tank could not reach
         // stays so after a respawn.
-        exploreIsRevisit = false
+        exploration.isRevisit = false
     }
 
     // MARK: - Decision Making
@@ -1929,7 +1808,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     /// to refuel on. Without such a base, the brain goes on and avoids danger.
     func shouldRetreat(gameState: GSRobotGameState) -> Bool {
         return (Float(gameState.tankarmor) <= fightOrFlight.retreatArmour || fightOrFlight.advice == .retreat)
-            && !refuelsByDeath
+            && !deathRefuel.isActive
             && world.nearestSafeFriendlyBase(to: tilePosFromVec2f(gameState.tankposition)) != nil
     }
 

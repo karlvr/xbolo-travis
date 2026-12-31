@@ -36,6 +36,14 @@ struct AgendaStarts {
     var count: Int
 }
 
+/// The recent work on the entries of the agenda, by pillbox number.
+struct AgendaMemory {
+    /// The recent starts of agenda entries, by pillbox number.
+    var starts: [Int: AgendaStarts] = [:]
+    /// The tick before which the agenda skips a pillbox, by number.
+    var pausedUntil: [Int: Int] = [:]
+}
+
 extension TravisBrain {
     /// The value of a dead pillbox, in tiles of driving.
     var agendaDeadValue: Float { 100 }
@@ -69,8 +77,8 @@ extension TravisBrain {
         let dead = world.pills.filter { $0.armorLevel == 0 }
         var entries: [AgendaEntry] = []
         for pill in world.pills {
-            guard unreachableTargets[pill.pos] == nil, (pillRetryAfter[pill.pos] ?? 0) <= tickCount,
-                  (agendaPausedUntil[pill.number] ?? 0) <= tickCount else { continue }
+            guard unreachableTargets[pill.pos] == nil, (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount,
+                  (agendaMemory.pausedUntil[pill.number] ?? 0) <= tickCount else { continue }
             let cost = pill.pos.floatDistance(to: tankTile)
             if pill.armorLevel == 0 {
                 // Another tank that is nearer will likely take it first.
@@ -118,8 +126,8 @@ extension TravisBrain {
             case .pickUp, .finish:
                 startPillAttack(pill)
             case .repair:
-                lastRepairTrip[pill.number] = tickCount
-                repairTrip = (pill.number, tickCount)
+                repairs.lastTrips[pill.number] = tickCount
+                repairs.trip = (pill.number, tickCount)
                 currentPath = nil
                 replanCounter = replanInterval
                 state = .repairingPill
@@ -133,18 +141,18 @@ extension TravisBrain {
     /// the entries of the pillbox for a minute, when they started too often
     /// without a change of its armour.
     private func noteAgendaStart(of pill: PillInfo) -> Bool {
-        if var run = agendaStarts[pill.number], tickCount - run.firstTick <= agendaStartWindow,
+        if var run = agendaMemory.starts[pill.number], tickCount - run.firstTick <= agendaStartWindow,
            run.armour == pill.armorLevel {
             run.count += 1
-            agendaStarts[pill.number] = run
+            agendaMemory.starts[pill.number] = run
             if run.count > agendaMaxStarts {
                 NSLog("[Brain] Agenda: pausing pillbox %d, %d starts without progress", pill.number, run.count - 1)
-                agendaPausedUntil[pill.number] = tickCount + agendaStartWindow
-                agendaStarts[pill.number] = nil
+                agendaMemory.pausedUntil[pill.number] = tickCount + agendaStartWindow
+                agendaMemory.starts[pill.number] = nil
                 return false
             }
         } else {
-            agendaStarts[pill.number] = AgendaStarts(firstTick: tickCount, armour: pill.armorLevel, count: 1)
+            agendaMemory.starts[pill.number] = AgendaStarts(firstTick: tickCount, armour: pill.armorLevel, count: 1)
         }
         return true
     }

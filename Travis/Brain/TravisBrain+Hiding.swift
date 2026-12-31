@@ -21,6 +21,14 @@ struct HidingSpot {
     var lastEnemyTick: Int
 }
 
+/// The hiding of the tank in forest during a retreat.
+struct Hiding {
+    /// The forest tile where the tank hides during a retreat, or nil.
+    var spot: HidingSpot?
+    /// The step count before which the tank does not hide.
+    var blockedUntil = 0
+}
+
 extension TravisBrain {
 
     /// The distance in tiles to the base from which the tank hides: nearer
@@ -55,30 +63,30 @@ extension TravisBrain {
     /// hide it.
     func handleHiding(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         let enemyNear = world.enemyTanks.contains { distance($0.position, gameState.tankposition) <= hidingEnemyDistance }
-        if var spot = hidingSpot {
+        if var spot = hiding.spot {
             if enemyNear { spot.lastEnemyTick = tickCount }
             let closeEnemy = world.enemyTanks.contains { distance($0.position, gameState.tankposition) < 3.5 }
             let quiet = tickCount - spot.lastEnemyTick >= hidingQuietSteps
             if closeEnemy || quiet || tickCount - spot.startTick >= hidingLimitSteps {
                 NSLog("[Brain] Leaving the hiding place at (%d, %d): %@", spot.tile.x, spot.tile.y,
                       closeEnemy ? "an enemy tank is near" : (quiet ? "no enemy tank near" : "the time is over"))
-                hidingSpot = nil
-                hidingBlockedUntil = tickCount + hidingPauseSteps
+                hiding.spot = nil
+                hiding.blockedUntil = tickCount + hidingPauseSteps
                 currentPath = nil
                 replanCounter = replanInterval
                 return false
             }
             if tankTile == spot.tile && gameState.tankspeed < 0.3 {
                 spot.arrivedTick = spot.arrivedTick ?? tickCount
-                hidingSpot = spot
+                hiding.spot = spot
                 cmd.decelerate = true
                 return true
             }
-            hidingSpot = spot
+            hiding.spot = spot
             if replanCounter >= replanInterval || currentPath == nil {
                 if !planPathToTarget(from: tankTile, to: spot.tile, avoidingTanks: true) {
-                    hidingSpot = nil
-                    hidingBlockedUntil = tickCount + hidingPauseSteps
+                    hiding.spot = nil
+                    hiding.blockedUntil = tickCount + hidingPauseSteps
                     return false
                 }
             }
@@ -89,7 +97,7 @@ extension TravisBrain {
             }
             return true
         }
-        guard tickCount >= hidingBlockedUntil, fightOrFlight.isHunted, fightOrFlight.advice != .fight,
+        guard tickCount >= hiding.blockedUntil, fightOrFlight.isHunted, fightOrFlight.advice != .fight,
               (fightOrFlight.baseTiles ?? 0) > hidingBaseDistance || Float(gameState.tankarmor) <= TakeParameters.active.hideArmour,
               gameState.tankhasboat == 0, !world.isDeepForest(at: tankTile) else { return false }
         let enemies = world.enemyTanks.map(\.position)
@@ -97,7 +105,7 @@ extension TravisBrain {
                                                  avoiding: enemies) else { return false }
         NSLog("[Brain] Hiding in the forest at (%d, %d) from the enemy tank with %d armour, the base is %.0f tiles away",
               tile.x, tile.y, gameState.tankarmor, fightOrFlight.baseTiles ?? -1)
-        hidingSpot = HidingSpot(tile: tile, startTick: tickCount, arrivedTick: nil, lastEnemyTick: tickCount)
+        hiding.spot = HidingSpot(tile: tile, startTick: tickCount, arrivedTick: nil, lastEnemyTick: tickCount)
         currentPath = nil
         replanCounter = replanInterval
         return true

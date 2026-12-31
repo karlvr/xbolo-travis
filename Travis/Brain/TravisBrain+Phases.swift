@@ -115,7 +115,7 @@ extension TravisBrain {
         // while it knows no enemy base, because a raid comes before a search.
         let basesLeft = TakeParameters.active.raceEndsWithBases > 0
             ? world.neutralBases.contains { unreachableTargets[$0.pos] == nil }
-                || world.unseenBases > 0 && !reachableMapSeen
+                || world.unseenBases > 0 && !exploration.reachableMapSeen
                     && !world.hostileBases.contains { unreachableTargets[$0.pos] == nil }
             : findsMore
         let races = Float(tickCount) < TakeParameters.active.raceMinutes * 60 * Float(kTicksPerSec)
@@ -217,7 +217,7 @@ extension TravisBrain {
     /// possible now.
     func startForwardGoal(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         guard TakeParameters.active.forwardPills > 0, playsPhases, phasePlan.phase != .settle else { return false }
-        if let forward = forwardBase {
+        if let forward = spikes.forwardBase {
             if let base = world.base(at: forward.pos), base.ownership == .hostile, posture.attacksBases,
                unreachableTargets[base.pos] == nil, tickCount - forward.step <= forwardBaseSteps,
                stocks.shells > Int32(kLowShellsThreshold) {
@@ -227,13 +227,13 @@ extension TravisBrain {
                 state = .navigatingToBase
                 return true
             }
-            forwardBase = nil
+            spikes.forwardBase = nil
         }
         guard let plan = forwardPlan(gameState: gameState, tankTile: tankTile) else { return false }
         NSLog("[Brain] Forward: a pillbox at (%d, %d) for the enemy base at (%d, %d)", plan.spot.x, plan.spot.y,
               plan.base.x, plan.base.y)
         noteRule("forwardPill")
-        spike = plan
+        spikes.plan = plan
         currentPath = nil
         replanCounter = replanInterval
         state = .spiking
@@ -281,7 +281,7 @@ extension TravisBrain {
                 for dx in -forwardPillDistance...forwardPillDistance {
                     let spot = TilePos(x: base.pos.x + dx, y: base.pos.y + dy)
                     let away = spot.floatDistance(to: base.pos)
-                    guard away >= 1.5, away <= Float(forwardPillDistance), (failedSpikes[spot] ?? 0) <= tickCount,
+                    guard away >= 1.5, away <= Float(forwardPillDistance), (spikes.failedSpots[spot] ?? 0) <= tickCount,
                           world.canPlacePill(at: spot), !world.pills.contains(where: { $0.pos == spot }),
                           !world.pillBlocksPassage(at: spot),
                           let stand = spikeStand(for: spot, tankTile: tankTile) else { continue }

@@ -10,6 +10,29 @@
 import Foundation
 import BoloKit
 
+/// The exploration of the map: the place that the tank drives to now, and what
+/// the brain remembers of the places that it saw or could not reach.
+struct Exploration {
+    /// When the tank saw each part of the map, and the chunks where it could
+    /// not reach a place to explore.
+    var memory = ExplorationMemory()
+    var target: TilePos?
+    /// True when the explore target is a place that the tank has not seen for
+    /// a long time, and not a place with unknown tiles.
+    var isRevisit = false
+    var failCount = 0
+    /// True when a round of exploration with a boat found no place left to
+    /// reach. Then the brain stops its search for the unseen bases and
+    /// pillboxes, until the tank can reach more of the map.
+    var reachableMapSeen = false
+    /// True when exploration may take a boat: after a round of exploration
+    /// on foot found nothing more to explore, for other islands. Without
+    /// this, a tank that boards a boat explores the open sea along the coast.
+    var byBoat = false
+    /// The place of the last revisit that the brain logged.
+    var lastLoggedRevisit: TilePos?
+}
+
 extension TravisBrain {
 
     // MARK: - Exploration
@@ -37,9 +60,9 @@ extension TravisBrain {
 
     func transitionToExploring(tankTile: TilePos) {
         state = .exploring
-        exploreTarget = nil
-        exploreIsRevisit = false
-        exploreFailCount = 0
+        exploration.target = nil
+        exploration.isRevisit = false
+        exploration.failCount = 0
         currentPath = nil
     }
 
@@ -48,7 +71,7 @@ extension TravisBrain {
     /// yet, and no round of exploration with a boat has found the reachable
     /// map explored.
     var hasUnseenTargetsToFind: Bool {
-        return world.unseenTargets > 0 && !reachableMapSeen
+        return world.unseenTargets > 0 && !exploration.reachableMapSeen
     }
 
     /// Returns true when the tank may go and look at a part of the map that
@@ -56,7 +79,7 @@ extension TravisBrain {
     /// they change the map, and a map that the first round of exploration has
     /// finished. The tank first refuels when it has a base for it.
     func mayRevisit(tankTile: TilePos) -> Bool {
-        guard world.hasOpponents, reachableMapSeen || world.unseenTargets == 0 else { return false }
+        guard world.hasOpponents, exploration.reachableMapSeen || world.unseenTargets == 0 else { return false }
         guard stocks.armour >= Int32(pillAttackMinArmour) || world.nearestSafeFriendlyBase(to: tankTile) == nil else {
             return false
         }
@@ -75,9 +98,9 @@ extension TravisBrain {
         for y in stride(from: spacing / 2, to: kWorldHeight, by: spacing) {
             for x in stride(from: spacing / 2, to: kWorldWidth, by: spacing) {
                 let place = TilePos(x: x, y: y)
-                guard let age = explorationMemory.ticksSinceSeen(place, at: tickCount), age >= revisitAgeTicks else { continue }
+                guard let age = exploration.memory.ticksSinceSeen(place, at: tickCount), age >= revisitAgeTicks else { continue }
                 let distance = place.floatDistance(to: tankTile)
-                guard distance >= revisitMinDistance, !explorationMemory.hasFailed(chunkFor(place), at: tickCount),
+                guard distance >= revisitMinDistance, !exploration.memory.hasFailed(chunkFor(place), at: tickCount),
                       world.tile(at: place) != .unknownTile, world.pillsThreatening(place).isEmpty else { continue }
                 let byWater = world.isWaterTile(at: place) && world.hasBoat
                 let onLand = !world.isWaterTile(at: place) && world.movementCost(at: place, inBoat: false) != nil
@@ -105,11 +128,11 @@ extension TravisBrain {
         for y in stride(from: half, to: kWorldHeight, by: explorePlaceSpacing) {
             for x in stride(from: half, to: kWorldWidth, by: explorePlaceSpacing) {
                 let place = TilePos(x: x, y: y)
-                guard !explorationMemory.hasFailed(chunkFor(place), at: tickCount) else { continue }
+                guard !exploration.memory.hasFailed(chunkFor(place), at: tickCount) else { continue }
                 let gain = counter.unknown(around: place, radius: viewRadius)
                 guard gain >= minExploreGain else { continue }
                 if world.tile(at: place) != .unknownTile {
-                    let byWater = world.isWaterTile(at: place) && (exploreByBoat || world.hasBoat)
+                    let byWater = world.isWaterTile(at: place) && (exploration.byBoat || world.hasBoat)
                     let onLand = !world.isWaterTile(at: place) && world.movementCost(at: place, inBoat: false) != nil
                     guard byWater || onLand else { continue }
                 }
@@ -130,8 +153,8 @@ extension TravisBrain {
     /// that the tank explores for unknown tiles is done when it shows few of
     /// them now. A place that the tank revisits is done when it is in view.
     func exploreTargetIsDone(_ target: TilePos) -> Bool {
-        if exploreIsRevisit {
-            return (explorationMemory.ticksSinceSeen(target, at: tickCount) ?? Int.max) < replanInterval
+        if exploration.isRevisit {
+            return (exploration.memory.ticksSinceSeen(target, at: tickCount) ?? Int.max) < replanInterval
         }
         return world.unknownTileCounter().unknown(around: target, radius: viewRadius) < minExploreGain
     }

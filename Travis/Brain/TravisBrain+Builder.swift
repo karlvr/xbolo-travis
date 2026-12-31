@@ -27,6 +27,39 @@ struct BuilderJobProgress {
     var hasLeft = false
 }
 
+/// What the brain observes about its own builder while it is out of the tank,
+/// and the limits of the waits for it.
+struct BuilderWatch {
+    /// The state of the builder on the previous step: 0 dead, 1 in the tank,
+    /// 2 out of the tank.
+    var lastState: Int32 = 1
+    /// The position of the builder on this step, when it is out of the tank.
+    var position = Vec2f(x: 0, y: 0)
+    /// The step count at which the builder last left the tank, or nil while
+    /// it is in the tank or dead.
+    var outSince: Int?
+    /// The builder state in the last step of the builder fetch check.
+    var fetchState: Int32 = 1
+    /// True when a new builder landed by parachute and is not back in the
+    /// tank yet.
+    var landed = false
+    /// The step count at which the tank gives up the current fetch of the
+    /// builder.
+    var fetchDeadline = 0
+    /// The step count from which the builder, out of the tank, cannot walk
+    /// to the tank, or nil while it can.
+    var blockedSince: Int?
+    /// The step count until which the tank does not wait for its builder,
+    /// after a failed fetch.
+    var waitPausedUntil = 0
+    /// The position of the builder when it last moved, and the step count
+    /// of that move.
+    var still = (position: Vec2f(x: 0, y: 0), tick: 0)
+    /// The step at which the tank began to wait at the edge of a pillbox
+    /// range for its builder, or nil.
+    var holdSince: Int?
+}
+
 extension TravisBrain {
 
     // MARK: - Builder
@@ -424,7 +457,7 @@ extension TravisBrain {
     /// round a wall leaves it behind. The tank does not fetch a builder in
     /// the range of a hostile pillbox, so it does not wait for one either.
     func keepsBuilder(_ gameState: GSRobotGameState) -> Bool {
-        guard gameState.builderstate == 2, tickCount >= builderWaitPausedUntil,
+        guard gameState.builderstate == 2, tickCount >= builderWatch.waitPausedUntil,
               world.pillsThreatening(tilePosFromVec2f(gameState.tankposition)).isEmpty,
               world.pillsThreatening(tilePosFromVec2f(gameState.builderposition)).isEmpty else { return false }
         switch state {
@@ -435,7 +468,7 @@ extension TravisBrain {
         case .retreatingToRefuel:
             // A retreat waits only for a builder that can walk to the tank.
             // The tank fetches the others after the refuel.
-            return fightOrFlight.threat == nil && builderBlockedSince == nil
+            return fightOrFlight.threat == nil && builderWatch.blockedSince == nil
         case .scanning, .navigatingToBase, .attackingBase, .refueling, .exploring, .buildingBoat, .fetchingBuilder, .repairingPill, .spiking, .landingWork,
              .gettingTrees:
             return true
@@ -472,7 +505,7 @@ extension TravisBrain {
             return
         }
         let far = distance(gameState.builderposition, gameState.tankposition) > builderLeash
-        guard far || builderBlockedSince != nil || goesOnWater(gameState: gameState, tankTile: tankTile) else {
+        guard far || builderWatch.blockedSince != nil || goesOnWater(gameState: gameState, tankTile: tankTile) else {
             builderWaitSince = nil
             return
         }
@@ -480,7 +513,7 @@ extension TravisBrain {
         builderWaitSince = since
         if tickCount - since > builderMaxWait {
             NSLog("[Brain] The builder does not come — going on without it")
-            builderWaitPausedUntil = tickCount + builderWaitPause
+            builderWatch.waitPausedUntil = tickCount + builderWaitPause
             builderWaitSince = nil
             return
         }
@@ -536,11 +569,11 @@ extension TravisBrain {
     func holdsAtPillRange(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         guard gameState.builderstate != 1, gameState.builderstate != 0, isDrivingState,
               pathEntersPillRange(tankTile: tankTile, within: 2) else {
-            builderHoldSince = nil
+            builderWatch.holdSince = nil
             return false
         }
-        let since = builderHoldSince ?? tickCount
-        builderHoldSince = since
+        let since = builderWatch.holdSince ?? tickCount
+        builderWatch.holdSince = since
         return tickCount - since <= builderHoldMax
     }
 
@@ -589,74 +622,74 @@ extension TravisBrain {
     func considerFetchingBuilder(gameState: GSRobotGameState, tankTile: TilePos) {
         // A new builder lands by parachute after the last one died: dead,
         // then out of the tank at once.
-        if fetchBuilderState == 0 && gameState.builderstate == 2 {
+        if builderWatch.fetchState == 0 && gameState.builderstate == 2 {
             NSLog("[Brain] A new builder lands at (%.1f, %.1f)", gameState.builderposition.x, gameState.builderposition.y)
-            builderLanded = true
+            builderWatch.landed = true
         }
-        fetchBuilderState = gameState.builderstate
+        builderWatch.fetchState = gameState.builderstate
         guard gameState.builderstate == 2 else {
-            builderOutSince = nil
-            builderBlockedSince = nil
-            builderLanded = false
+            builderWatch.outSince = nil
+            builderWatch.blockedSince = nil
+            builderWatch.landed = false
             return
         }
-        let since = builderOutSince ?? tickCount
-        builderOutSince = since
+        let since = builderWatch.outSince ?? tickCount
+        builderWatch.outSince = since
         let builderTile = tilePosFromVec2f(gameState.builderposition)
         // The walk starts on the tile of the tank, so a tank on water counts
         // as out of reach. A builder that stands still away from its tile
         // cannot walk on either: a corner can stop it where the line is clear.
-        if distance(gameState.builderposition, builderStill.position) > 0.05 {
-            builderStill = (gameState.builderposition, tickCount)
+        if distance(gameState.builderposition, builderWatch.still.position) > 0.05 {
+            builderWatch.still = (gameState.builderposition, tickCount)
         }
         let target = TilePos(x: Int(gameState.buildertargetx), y: Int(gameState.buildertargety))
-        let stuck = builderTile != target && tickCount - builderStill.tick >= builderBlockedTicks
+        let stuck = builderTile != target && tickCount - builderWatch.still.tick >= builderBlockedTicks
         if world.builderCanWalk(from: gameState.tankposition, to: builderTile) && !stuck {
-            builderBlockedSince = nil
-        } else if builderBlockedSince == nil {
-            builderBlockedSince = tickCount
+            builderWatch.blockedSince = nil
+        } else if builderWatch.blockedSince == nil {
+            builderWatch.blockedSince = tickCount
         }
         // Within 0.75 tiles of the tank, the builder walks in freely.
         let builderDistance = distance(gameState.builderposition, gameState.tankposition)
         guard state != .fetchingBuilder, builderDistance > 0.75, world.pillsThreatening(builderTile).isEmpty else { return }
-        let blocked = keepsBuilder(gameState) && builderBlockedSince.map { tickCount - $0 >= builderBlockedTicks } == true
+        let blocked = keepsBuilder(gameState) && builderWatch.blockedSince.map { tickCount - $0 >= builderBlockedTicks } == true
             && !shouldRetreat(gameState: gameState)
         let idle = (state == .scanning || state == .exploring) && tickCount - since >= builderStuckTicks
             && builderDistance > 1.5 && !shouldRetreat(gameState: gameState)
         // An enemy tank can shoot a builder that walks across the map: the
         // tank meets it, unless a pillbox fires at the tank.
-        let landed = builderLanded && builderDistance > 1.5 && TakeParameters.active.fetchLandedBuilder > 0
+        let landed = builderWatch.landed && builderDistance > 1.5 && TakeParameters.active.fetchLandedBuilder > 0
             && world.pillsThreatening(tankTile).isEmpty && state != .attackingPill
         guard blocked || idle || landed else { return }
         // One drive to meet a landed builder: a failed one does not repeat.
-        builderLanded = false
+        builderWatch.landed = false
         guard planPathToTarget(from: tankTile, to: builderTile), let path = currentPath else {
             // Try again later, and do not wait for the builder meanwhile.
             pauseBuilderFetch()
             return
         }
         NSLog("[Brain] Fetching the builder at (%d, %d)", builderTile.x, builderTile.y)
-        fetchDeadline = tickCount + max(fetchTimeout, path.waypoints.count * fetchTicksPerWaypoint)
+        builderWatch.fetchDeadline = tickCount + max(fetchTimeout, path.waypoints.count * fetchTicksPerWaypoint)
         state = .fetchingBuilder
     }
 
     /// Makes the tank go on without its builder for `builderWaitPause` steps.
     /// Use this when the tank cannot get to the builder.
     func pauseBuilderFetch() {
-        builderOutSince = tickCount
-        builderWaitPausedUntil = tickCount + builderWaitPause
+        builderWatch.outSince = tickCount
+        builderWatch.waitPausedUntil = tickCount + builderWaitPause
     }
 
     /// Drives to the builder until it is back in the tank. A builder can be
     /// shut in by a wall on its own tile, and then the tank shoots the wall.
     func handleFetchingBuilder(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
         let builder = gameState.builderposition
-        if gameState.builderstate != 2 || tickCount > fetchDeadline {
+        if gameState.builderstate != 2 || tickCount > builderWatch.fetchDeadline {
             if gameState.builderstate == 2 {
                 NSLog("[Brain] Cannot fetch the builder")
-                builderWaitPausedUntil = tickCount + builderWaitPause
+                builderWatch.waitPausedUntil = tickCount + builderWaitPause
             }
-            builderOutSince = gameState.builderstate == 2 ? tickCount : nil
+            builderWatch.outSince = gameState.builderstate == 2 ? tickCount : nil
             currentPath = nil
             state = .scanning
             return

@@ -141,6 +141,33 @@ struct PickupTrip {
     var hitsOut: Float = 0
 }
 
+/// What the brain learned about the pillboxes in its attacks. It stays when an
+/// attack ends.
+struct PillMemory {
+    /// The live pillbox that the tank attacked last, or nil.
+    var lastAttacked: Int?
+    /// The last firing spot of an attack on each pillbox, by number.
+    var lastFiringSpots: [Int: TilePos] = [:]
+    /// The orders that the builder had for each lane road of a pillbox
+    /// attack.
+    var laneRoadTries: [TilePos: Int] = [:]
+    /// The tiles of pillboxes that the brain could not attack, and the step
+    /// count before which it does not try again.
+    var retryAfter: [TilePos: Int] = [:]
+    /// The way to get a firing spot for each pillbox, and the step count at
+    /// which the brain found it. Nil means that the brain found no way.
+    var attackWays: [Int: (tick: Int, way: PillAttackWay?)] = [:]
+    /// For each dead pillbox, whether the tank could go for it at the step
+    /// count `tick` with `armour` armour (`canPickUp`).
+    var pickupChecks: [Int: (tick: Int, armour: Int32, canPickUp: Bool)] = [:]
+    /// The numbers of the pillboxes that the tank may shoot through heavy
+    /// cover (`pillHeavyCoverShellsLimit`), because it had nothing else to do.
+    var heavyCover: Set<Int> = []
+    /// The attacks on each pillbox, by number, that went back in behind walls
+    /// since the tank last filled up.
+    var wallReturns: [Int: Int] = [:]
+}
+
 extension TravisBrain {
 
     // MARK: - Bases and pillboxes
@@ -284,9 +311,9 @@ extension TravisBrain {
 
     /// True when the tank has the armour and the shells to start an attack on
     /// a live pillbox, or when a death refuels it for less than a trip to a
-    /// base (`refuelsByDeath`).
+    /// base (`deathRefuel.isActive`).
     var readyToAttackPills: Bool {
-        return refuelsByDeath
+        return deathRefuel.isActive
             || (stocks.armour >= Int32(pillAttackMinArmour) && stocks.shells >= Int32(pillAttackMinShells))
     }
 
@@ -512,7 +539,7 @@ extension TravisBrain {
         // In the range of a pillbox that it passes, a tank that turns back
         // stays in the fire longer than one that drives on.
         let passesPill = TakeParameters.active.driveOnPastPills > 0 && otherPillFires
-        if !firing && gameState.tankarmor <= Int32(minArmour) - 10 && !refuelsByDeath && !passesPill {
+        if !firing && gameState.tankarmor <= Int32(minArmour) - 10 && !deathRefuel.isActive && !passesPill {
             // Hits on the way cost too much armour: refuel first.
             NSLog("[Brain] Armour too low to attack pillbox %d", pill.number)
             attack.phase = .approaching
@@ -578,7 +605,7 @@ extension TravisBrain {
             // the burst, so it keeps less.
             let ceaseArmour = attack.finishing ? 0 : attack.returns > 0 ? Int32(pillCeaseArmour) : pillCeaseArmourLevel(atDistance: dist)
             let outOfShells = gameState.tankshells <= Int32(kLowShellsThreshold)
-            if refuelsByDeath {
+            if deathRefuel.isActive {
                 // A tank that a death refuels keeps firing: it has no trip to a
                 // base to save its armour for. Without shells it stays in the
                 // fire of the pillbox until the pillbox kills it. When the
@@ -634,7 +661,7 @@ extension TravisBrain {
                take.allWalls.allSatisfy({ world.isShellBlock(at: $0) }) {
                 stepBackArmour = min(stepBackArmour, 10 + pillHomeReserve)
             }
-            if canStepBack && (refuelsByDeath || attack.finishing || gameState.tankarmor > stepBackArmour) {
+            if canStepBack && (deathRefuel.isActive || attack.finishing || gameState.tankarmor > stepBackArmour) {
                 applySteeringToCmd(steering.steerToward(target: pill.pos.vec2f, gameState: gameState), cmd: cmd)
                 return
             }
@@ -665,7 +692,7 @@ extension TravisBrain {
         if needsWallTrees, gameState.tanktrees < Int32(2 * wallTakeWalls), gameState.builderstate == 1 {
             NSLog("[Brain] Pillbox %d waits: %d trees are too few for walls, and its owner defends it", pill.number,
                   gameState.tanktrees)
-            pillRetryAfter[pill.pos] = tickCount + treeTripRetrySteps
+            pillMemory.retryAfter[pill.pos] = tickCount + treeTripRetrySteps
             pillAttack = nil
             currentPath = nil
             state = .scanning
@@ -716,7 +743,7 @@ extension TravisBrain {
                 : attack.wallsPlanned && needsWalls ? "the planner found no walls"
                 : attack.wallsPlanned ? "walls were planned before"
                 : !needsWalls ? "walls are not needed"
-                : tickCount < treeTripBlockedUntil ? "too few trees, a trip failed lately"
+                : tickCount < treeSupply.tripBlockedUntil ? "too few trees, a trip failed lately"
                 : !world.pillsThreatening(tankTile).isEmpty ? "too few trees, in range of a pillbox"
                 : gameState.builderstate != 1 ? "too few trees, the builder is out"
                 : "too few trees, no forest in reach"
@@ -750,7 +777,7 @@ extension TravisBrain {
             // Without a new spot, the last spot of an attack on the pillbox
             // that fired at it stays: walls or cover can change the ring.
             let found = attack.take.map { CoveredSpot(tile: $0.spot, coverShells: 0) } ?? attackSpot(for: pill, near: tankTile)
-                ?? lastFiringSpots[pill.number].map { CoveredSpot(tile: $0, coverShells: 0) }
+                ?? pillMemory.lastFiringSpots[pill.number].map { CoveredSpot(tile: $0, coverShells: 0) }
             guard let spot = found?.tile else {
                 NSLog("[Brain] Pillbox %d: %@", pill.number,
                       world.spotRingReport(at: pill, minDistance: pillSpotMinDistance, maxDistance: pillSpotMaxDistance).description)
@@ -766,7 +793,7 @@ extension TravisBrain {
                       attack.take != nil ? "behind walls" : (found.coverShells == 0 ? "plain" : "through cover of \(found.coverShells) shells"))
             }
             attack.spot = spot
-            lastFiringSpots[pill.number] = spot
+            pillMemory.lastFiringSpots[pill.number] = spot
             // One more shell than the plan gives, for the difference between
             // the tile centre and the place where the tank stands.
             attack.coverLimit = (found?.coverShells ?? 0) > 0 ? found!.coverShells + 1 : 0
@@ -824,8 +851,8 @@ extension TravisBrain {
         NSLog("[Brain] Builder: %@ %@ (%d, %d) for pillbox %d", forest ? "trees" : "road",
               target == spot ? "on the firing spot" : behind.contains(target) ? "behind the firing spot" : "on the way in",
               target.x, target.y, pill.number)
-        laneRoadTries[target, default: 0] += 1
-        if laneRoadTries[target, default: 0] >= laneRoadMaxTries { failedRoads.insert(target) }
+        pillMemory.laneRoadTries[target, default: 0] += 1
+        if pillMemory.laneRoadTries[target, default: 0] >= laneRoadMaxTries { failedRoads.insert(target) }
         builderJob = .road(tile: target, before: world.tile(at: target))
         cmd.buildercommand = forest ? .BUILDERTREE : .BUILDERROAD
         cmd.builderx = Int32(target.x)
@@ -860,7 +887,7 @@ extension TravisBrain {
     /// or a spot behind walls that the builder builds. The brain keeps the
     /// answer for `attackWayCacheSteps` steps.
     func attackWay(for pill: PillInfo, near tankTile: TilePos, gameState: GSRobotGameState) -> PillAttackWay? {
-        if let cached = attackWays[pill.number], tickCount - cached.tick < attackWayCacheSteps {
+        if let cached = pillMemory.attackWays[pill.number], tickCount - cached.tick < attackWayCacheSteps {
             return cached.way
         }
         let way: PillAttackWay?
@@ -873,7 +900,7 @@ extension TravisBrain {
         } else {
             way = nil
         }
-        attackWays[pill.number] = (tickCount, way)
+        pillMemory.attackWays[pill.number] = (tickCount, way)
         return way
     }
 
@@ -929,7 +956,7 @@ extension TravisBrain {
     /// Returns the tile from which the tank shoots `pill`: a plain firing
     /// spot, or when there is none, a tile where the forest and the walls on
     /// the line of fire take at most `pillCoverShellsLimit` shells, or
-    /// `pillHeavyCoverShellsLimit` for a pillbox of `heavyCoverPills`. The
+    /// `pillHeavyCoverShellsLimit` for a pillbox of `pillMemory.heavyCover`. The
     /// shells of the tank and of the pillbox clear that cover.
     func attackSpot(for pill: PillInfo, near tankTile: TilePos) -> CoveredSpot? {
         // A spot with a fast way out and a safe retreat comes first, then a
@@ -948,22 +975,22 @@ extension TravisBrain {
         guard enemiesAreFar else { return nil }
         return world.coveredFiringSpot(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
                                        maxDistance: pillSpotMaxDistance,
-                                       maxCoverShells: heavyCoverPills.contains(pill.number) ? pillHeavyCoverShellsLimit : pillCoverShellsLimit)
+                                       maxCoverShells: pillMemory.heavyCover.contains(pill.number) ? pillHeavyCoverShellsLimit : pillCoverShellsLimit)
     }
 
     /// Returns a live hostile pillbox to shoot through heavy cover, or nil
     /// when there is none. Use this when the tank has no other goal: it adds
-    /// each pillbox that the tank had no way to shoot to `heavyCoverPills`.
+    /// each pillbox that the tank had no way to shoot to `pillMemory.heavyCover`.
     func heavyCoverPillTarget(tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
         guard pillHeavyCoverShellsLimit > pillCoverShellsLimit, enemiesAreFar else { return nil }
         let closed = world.pills.filter {
-            $0.ownership == .hostile && $0.armorLevel > 0 && !heavyCoverPills.contains($0.number)
+            $0.ownership == .hostile && $0.armorLevel > 0 && !pillMemory.heavyCover.contains($0.number)
                 && attackWay(for: $0, near: tankTile, gameState: gameState) == nil
         }
         guard !closed.isEmpty else { return nil }
         for pill in closed {
-            heavyCoverPills.insert(pill.number)
-            attackWays[pill.number] = nil
+            pillMemory.heavyCover.insert(pill.number)
+            pillMemory.attackWays[pill.number] = nil
         }
         return pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true)
     }
@@ -1583,11 +1610,11 @@ extension TravisBrain {
         // The builder may fail on a tile that the brain sees wrong, such as a
         // hidden mine, or that it cannot reach. After a few tries a road is
         // left out, and a wall ends the walls of the attack.
-        laneRoadTries[wall, default: 0] += 1
-        let tries = laneRoadTries[wall, default: 0]
+        pillMemory.laneRoadTries[wall, default: 0] += 1
+        let tries = pillMemory.laneRoadTries[wall, default: 0]
         if roadsLeft.first != wall, tries > laneRoadMaxTries {
             // The attack goes on without walls, with bursts.
-            laneRoadTries[wall] = nil
+            pillMemory.laneRoadTries[wall] = nil
             NSLog("[Brain] The builder did not build the wall at (%d, %d) — attacking pillbox %d without walls",
                   wall.x, wall.y, pill.number)
             attack.take = nil
@@ -1624,7 +1651,7 @@ extension TravisBrain {
            gameState.tankpillcount > 0, world.canPlacePill(at: wall),
            hasTrees(pillTrees, for: .blockerPill, gameState: gameState) {
             NSLog("[Brain] Builder: blocker pillbox at (%d, %d) for pillbox %d", wall.x, wall.y, pill.number)
-            blockers[wall] = pill.number
+            landings.blockers[wall] = pill.number
             cmd.buildercommand = .BUILDERPILL
         } else {
             NSLog("[Brain] Builder: wall at (%d, %d) for pillbox %d", wall.x, wall.y, pill.number)
@@ -1677,7 +1704,7 @@ extension TravisBrain {
     func abandonPillAttack(_ pill: PillInfo, reason: String = "no way to attack it") {
         NSLog("[Brain] Abandoning pillbox %d at (%d, %d): %@", pill.number, pill.pos.x, pill.pos.y, reason)
         unreachableTargets[pill.pos] = tickCount
-        pillRetryAfter[pill.pos] = tickCount + pillRetrySteps
+        pillMemory.retryAfter[pill.pos] = tickCount + pillRetrySteps
         pillAttack = nil
         currentPath = nil
         state = .scanning
@@ -1688,7 +1715,7 @@ extension TravisBrain {
     /// dead pillbox is the best target, because the tank only
     /// has to drive over it. A live pillbox needs a safe friendly base, where
     /// the tank refuels between attacks, unless a death refuels the tank
-    /// (`refuelsByDeath`), and it must be cool enough. Each
+    /// (`deathRefuel.isActive`), and it must be cool enough. Each
     /// other pillbox that covers a pillbox makes it much harder, so it counts
     /// as 40 more tiles. A pillbox that the tank can shoot only through cover
     /// or from behind walls costs more, and a pillbox with no way to shoot it
@@ -1707,18 +1734,18 @@ extension TravisBrain {
         let minInterval = refuelBases >= 2 ? pillAttackMinIntervalManyBases : pillAttackMinInterval
         let candidates = world.pills.filter { pill in
             guard pill.ownership == .hostile, unreachableTargets[pill.pos] == nil,
-                  (pillRetryAfter[pill.pos] ?? 0) <= tickCount, isWanted(pill) else { return false }
+                  (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount, isWanted(pill) else { return false }
             if pill.armorLevel == 0 { return true }
             let interval = pillHeat.fireInterval(of: pill.number)
             // A tank that spawns in a boat in the range of a hot pillbox dies.
             let spawnsNear = interval < PillHeatTracker.calmInterval
                 && spawnPoints.contains(where: { $0.floatDistance(to: pill.pos) <= spawnSafetyDistance })
-            guard includeLive && (hasRefuelBase || relaxed || refuelsByDeath) && readyToFight, !spawnsNear else { return false }
+            guard includeLive && (hasRefuelBase || relaxed || deathRefuel.isActive) && readyToFight, !spawnsNear else { return false }
             // A weak pillbox that the tank attacked last waits for it: the
             // attack waits for the pillbox to cool.
             return interval >= minInterval
                 || (interval >= pillFinishMinInterval && pill.armorLevel <= expectedSortieHits(interval: interval))
-                || (pill.number == lastAttackedPill && Int(pill.armorLevel) <= unfinishedPillArmour)
+                || (pill.number == pillMemory.lastAttacked && Int(pill.armorLevel) <= unfinishedPillArmour)
         }
         func cost(_ pill: PillInfo) -> Float {
             if pill.armorLevel == 0 {
@@ -1729,7 +1756,7 @@ extension TravisBrain {
                     && other.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange
             }.count
             let weights = TakeParameters.active
-            let unfinished: Float = pill.number == lastAttackedPill && Int(pill.armorLevel) <= unfinishedPillArmour
+            let unfinished: Float = pill.number == pillMemory.lastAttacked && Int(pill.armorLevel) <= unfinishedPillArmour
                 ? weights.unfinishedPillTiles : 0
             let owned: Float = pill.owner >= 0 ? weights.enemyPillTiles : 0
             let opens: Float = world.hasOpponents && opensBase(pill) ? weights.opensBaseTiles : 0
@@ -1787,7 +1814,7 @@ extension TravisBrain {
     /// the trees for walls (`TakeParameters.wallTreesRequired`): another
     /// player owns it and can repair it, and half a sortie does not finish it.
     func requiresWallTrees(for pill: PillInfo) -> Bool {
-        TakeParameters.active.wallTreesRequired > 0 && pill.owner >= 0 && !refuelsByDeath
+        TakeParameters.active.wallTreesRequired > 0 && pill.owner >= 0 && !deathRefuel.isActive
             && 2 * pill.armorLevel > expectedSortieHits(interval: pillHeat.fireInterval(of: pill.number))
     }
 
@@ -1925,7 +1952,7 @@ extension TravisBrain {
     /// can put the pillbox down (`isWorthDeath`). The brain keeps the answer
     /// for `attackWayCacheSteps` steps, while the armour stays the same.
     func canPickUp(_ pill: PillInfo, from tankTile: TilePos) -> Bool {
-        if let cached = pickupChecks[pill.number], cached.armour == stocks.armour,
+        if let cached = pillMemory.pickupChecks[pill.number], cached.armour == stocks.armour,
            tickCount - cached.tick < attackWayCacheSteps {
             return cached.canPickUp
         }
@@ -1935,7 +1962,7 @@ extension TravisBrain {
             let left = Float(stocks.armour) - hitArmour * trip.hitsIn.rounded(.up)
             result = left > hitArmour * trip.hitsOut.rounded(.up) || (left > 0 && isWorthDeath(at: pill.pos))
         }
-        pickupChecks[pill.number] = (tickCount, stocks.armour, result)
+        pillMemory.pickupChecks[pill.number] = (tickCount, stocks.armour, result)
         return result
     }
 
@@ -1966,7 +1993,7 @@ extension TravisBrain {
     /// the starts of the map (`deathCost`).
     private func isWorthDeath(at tile: TilePos) -> Bool {
         guard TakeParameters.active.riskyPickup > 0, world.hasOpponents, stocks.pills == 0, stocks.trees >= pillTrees,
-              builderJob == nil, builderOutSince == nil else { return false }
+              builderJob == nil, builderWatch.outSince == nil else { return false }
         let enemyTiles = world.enemyTanks.map { distance($0.position, tile.vec2f) }.min() ?? unseenEnemyTiles
         return deathCost(at: tile) < enemyTakeTicks + enemyTiles * RefuelPlanner.ticksPerTile
     }

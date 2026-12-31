@@ -17,6 +17,20 @@ struct FightSighting {
     let tick: Int32
 }
 
+/// The fight with an enemy tank: the opponent, and when the brain last saw it.
+struct FightMemory {
+    /// The number of the player whose tank the brain fights.
+    var player: Int?
+    /// The last tick at which the brain had a clear shot at its fight
+    /// target.
+    var clearTick: Int32 = 0
+    /// The tick before which the brain does not start a new fight.
+    var cooldownUntil: Int32 = 0
+    /// The last sighting of the fight target, for the shots into forest
+    /// after the target goes out of sight.
+    var sighting: FightSighting?
+}
+
 extension TravisBrain {
 
     // MARK: - Tank Fights
@@ -49,7 +63,7 @@ extension TravisBrain {
 
     /// The enemy tank that the brain fights now.
     var fightTarget: EnemyTank? {
-        guard state == .fightingTank, let player = fightPlayer else { return nil }
+        guard state == .fightingTank, let player = fight.player else { return nil }
         return world.enemyTanks.first { $0.player == player }
     }
     /// The ticks without a clear shot after which the brain stops a fight,
@@ -142,7 +156,7 @@ extension TravisBrain {
         // until it has the shells for a pillbox too.
         let fightShells = mustFight ? Int32(kLowShellsThreshold) : max(Int32(kLowShellsThreshold), Int32(TakeParameters.active.fightMinShells))
         guard mustFight || gameState.tankarmor >= fightMinArmour, gameState.tankshells > fightShells,
-              gameState.tankhasboat == 0, mustFight || gameState.tick >= fightCooldownUntil else { return }
+              gameState.tankhasboat == 0, mustFight || gameState.tick >= fight.cooldownUntil else { return }
         // An enemy tank that carries pillboxes drops them when it dies, so the
         // tank fights it from farther away. A tank drops the pillboxes that it
         // carries when it dies, and they go to the enemy, so a tank with
@@ -164,8 +178,8 @@ extension TravisBrain {
         NSLog("[Brain] Fighting the tank of player %d with %d armour against about %.0f (%@)", enemy.tank.player,
               gameState.tankarmor, enemy.tank.player == fightOrFlight.threat?.player ? fightOrFlight.threat?.armour ?? -1 : -1,
               !mustFight ? "enough armour" : (fightOrFlight.isAsStrong ? "as strong as the enemy" : "the flight costs more than the armour lasts"))
-        fightPlayer = enemy.tank.player
-        fightClearTick = gameState.tick
+        fight.player = enemy.tank.player
+        fight.clearTick = gameState.tick
         currentPath = nil
         noteRule(mustFight ? "mustFight" : "fight")
         state = .fightingTank
@@ -178,23 +192,23 @@ extension TravisBrain {
     /// `fightBlockedTicks` ticks or too few shells.
     func handleFightingTank(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
         if let enemy = fightTarget, hasClearShot(at: enemy, gameState: gameState) {
-            fightClearTick = gameState.tick
+            fight.clearTick = gameState.tick
         }
         if let enemy = fightTarget {
-            fightSighting = FightSighting(player: enemy.player, position: enemy.position, velocity: enemy.velocity,
+            fight.sighting = FightSighting(player: enemy.player, position: enemy.position, velocity: enemy.velocity,
                                           tick: gameState.tick)
         } else if shootIntoForest(cmd: cmd, gameState: gameState) {
             return
         }
-        let carries = pillsCarried(by: fightPlayer ?? -1, gameState: gameState) > 0 && TakeParameters.active.huntCarriers > 0
+        let carries = pillsCarried(by: fight.player ?? -1, gameState: gameState) > 0 && TakeParameters.active.huntCarriers > 0
         let reach = carries ? max(fightDisengageDistance, TakeParameters.active.huntCarriers + 2.5) : fightDisengageDistance
         guard let enemy = fightTarget,
               distance(gameState.tankposition, enemy.position) <= reach,
-              gameState.tick - fightClearTick < fightBlockedTicks,
+              gameState.tick - fight.clearTick < fightBlockedTicks,
               gameState.tankshells > Int32(kLowShellsThreshold) else {
-            fightPlayer = nil
-            fightSighting = nil
-            fightCooldownUntil = gameState.tick + fightCooldownTicks
+            fight.player = nil
+            fight.sighting = nil
+            fight.cooldownUntil = gameState.tick + fightCooldownTicks
             state = .scanning
             return
         }
@@ -214,7 +228,7 @@ extension TravisBrain {
     /// shells to kill the target. Returns true while the tank shoots.
     func shootIntoForest(cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
         let seconds = TakeParameters.active.forestShots
-        guard seconds > 0, let seen = fightSighting, seen.player == fightPlayer,
+        guard seconds > 0, let seen = fight.sighting, seen.player == fight.player,
               Float(gameState.tick - seen.tick) <= seconds * 50,
               gameState.tankshells > shellsToKill(player: seen.player) else { return false }
         // The hidden tank went on for about half a second into the forest.

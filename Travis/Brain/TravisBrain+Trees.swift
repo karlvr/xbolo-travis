@@ -26,6 +26,23 @@ struct TreeTrip {
     let resumesPillAttack: Bool
 }
 
+/// The supply of trees: the trip in progress, the pauses between trips, and the
+/// map of the tiles near forest.
+struct TreeSupply {
+    /// The trip for trees in progress, if any.
+    var trip: TreeTrip?
+    /// The step count before which the brain does not start a trip for trees.
+    var tripBlockedUntil = 0
+    /// The step before which no stock trip for trees starts (see `startTreeStockTrip`).
+    var stockBlockedUntil = 0
+    /// The tiles within `treeDetourRadius` of forest, and the step count at
+    /// which the brain made the map. Nil before the first map.
+    var nearForest: [Bool]?
+    var nearForestTick = 0
+    /// The step of the last tree shortage of each job (see `hasTrees`).
+    var shortageTicks: [TreeJob: Int] = [:]
+}
+
 extension TravisBrain {
 
     // MARK: - Tree budget
@@ -40,7 +57,7 @@ extension TravisBrain {
 
     /// True when the brain needs a boat for a goal and the tank has none.
     var needsBoatTrees: Bool {
-        return tickCount < boatNeededUntil && !world.hasBoat
+        return tickCount < boat.neededUntil && !world.hasBoat
     }
 
     /// The trees that the tank should have now: 4 for each carried pillbox,
@@ -133,11 +150,11 @@ extension TravisBrain {
             pathfinder.discountedTiles = nil
             return
         }
-        if nearForest == nil || tickCount - nearForestTick >= treeDetourMapSteps {
-            nearForest = world.nearForestMap(radius: treeDetourRadius)
-            nearForestTick = tickCount
+        if treeSupply.nearForest == nil || tickCount - treeSupply.nearForestTick >= treeDetourMapSteps {
+            treeSupply.nearForest = world.nearForestMap(radius: treeDetourRadius)
+            treeSupply.nearForestTick = tickCount
         }
-        pathfinder.discountedTiles = nearForest
+        pathfinder.discountedTiles = treeSupply.nearForest
     }
 
     // MARK: - Trips for trees
@@ -203,7 +220,7 @@ extension TravisBrain {
     ///   way: the trip may cost as much more as the drive to the target.
     func startTreeTrip(needed: Int32, resumesPillAttack: Bool, isIdle: Bool = false, toward target: TilePos? = nil,
                        gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        guard tickCount >= treeTripBlockedUntil, gameState.builderstate == 1, gameState.tankhasboat == 0,
+        guard tickCount >= treeSupply.tripBlockedUntil, gameState.builderstate == 1, gameState.tankhasboat == 0,
               world.pillsThreatening(tankTile).isEmpty else { return false }
         let candidates = world.forestTiles(near: tankTile, within: treeTripReach)
             .filter { !failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }
@@ -227,7 +244,7 @@ extension TravisBrain {
             cheapest = min(cheapest, path.totalCost)
             guard path.totalCost <= maxCost else { continue }
             NSLog("[Brain] Going for trees at (%d, %d), has %d, needs %d", forest.x, forest.y, gameState.tanktrees, needed)
-            treeTrip = TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, treeBudget)),
+            treeSupply.trip = TreeTrip(forest: forest, wantedTrees: min(Int32(kMaxTrees), max(needed, treeBudget)),
                                 neededTrees: needed, startTick: tickCount, resumesPillAttack: resumesPillAttack)
             state = .gettingTrees
             return true
@@ -235,7 +252,7 @@ extension TravisBrain {
         NSLog("[Brain] No trip for trees: %d forest tiles near, %d near the target, cheapest path %.0f",
               candidates.count, stopCandidates.count, cheapest)
         currentPath = nil
-        treeTripBlockedUntil = tickCount + treeTripRetrySteps
+        treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
         return false
     }
 
@@ -257,7 +274,7 @@ extension TravisBrain {
     /// Drives to forest, stops next to it and sends the builder for trees
     /// until the tank has the trees that the trip wants.
     func handleGettingTrees(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard var trip = treeTrip else {
+        guard var trip = treeSupply.trip else {
             state = .scanning
             return
         }
@@ -279,7 +296,7 @@ extension TravisBrain {
                 return
             }
             trip.forest = next
-            treeTrip = trip
+            treeSupply.trip = trip
             currentPath = nil
             replanCounter = replanInterval
         }
@@ -311,12 +328,12 @@ extension TravisBrain {
     /// Ends the trip for trees. The brain goes back to the pillbox attack
     /// that the trip served, or chooses its goal again.
     private func finishTreeTrip(gameState: GSRobotGameState) {
-        guard let trip = treeTrip else { return }
+        guard let trip = treeSupply.trip else { return }
         NSLog("[Brain] Trees: %d after the trip for %d", gameState.tanktrees, trip.neededTrees)
         if gameState.tanktrees < trip.neededTrees {
-            treeTripBlockedUntil = tickCount + treeTripRetrySteps
+            treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
         }
-        treeTrip = nil
+        treeSupply.trip = nil
         currentPath = nil
         replanCounter = replanInterval
         state = trip.resumesPillAttack && pillAttack != nil ? .attackingPill : .scanning

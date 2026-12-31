@@ -9,9 +9,9 @@ extension TravisBrain {
     /// may attack the pillbox again now. Returns nil otherwise.
     func besiegedPill(tankTile: TilePos) -> PillInfo? {
         guard TakeParameters.active.besiegePills > 0, world.hasOpponents,
-              let number = lastAttackedPill, let pill = world.pill(number: number),
+              let number = pillMemory.lastAttacked, let pill = world.pill(number: number),
               pill.ownership == .hostile, pill.owner >= 0, pill.armorLevel > 0,
-              unreachableTargets[pill.pos] == nil, (pillRetryAfter[pill.pos] ?? 0) <= tickCount else { return nil }
+              unreachableTargets[pill.pos] == nil, (pillMemory.retryAfter[pill.pos] ?? 0) <= tickCount else { return nil }
         return pill
     }
 }

@@ -43,6 +43,25 @@ struct EnemyLanding {
     let tick: Int
 }
 
+/// The places near pillboxes and landing tiles where the brain changes the
+/// ground: the landing tiles of builders, and the cover that it left behind.
+struct LandingMemory {
+    /// The tile where the own builder lands after its death, while it is in
+    /// the air.
+    var own: TilePos?
+    /// The tiles where the builders that the tank shot land, by player.
+    var enemies: [Int: EnemyLanding] = [:]
+    /// The rubble of walls that were cover against friendly pillboxes, for the
+    /// builder to mine.
+    var coverMines: Set<TilePos> = []
+    /// The carried pillboxes that the builder put down as blockers in an
+    /// attack, by tile, with the number of the pillbox under attack.
+    var blockers: [TilePos: Int] = [:]
+    /// The blockers that the tank shot down to pick up, with the step of
+    /// the last shot.
+    var retrievedBlockers: [Int: Int] = [:]
+}
+
 extension TravisBrain {
 
     /// The most distance in tiles from which the tank shoots a wall that is
@@ -95,7 +114,7 @@ extension TravisBrain {
     /// of the tank. Call this in the step in which the builder dies.
     func noteOwnBuilderDeath(gameState: GSRobotGameState) {
         guard TakeParameters.active.landingWork > 0 else { return }
-        ownLanding = tilePosFromVec2f(gameState.tankposition)
+        landings.own = tilePosFromVec2f(gameState.tankposition)
     }
 
     /// Notes the death of the builder of `player`, which the tank shot: the
@@ -105,7 +124,7 @@ extension TravisBrain {
         guard TakeParameters.active.landingWork > 0,
               let tank = world.enemyTanks.first(where: { $0.player == player }) else { return }
         let tile = tilePosFromVec2f(tank.position)
-        enemyLandings[player] = EnemyLanding(tile: tile, tick: tickCount)
+        landings.enemies[player] = EnemyLanding(tile: tile, tick: tickCount)
         NSLog("[Brain] The builder of player %d lands at (%d, %d)", player, tile.x, tile.y)
     }
 
@@ -115,22 +134,22 @@ extension TravisBrain {
     /// is still in the air.
     func considerLandingWork(gameState: GSRobotGameState, tankTile: TilePos) {
         guard TakeParameters.active.landingWork > 0 else { return }
-        if gameState.builderstate != 0 { ownLanding = nil }
+        if gameState.builderstate != 0 { landings.own = nil }
         // Work that another goal ended does not start again.
         if let work = landingWork, state != .landingWork {
             // A way in for the own builder may start again while the builder
             // is in the air.
-            if case .trap(let player) = work.kind { enemyLandings[player] = nil }
+            if case .trap(let player) = work.kind { landings.enemies[player] = nil }
             if case .cover = work.kind { failedPlacements.insert(work.tile) }
-            if case .retrieve = work.kind { blockers[work.tile] = nil }
+            if case .retrieve = work.kind { landings.blockers[work.tile] = nil }
             landingWork = nil
         }
-        for (player, landing) in enemyLandings where !enemyBuilderIsInTheAir(player: player, landing: landing) {
-            enemyLandings[player] = nil
+        for (player, landing) in landings.enemies where !enemyBuilderIsInTheAir(player: player, landing: landing) {
+            landings.enemies[player] = nil
         }
         guard [.scanning, .navigatingToBase, .exploring].contains(state),
               gameState.tankhasboat == 0, gameState.tankarmor >= defendMinArmour else { return }
-        if let tile = ownLanding, landingIsClosed(tile), world.pillsThreatening(tile).isEmpty,
+        if let tile = landings.own, landingIsClosed(tile), world.pillsThreatening(tile).isEmpty,
            world.pillsThreatening(tankTile).isEmpty,
            tile.floatDistance(to: tankTile) <= landingWorkDistance, gameState.tankshells > Int32(kLowShellsThreshold) {
             NSLog("[Brain] Walls close in the landing tile (%d, %d) of the builder — opening a way", tile.x, tile.y)
@@ -161,7 +180,7 @@ extension TravisBrain {
             state = .landingWork
             return
         }
-        for (player, landing) in enemyLandings {
+        for (player, landing) in landings.enemies {
             let tile = landing.tile
             let walls = trapWalls(around: tile)
             guard let walls, !walls.isEmpty,
@@ -210,7 +229,7 @@ extension TravisBrain {
     /// Returns a blocker pillbox to shoot down and pick up again, with the
     /// tile to shoot it from, or nil when there is none. A blocker is a
     /// carried pillbox that the builder put down in an attack
-    /// (`blockers`). It is shot down when that attack is over, as the
+    /// (`landings.blockers`). It is shot down when that attack is over, as the
     /// target is friendly, and the blocker stands more than 4.5 tiles from
     /// every friendly base: near a base, it guards the base. The tank needs
     /// the shells for its armour and a reserve, and a pillbox shoots back
@@ -218,9 +237,9 @@ extension TravisBrain {
     func blockerToRetrieve(gameState: GSRobotGameState, tankTile: TilePos) -> (pill: PillInfo, firing: TilePos?)? {
         guard TakeParameters.active.retrieveBlockers > 0, world.pillsThreatening(tankTile).isEmpty else { return nil }
         var best: (pill: PillInfo, firing: TilePos?, cost: Float)?
-        for (tile, target) in blockers {
+        for (tile, target) in landings.blockers {
             guard let pill = world.pills.first(where: { $0.pos == tile && $0.ownership == .friendly }) else {
-                blockers[tile] = nil
+                landings.blockers[tile] = nil
                 continue
             }
             // A target that the player no longer sees on the map is carried.
@@ -244,7 +263,7 @@ extension TravisBrain {
     /// `number` to pick it up, so the builder does not repair it.
     func isRetrieving(_ number: Int) -> Bool {
         if case .retrieve(let pill)? = landingWork?.kind, pill == number { return true }
-        return retrievedBlockers[number].map { tickCount - $0 <= landingWorkSteps } ?? false
+        return landings.retrievedBlockers[number].map { tickCount - $0 <= landingWorkSteps } ?? false
     }
 
     /// Returns the tile nearest to the tank from which a shell reaches
@@ -266,19 +285,19 @@ extension TravisBrain {
         return best?.tile
     }
 
-    /// Sends the builder to mine the nearest tile in `coverMines` that it can
+    /// Sends the builder to mine the nearest tile in `landings.coverMines` that it can
     /// reach safely, when the tank has mines. Tiles that are mined or that
     /// hold a wall again leave the list. Returns true when the builder goes
     /// out.
     func layCoverMine(cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
-        coverMines = coverMines.filter { !BuilderHazards.isMined(world.tile(at: $0)) && !world.isWall(at: $0) }
+        landings.coverMines = landings.coverMines.filter { !BuilderHazards.isMined(world.tile(at: $0)) && !world.isWall(at: $0) }
         guard gameState.tankmines > 0, gameState.builderstate == 1 else { return false }
         let position = gameState.tankposition
-        guard let tile = coverMines.filter({
+        guard let tile = landings.coverMines.filter({
             distance(position, $0.vec2f) <= builderReach && builderIsSafe(at: $0) && world.builderCanWalk(from: position, to: $0)
         }).min(by: { distance(position, $0.vec2f) < distance(position, $1.vec2f) }) else { return false }
         NSLog("[Brain] Builder: mine at (%d, %d), where a wall was cover", tile.x, tile.y)
-        coverMines.remove(tile)
+        landings.coverMines.remove(tile)
         cmd.buildercommand = .BUILDERMINE
         cmd.builderx = Int32(tile.x)
         cmd.buildery = Int32(tile.y)
@@ -316,7 +335,7 @@ extension TravisBrain {
         case .clear:
             guard gameState.builderstate == 0, landingIsClosed(work.tile) else {
                 NSLog("[Brain] The landing tile (%d, %d) is open", work.tile.x, work.tile.y)
-                ownLanding = nil
+                landings.own = nil
                 endLandingWork()
                 return
             }
@@ -375,20 +394,20 @@ extension TravisBrain {
             }
             failedPlacements.insert(work.tile)
             // The wall is rubble: the builder mines it as soon as it is free.
-            coverMines.insert(work.tile)
+            landings.coverMines.insert(work.tile)
             if gameState.builderstate == 1, cmd.buildercommand == .BUILDERNILL { _ = layCoverMine(cmd: cmd, gameState: gameState) }
             endLandingWork()
         case .retrieve(let number):
             guard let pill = world.pill(number: number), pill.ownership == .friendly, pill.pos == work.tile else {
-                blockers[work.tile] = nil
+                landings.blockers[work.tile] = nil
                 endLandingWork()
                 return
             }
             if pill.armorLevel == 0 {
                 // The pillbox is dead: the tank picks it up next.
                 NSLog("[Brain] The blocker pillbox %d is down — picking it up", number)
-                blockers[work.tile] = nil
-                retrievedBlockers[number] = tickCount
+                landings.blockers[work.tile] = nil
+                landings.retrievedBlockers[number] = tickCount
                 endLandingWork()
                 return
             }
@@ -399,7 +418,7 @@ extension TravisBrain {
                !(inShot && firing.floatDistance(to: tankTile) <= 1.5) {
                 if replanCounter >= replanInterval || currentPath == nil {
                     guard planPathToTarget(from: tankTile, to: firing) else {
-                        blockers[work.tile] = nil
+                        landings.blockers[work.tile] = nil
                         endLandingWork()
                         return
                     }
@@ -412,7 +431,7 @@ extension TravisBrain {
             }
             let shotTick = work.shotTick ?? tickCount
             guard inShot, tickCount - shotTick <= 2 * pillWallTimeout else {
-                blockers[work.tile] = nil
+                landings.blockers[work.tile] = nil
                 endLandingWork()
                 return
             }
@@ -420,7 +439,7 @@ extension TravisBrain {
             shoot(wall: work.tile, cmd: cmd, gameState: gameState)
             landingWork?.waiting = true
         case .trap(let player):
-            guard let landing = enemyLandings[player], enemyBuilderIsInTheAir(player: player, landing: landing),
+            guard let landing = landings.enemies[player], enemyBuilderIsInTheAir(player: player, landing: landing),
                   let walls = trapWalls(around: work.tile) else {
                 endLandingWork()
                 return
@@ -428,7 +447,7 @@ extension TravisBrain {
             guard let next = walls.min(by: { $0.floatDistance(to: tankTile) < $1.floatDistance(to: tankTile) }) else {
                 NSLog("[Brain] The landing tile (%d, %d) of the builder of player %d is walled in",
                       work.tile.x, work.tile.y, player)
-                enemyLandings[player] = nil
+                landings.enemies[player] = nil
                 endLandingWork()
                 return
             }
@@ -464,12 +483,12 @@ extension TravisBrain {
 
     /// Ends the work at a landing tile and goes back to travel.
     private func endLandingWork() {
-        if case .trap(let player)? = landingWork?.kind { enemyLandings[player] = nil }
+        if case .trap(let player)? = landingWork?.kind { landings.enemies[player] = nil }
         // A blocker, a cover wall and a way in get one try each.
-        if case .retrieve? = landingWork?.kind, let tile = landingWork?.tile { blockers[tile] = nil }
+        if case .retrieve? = landingWork?.kind, let tile = landingWork?.tile { landings.blockers[tile] = nil }
         if case .cover? = landingWork?.kind, let tile = landingWork?.tile { failedPlacements.insert(tile) }
         // A way in to the own landing tile gets one try for each landing.
-        if case .clear? = landingWork?.kind { ownLanding = nil }
+        if case .clear? = landingWork?.kind { landings.own = nil }
         landingWork = nil
         currentPath = nil
         state = .scanning

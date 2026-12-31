@@ -20,6 +20,21 @@ struct SpikePlan {
     let startTick: Int
 }
 
+/// The spikes: the one that the tank sets out to place, those that stand, and
+/// the tiles that failed.
+struct SpikeMemory {
+    /// The spike that the tank sets out to place, or nil.
+    var plan: SpikePlan?
+    /// The tiles of the spikes that the tank placed. The tank makes these
+    /// pillboxes angry when an enemy tank is in their range.
+    var spots: Set<TilePos> = []
+    /// The tick before which the tank does not try a spike tile again, by tile.
+    var failedSpots: [TilePos: Int] = [:]
+    /// The enemy base that a forward pillbox covers, with the step at which
+    /// the pillbox stood. The tank takes this base next.
+    var forwardBase: (pos: TilePos, step: Int)?
+}
+
 extension TravisBrain {
     /// The steps that the tank may take to place a spike: 60 seconds.
     var spikeSteps: Int { 3000 }
@@ -49,7 +64,7 @@ extension TravisBrain {
                     let point = pill.pos.vec2f + Vec2f(x: unit.x * Float(step), y: unit.y * Float(step))
                     let spot = tilePosFromVec2f(point)
                     guard spot != pill.pos, spot.floatDistance(to: base.pos) <= reach,
-                          (failedSpikes[spot] ?? 0) <= tickCount, world.canPlacePill(at: spot),
+                          (spikes.failedSpots[spot] ?? 0) <= tickCount, world.canPlacePill(at: spot),
                           !world.pills.contains(where: { $0.pos == spot }),
                           Self.distanceToSegment(pill.pos.vec2f, from: spot.vec2f, to: base.pos.vec2f) <= 0.45
                     else { continue }
@@ -118,7 +133,7 @@ extension TravisBrain {
     /// pillbox down. The spike ends when the pillbox stands, when the target
     /// pillbox or the base is gone, or when the time is over.
     func handleSpiking(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) {
-        guard let plan = spike else {
+        guard let plan = spikes.plan else {
             state = .scanning
             return
         }
@@ -126,11 +141,11 @@ extension TravisBrain {
             if let target = plan.target {
                 NSLog("[Brain] Spike at (%d, %d) stands: it shoots through pillbox %d at the base at (%d, %d)",
                       plan.spot.x, plan.spot.y, target, plan.base.x, plan.base.y)
-                spikeSpots.insert(plan.spot)
+                spikes.spots.insert(plan.spot)
             } else {
                 NSLog("[Brain] Pillbox at (%d, %d) covers the enemy base at (%d, %d): taking the base",
                       plan.spot.x, plan.spot.y, plan.base.x, plan.base.y)
-                forwardBase = (plan.base, tickCount)
+                spikes.forwardBase = (plan.base, tickCount)
             }
             endSpike()
             return
@@ -141,7 +156,7 @@ extension TravisBrain {
         guard targetStands, world.base(at: plan.base)?.ownership == .hostile, tickCount - plan.startTick <= spikeSteps,
               gameState.tankpillcount > 0 else {
             NSLog("[Brain] Spike at (%d, %d) ends without a pillbox", plan.spot.x, plan.spot.y)
-            failedSpikes[plan.spot] = tickCount + spikeRetrySteps
+            spikes.failedSpots[plan.spot] = tickCount + spikeRetrySteps
             endSpike()
             return
         }
@@ -165,7 +180,7 @@ extension TravisBrain {
         }
         if replanCounter >= replanInterval || currentPath == nil {
             guard planPathToTarget(from: tankTile, to: plan.stand, breakWalls: false) else {
-                failedSpikes[plan.spot] = tickCount + spikeRetrySteps
+                spikes.failedSpots[plan.spot] = tickCount + spikeRetrySteps
                 endSpike()
                 return
             }
@@ -180,7 +195,7 @@ extension TravisBrain {
 
     /// Ends the spike and goes back to scanning.
     func endSpike() {
-        spike = nil
+        spikes.plan = nil
         currentPath = nil
         state = .scanning
     }

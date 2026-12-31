@@ -9,6 +9,24 @@
 import Foundation
 import BoloKit
 
+/// The comparison of a death with a drive to refuel: a new tank can have more
+/// stocks than a damaged one.
+struct DeathRefuel {
+    /// What the tank learned about its respawns: where it spawned, and
+    /// whether a new tank has the stocks to attack.
+    var respawn = RespawnModel()
+    /// The last value of `deathRefuel.respawn.deathRefuels` that the brain wrote to the
+    /// log.
+    var logged = false
+    /// True when a death refuels the tank for less than a trip to a base, and
+    /// the tank carries no pillbox. Then the tank acts at low stocks
+    /// instead of a long drive to a base. The brain updates it on each step.
+    var isActive = false
+    /// True when the last check found a death cheaper than a trip to a base,
+    /// without the rule for carried pillboxes.
+    var isCheaper = false
+}
+
 extension TravisBrain {
 
     // MARK: - Death as a refuel
@@ -31,7 +49,7 @@ extension TravisBrain {
     /// respawn and the drive from the likely start back to the tile.
     func deathCost(at tankTile: TilePos) -> Float {
         let landmarks = respawnLandmarks()
-        return respawn.deathCost(returningTo: tankTile, pills: landmarks.pills, bases: landmarks.bases,
+        return deathRefuel.respawn.deathCost(returningTo: tankTile, pills: landmarks.pills, bases: landmarks.bases,
                                  ticksPerTile: RefuelPlanner.ticksPerTile)
     }
 
@@ -50,19 +68,19 @@ extension TravisBrain {
         return deathCostWeight * deathCost(at: tankTile) + deathCostMargin < trip
     }
 
-    /// Updates `refuelsByDeath` for the tank on `tankTile`. A death refuels a
+    /// Updates `deathRefuel.isActive` for the tank on `tankTile`. A death refuels a
     /// tank that carries no pillbox when a new tank has the stocks to
     /// act and the death costs clearly less than a trip to a base. A tank that carries
     /// pillboxes keeps the careful rules: a pillbox that it carries when it
     /// dies has 0 armour and goes to the enemy.
     func updateRefuelsByDeath(tankTile: TilePos) {
-        let cheaper = respawn.deathRefuels && deathBeatsRefuelTrip(from: tankTile)
-        if cheaper != deathIsCheaper {
-            deathIsCheaper = cheaper
+        let cheaper = deathRefuel.respawn.deathRefuels && deathBeatsRefuelTrip(from: tankTile)
+        if cheaper != deathRefuel.isCheaper {
+            deathRefuel.isCheaper = cheaper
             NSLog("[Brain] A death %@ a trip to a base for the tank at (%d, %d) with %d armour and %d shells",
                   cheaper ? "costs less than" : "costs more than", tankTile.x, tankTile.y, stocks.armour, stocks.shells)
         }
-        refuelsByDeath = cheaper && stocks.pills == 0
+        deathRefuel.isActive = cheaper && stocks.pills == 0
     }
 
     // MARK: - Pillboxes without a base
