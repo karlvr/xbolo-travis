@@ -3434,6 +3434,32 @@ Against the version before the new driving:
 
 Open: the deaths alone rose (+0.23 ± 0.10, paired), mostly at pillbox 9 (26 deaths in 128 games, 13 before the last changes), where the planner rarely finds walls.
 
+### A review of the code: loops, and one place for each decision
+
+The log check of 128 games alone and 64 duels showed goals that end and start again.
+
+| Loop | Cause | Now |
+|---|---|---|
+| Deliver a pillbox, or attack the pillbox that covers the base | Two methods gave a different answer for the base. | `pillDelivery` gives the only answer. |
+| Defend a base, or pick up a dead pillbox | Each rule interrupted the other. | The pickup goes on, and `InterruptionLog` lets the rule with the higher rank win when two rules undo each other. |
+| Stuck on the way to a cover wall | The next wall lay past the same obstacle. | A pause for all cover walls. |
+| “Stuck” while the tank waits for its builder, or turns against a wall | The stuck check counted both. | Neither counts. |
+| Stuck at a pillbox that the builder just put down | Near its waiting tile, the tank steered straight at it. | It does so only when nothing stands between (`driveLineIsClear`). |
+| 40 deaths in one game | The tank dropped pillboxes at sea, went back for them by boat, lost the boat on them and drowned. | After two deaths, it leaves a dropped pillbox alone, longer each time. A pillbox in deep water is not a goal. |
+
+| 128 games alone, varied starts | Before | Now |
+|---|---|---|
+| Pillboxes taken | 14.02 ± 0.20 | 14.57 ± 0.13 |
+| Deaths | 0.84 ± 0.08 | 0.88 ± 0.09 |
+| Loops a game | 0.76 | 0.09 |
+| Stuck again a game | 1.05 | 0.36 |
+
+64 duels against the version before: level (+0.01 ± 0.17 pillboxes held, +0.02 ± 0.28 bases held, 392 deaths against 407).
+
+The log check still counts loops in the state `exploring` in duels. They are not a fault: on a visit to a place that it has not seen for long, the brain chooses its goal again each second.
+
+The restructure in the same round did not change the play: `TravisBrain.interruptions`, `pillDelivery`, `TurnMemory`, and the split of the builder and the pillbox attacks into smaller files.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical
