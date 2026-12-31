@@ -112,12 +112,28 @@ extension TravisBrain {
     /// death at that pillbox.
     var deadlyPillDistance: Float { 12 }
 
+    /// The deaths near a pillbox that the tank dropped after which it leaves the
+    /// pillbox alone for a while.
+    var pickupDeathLimit: Int { 2 }
+
     /// Notes a death of the tank at `tile`. The tank leaves the weak and dead
     /// pillboxes near it alone for `Parameters.pillChoice.deadlyPillMinutes`,
-    /// when other pillboxes cover them: a new tank would die there again.
+    /// when other pillboxes cover them: a new tank would die there again. A
+    /// pillbox that the tank dropped gets `pickupDeathLimit` deaths first,
+    /// whatever killed the tank. Each further death doubles the pause.
     func noteDeathNearPills(at tile: TilePos) {
         let minutes = Parameters.pillChoice.deadlyPillMinutes
         guard minutes > 0 else { return }
+        for pill in world.pills where pill.ownership == .friendly && pill.armorLevel == 0
+            && pill.pos.floatDistance(to: tile) <= deadlyPillDistance {
+            let deaths = pillMemory.pickupDeaths[pill.number, default: 0] + 1
+            pillMemory.pickupDeaths[pill.number] = deaths
+            guard deaths >= pickupDeathLimit else { continue }
+            let pause = minutes * Float(1 << min(deaths - pickupDeathLimit, 5))
+            NSLog("[Brain] The tank died %d times near its dropped pillbox %d — leaving it alone for %.0f minutes",
+                  deaths, pill.number, pause)
+            pillMemory.paused.extend(pill.pos, for: Int(pause * 60) * kTicksPerSec, at: tickCount)
+        }
         for pill in world.pills where pill.armorLevel <= agendaWeakArmour && pill.ownership != .friendly
             && pill.pos.floatDistance(to: tile) <= deadlyPillDistance && !world.pillsCovering(pill).isEmpty {
             NSLog("[Brain] The tank died near pillbox %d (armour %d), which others cover — leaving it alone for %.0f minutes",

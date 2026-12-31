@@ -87,7 +87,8 @@ extension TravisBrain {
         var entries: [AgendaEntry] = []
         var needsStocks: [Int] = []
         for pill in world.pills {
-            guard !isUnreachable(pill.pos), !pillMemory.paused.isPaused(pill.pos, at: tickCount),
+            guard !isUnreachable(pill.pos), !world.liesInDeepWater(pill.pos),
+                  !pillMemory.paused.isPaused(pill.pos, at: tickCount),
                   !agendaMemory.paused.isPaused(pill.number, at: tickCount) else { continue }
             let cost = pill.pos.floatDistance(to: tankTile)
             if pill.armorLevel == 0 {

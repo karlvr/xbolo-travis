@@ -87,6 +87,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     var gameTick: Int32 = 0
     var lastTankTile = TilePos(x: -1, y: -1)
     var progress = ProgressTracker()
+    /// The changes of the goal that the interruptions made.
+    var interruptionLog = InterruptionLog()
     /// True when the tank was alive on the previous step.
     var wasAlive = false
     /// Where the own builder is, and the waits for it.

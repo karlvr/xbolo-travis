@@ -135,6 +135,7 @@ extension TravisBrain {
     /// to the builder.
     func observeSurroundings() {
         traffic.record(tankTile, onFoot: gameState.tankhasboat == 0)
+        watchBuilder()
         if tickCount % 10 == 0 { attackWatch.update(world: world, tick: tickCount) }
         for enemy in world.enemyTanks {
             enemyTraffic[enemy.player, default: TileTraffic()].record(tilePosFromVec2f(enemy.position), onFoot: true)

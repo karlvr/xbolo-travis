@@ -161,6 +161,8 @@ struct PillMemory {
     /// The way to get a firing spot for each pillbox, and the step count at
     /// which the brain found it. Nil means that the brain found no way.
     var attackWays: [Int: (tick: Int, way: PillAttackWay?)] = [:]
+    /// The deaths of the tank near each pillbox that it had dropped, by number.
+    var pickupDeaths: [Int: Int] = [:]
     /// For each dead pillbox, whether the tank could go for it at the step
     /// count `tick` with `armour` armour (`canPickUp`).
     var pickupChecks: [Int: (tick: Int, armour: Int32, canPickUp: Bool)] = [:]

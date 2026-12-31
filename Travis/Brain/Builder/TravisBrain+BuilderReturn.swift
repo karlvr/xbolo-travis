@@ -228,35 +228,8 @@ extension TravisBrain {
     /// builder walks to the tank in a straight line, so a river or a wall can
     /// stop it, and it enters the tank freely only within 0.75 tiles.
     func considerFetchingBuilder() {
-        // A new builder lands by parachute after the last one died: dead,
-        // then out of the tank at once.
-        if builderWatch.fetchState == .dead && gameState.builder == .outside {
-            NSLog("[Brain] A new builder lands at (%.1f, %.1f)", gameState.builderposition.x, gameState.builderposition.y)
-            builderWatch.landed = true
-        }
-        builderWatch.fetchState = gameState.builder
-        guard gameState.builder == .outside else {
-            builderWatch.outSince = nil
-            builderWatch.blockedSince = nil
-            builderWatch.landed = false
-            return
-        }
-        let since = builderWatch.outSince ?? tickCount
-        builderWatch.outSince = since
+        guard gameState.builder == .outside, let since = builderWatch.outSince else { return }
         let builderTile = tilePosFromVec2f(gameState.builderposition)
-        // The walk starts on the tile of the tank, so a tank on water counts
-        // as out of reach. A builder that stands still away from its tile
-        // cannot walk on either: a corner can stop it where the line is clear.
-        if distance(gameState.builderposition, builderWatch.still.position) > 0.05 {
-            builderWatch.still = (gameState.builderposition, tickCount)
-        }
-        let target = TilePos(x: Int(gameState.buildertargetx), y: Int(gameState.buildertargety))
-        let stuck = builderTile != target && tickCount - builderWatch.still.tick >= builderBlockedTicks
-        if world.builderCanWalk(from: gameState.tankposition, to: builderTile) && !stuck {
-            builderWatch.blockedSince = nil
-        } else if builderWatch.blockedSince == nil {
-            builderWatch.blockedSince = tickCount
-        }
         // Within 0.75 tiles of the tank, the builder walks in freely.
         let builderDistance = distance(gameState.builderposition, gameState.tankposition)
         guard state.kind != .fetchingBuilder, builderDistance > 0.75, world.pillsThreatening(builderTile).isEmpty else { return }
@@ -279,6 +252,39 @@ extension TravisBrain {
         NSLog("[Brain] Fetching the builder at (%d, %d)", builderTile.x, builderTile.y)
         builderWatch.fetchDeadline = tickCount + max(fetchTimeout, path.waypoints.count * fetchTicksPerWaypoint)
         state = .fetchingBuilder
+    }
+
+    /// Notes since when the builder is out of the tank, and since when it cannot
+    /// walk back to it.
+    func watchBuilder() {
+        // A new builder lands by parachute after the last one died: dead,
+        // then out of the tank at once.
+        if builderWatch.fetchState == .dead && gameState.builder == .outside {
+            NSLog("[Brain] A new builder lands at (%.1f, %.1f)", gameState.builderposition.x, gameState.builderposition.y)
+            builderWatch.landed = true
+        }
+        builderWatch.fetchState = gameState.builder
+        guard gameState.builder == .outside else {
+            builderWatch.outSince = nil
+            builderWatch.blockedSince = nil
+            builderWatch.landed = false
+            return
+        }
+        builderWatch.outSince = builderWatch.outSince ?? tickCount
+        let builderTile = tilePosFromVec2f(gameState.builderposition)
+        // The walk starts on the tile of the tank, so a tank on water counts
+        // as out of reach. A builder that stands still away from its tile
+        // cannot walk on either: a corner can stop it where the line is clear.
+        if distance(gameState.builderposition, builderWatch.still.position) > 0.05 {
+            builderWatch.still = (gameState.builderposition, tickCount)
+        }
+        let target = TilePos(x: Int(gameState.buildertargetx), y: Int(gameState.buildertargety))
+        let stuck = builderTile != target && tickCount - builderWatch.still.tick >= builderBlockedTicks
+        if world.builderCanWalk(from: gameState.tankposition, to: builderTile) && !stuck {
+            builderWatch.blockedSince = nil
+        } else if builderWatch.blockedSince == nil {
+            builderWatch.blockedSince = tickCount
+        }
     }
 
     /// Makes the tank go on without its builder for `builderWaitPause` steps.

@@ -37,7 +37,7 @@ The brain has two layers:
 | `WallTake.swift` | Plans a wall or a pillbox that stops a pillbox's shells while the tank shoots it, and finds the directions in which the tank's shells pass it. |
 | `Aiming.swift` | Chooses the gun range and the fire key for a target, and leads a moving tank: on a straight line, or along an arc for a tank that turns. |
 | `BuilderForecast.swift` | Predicts the path of an enemy builder for a shot at it: a builder walks straight to a job, works there for 20 ticks, and walks straight back to its tank, at the speed of the terrain under it. A shell flies only twice as fast as a builder walks on grass, so the shot aims at the point where the shell meets the builder on that path. |
-| `ProgressTracker.swift` | Finds a stuck tank from its position, the tick and `tankobstructed`. |
+| `ProgressTracker.swift` | Finds a stuck tank from its position, its angle, the tick and `tankobstructed`. A tank that turns against a wall is not stuck. |
 | `TileTraffic.swift` | Counts how often the tank drives onto each tile on foot, to find the places for roads. |
 | `BuilderHazards.swift` | Keeps track of the shells in flight, the visible mines and the tiles that may hold a hidden mine, so that the builder goes out only when its walk is safe, and the tank does not fire when its shell would land near its builder. |
 | `BuilderPlace.swift` | Names where the builder is: in the tank, outside, or dead. |
@@ -79,7 +79,7 @@ own, in a folder for its subject:
 
 **A step** goes through these phases in a fixed order: observe the game,
 abandon a goal that the tank cannot reach, let urgent events replace the goal
-(the `consider…` methods), run the handler of the current state, and complete
+(`TravisBrain.interruptions`), run the handler of the current state, and complete
 the commands. `stepXBoloRobot(with:)` is the only place that knows the order.
 
 **The facts of a step** are properties of the brain: `gameState`, `tankTile`
@@ -99,6 +99,14 @@ To add a goal, write a method that starts it, and put it in the list at its
 rank. When the goal does not fit, the method throws a `GoalSkip` with the
 reason in a few words, or `GoalSkip.off` when the parameters turn the rule off.
 
+**An interruption** is a rule that can end the current goal: a retreat, a fight,
+a defence, the way to the builder. `TravisBrain.interruptions` lists them, the
+highest rank first. Each runs on every step. When two of them undo each
+other's change within a few steps, the one with the lower rank waits for 10
+seconds (`InterruptionLog`). Such a wait skips the whole method, so put
+observations in the first phases of the step, as `watchBuilder` does, and not
+in an interruption.
+
 Follow these rules so that a goal does not start and end again and again:
 
 - **Use one check to start and to go on.** Put the conditions of a goal in one
@@ -106,10 +114,11 @@ Follow these rules so that a goal does not start and end again and again:
   handler. What only a start needs goes behind a parameter. A limit that must
   be higher at the start, such as the armour for an attack, comes from one
   value and a margin (`armourToAttack` and `armourToGiveUp`).
-- **Do not start what a more urgent rule ends.** Before the goal rules, a few
-  rules can interrupt any goal: a retreat, a fight, an escape. A rule that
+- **Do not start what a more urgent rule ends.** A rule that
   would lose to one of them on the next step tests the same condition, such as
   `retreatComesFirst`.
+- **Ask one method for a decision that several rules share.** For example,
+  `pillDelivery` gives the base for carried pillboxes and the purpose there.
 - **Leave a goal that failed alone for a while.** Each memory of the brain
   keeps such goals in a `Cooldowns` value. `giveUpGoal` has a case for each
   state, for a tank that gets stuck.

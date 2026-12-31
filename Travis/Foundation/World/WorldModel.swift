@@ -144,6 +144,12 @@ class WorldModel {
         }
     }
 
+    /// Returns true when deep water is on all four sides of `pos`. A tank that
+    /// takes a pillbox there loses its boat on it, and drowns on the way out.
+    func liesInDeepWater(_ pos: TilePos) -> Bool {
+        [(0, -1), (0, 1), (-1, 0), (1, 0)].allSatisfy { isDeepWater(at: TilePos(x: pos.x + $0.0, y: pos.y + $0.1)) }
+    }
+
     /// Returns true when a tank can drive the straight line from `from` to the
     /// centre of `target`: nothing that stops a tank stands on its tiles.
     func driveLineIsClear(from: Vec2f, to target: TilePos) -> Bool {
