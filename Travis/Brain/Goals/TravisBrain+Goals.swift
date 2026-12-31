@@ -214,10 +214,8 @@ extension TravisBrain {
     private func startRepairTripGoal(_ scan: GoalScan) throws(GoalSkip) {
         let pill = try repairTripTarget()
         NSLog("[Brain] Driving to repair pillbox %d (armour %d)", pill.number, pill.armorLevel)
-        repairs.paused.pause(pill.number, for: repairTripPause, at: tickCount)
         noteRule("repairTrip")
-        route.restart()
-        state = .repairingPill(number: pill.number, startTick: tickCount)
+        startRepairTrip(to: pill)
     }
 
     // MARK: - The home, forts and sieges

@@ -244,6 +244,26 @@ extension TravisBrain {
     var pillAttackMinArmour: Int { Int(Parameters.sorties.minArmour) }
     var pillAttackMinShells: Int { 20 }
 
+    /// The armour that the tank may lose on the way in before it gives up an
+    /// attack.
+    var pillAttackArmourMargin: Int { 10 }
+
+    /// Returns the armour with which the tank starts an attack on `pill`. A
+    /// weak pillbox takes a few shells, so the tank goes with less.
+    func armourToAttack(_ pill: PillInfo) -> Int {
+        return Parameters.goals.agenda && isWeak(pill) ? agendaMinArmour : pillAttackMinArmour
+    }
+
+    /// Returns the armour at which the tank gives up its way in to `pill`. It
+    /// is `pillAttackArmourMargin` less than a sortie starts with, so an attack
+    /// that can start does not end at once.
+    func armourToGiveUp(_ attack: PillAttack, on pill: PillInfo) -> Int {
+        let start = attack.returns == 0 ? armourToAttack(pill)
+            : attack.finishing ? 10
+            : Int(Parameters.sorties.burstRetryArmour)
+        return start - pillAttackArmourMargin
+    }
+
     /// Shoots the target pillbox from a firing spot until its armour is 0,
     /// and then drives over it to pick it up. The retreat rule takes the tank
     /// to refuel when its armour is low, and the attack goes on after that.
@@ -282,6 +302,7 @@ extension TravisBrain {
         if case .approaching = attack.phase, attack.take == nil, Parameters.pillChoice.shooterFirst,
            let other = world.pillsThreatening(tankTile).first(where: {
                $0.number != pill.number && $0.ownership == .hostile && $0.armorLevel > 0 && $0.armorLevel <= pill.armorLevel
+               && Int(stocks.armour) >= armourToAttack($0)
            }) {
             NSLog("[Brain] Pillbox %d covers the way to pillbox %d — taking it first", other.number, pill.number)
             startPillAttack(other)
@@ -445,7 +466,8 @@ extension TravisBrain {
             return
         }
         if Parameters.walls.walledRetry, attack.take != nil, !otherPillFires,
-           stocks.armour >= Int32(pillRetryArmour), stocks.shells > Int32(kLowShellsThreshold) {
+           stocks.armour >= Int32(pillRetryArmour), stocks.shells > Int32(kLowShellsThreshold),
+           stocks.armour > armourToCease(attack, dist: pillFiringDistance) {
             // Build the walls again and attack again when the
             // pillbox is cool enough (see buildWalls).
             NSLog("[Brain] Walls again for pillbox %d", pill.number)
@@ -482,20 +504,17 @@ extension TravisBrain {
             world.aimWindow(at: pill.pos, from: gameState.tankposition,
                             walls: Parameters.walls.forestLanes > 0 ? Set($0.allWalls) : [],
                             cutForest: Parameters.walls.forestLanes > 0)
-        }
+        }.flatMap { $0.isUsable ? $0 : nil }
         let reaches = window != nil || aiming.canReach(tile: pill.pos, from: gameState.tankposition)
         let lineIsOpen = window != nil
             || (world.coverShells(from: gameState.tankposition, to: pill.pos).map { $0 <= attack.coverLimit } ?? false)
         let canFire = onLand && !otherPillFires && reaches && lineIsOpen
         let firing: Bool
         if case .firing = attack.phase { firing = true } else { firing = false }
-        let minArmour = attack.returns == 0 ? pillAttackMinArmour
-            : attack.finishing ? 10
-            : Int(Parameters.sorties.burstRetryArmour)
         // In the range of a pillbox that it passes, a tank that turns back
         // stays in the fire longer than one that drives on.
         let passesPill = Parameters.sorties.driveOnPastPills && otherPillFires
-        if !firing && stocks.armour <= Int32(minArmour) - 10 && !deathRefuel.isActive && !passesPill {
+        if !firing && stocks.armour <= Int32(armourToGiveUp(attack, on: pill)) && !deathRefuel.isActive && !passesPill {
             // Hits on the way cost too much armour: refuel first.
             NSLog("[Brain] Armour too low to attack pillbox %d", pill.number)
             attack.phase = .approaching
@@ -606,6 +625,13 @@ extension TravisBrain {
         }
     }
 
+    /// Returns the armour at which the tank stops firing at `pill` from `dist`
+    /// tiles. A sortie makes sense only with more armour than this.
+    func armourToCease(_ attack: PillAttack, dist: Float) -> Int32 {
+        if attack.finishing { return 0 }
+        return attack.returns > 0 ? Int32(pillCeaseArmour) : pillCeaseArmourLevel(atDistance: dist)
+    }
+
     /// Ends the sortie when the armour, the shells, the walls or the burst of
     /// the tank are spent.
     func endSortieWhenSpent(against pill: PillInfo, attack: inout PillAttack, dist: Float) {
@@ -615,7 +641,7 @@ extension TravisBrain {
         // it never keeps more than pillCeaseMaxArmour for the way out.
         // A tank that came back for another burst drives out at once after
         // the burst, so it keeps less.
-        let ceaseArmour = attack.finishing ? 0 : attack.returns > 0 ? Int32(pillCeaseArmour) : pillCeaseArmourLevel(atDistance: dist)
+        let ceaseArmour = armourToCease(attack, dist: dist)
         let outOfShells = stocks.shells <= Int32(kLowShellsThreshold)
         if deathRefuel.isActive {
             // A tank that a death refuels keeps firing: it has no trip to a
@@ -902,7 +928,7 @@ extension TravisBrain {
         } else if gameState.gunrange > wantedRange + 0.75 {
             cmd.gundown = true
         }
-        cmd.fire = abs(diff) < window.halfWidth - 0.003 && gameState.gunrange >= window.entryDistance + 0.15
+        cmd.fire = abs(diff) < window.halfWidth - AimWindow.edge && gameState.gunrange >= window.entryDistance + 0.15
     }
 
     /// The steps for which the brain does not attack a pillbox again after

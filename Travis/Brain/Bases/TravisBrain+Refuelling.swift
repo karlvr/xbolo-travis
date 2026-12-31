@@ -42,7 +42,7 @@ extension TravisBrain {
     /// pillboxes when it has armour, else the base with the lowest refuel
     /// cost (see `rankedRefuelBases`).
     func refuelBaseCandidate(near tankTile: TilePos) -> BaseInfo? {
-        if let delivery = pillDeliveryBase(), !emptyBases.contains(delivery.number) {
+        if let delivery = pillDeliveryBase(), !emptyBases.contains(delivery.number), !isUnreachable(delivery.pos) {
             return delivery
         }
         return rankedRefuelBases(near: tankTile).first?.base
@@ -116,8 +116,9 @@ extension TravisBrain {
 
             // A live pillbox that covers this base fires at the tank each time
             // that it comes. As soon as the tank can fight, it goes to take
-            // that pillbox, and does not wait for a full stock under its fire.
-            if !world.pillsInRange(base.pos).isEmpty,
+            // that pillbox, and does not wait for a full stock under its fire. A
+            // carried pillbox goes to a home base first.
+            if homeDeliveryBase() == nil, !world.pillsInRange(base.pos).isEmpty,
                let pill = guardPillTarget() {
                 NSLog("[Brain] The base at (%d, %d) is under the pillbox %d — going to take it", base.pos.x, base.pos.y, pill.number)
                 state = .scanning

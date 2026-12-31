@@ -208,7 +208,7 @@ extension TravisBrain {
     /// Starts a trip to the nearest safe forest that the tank reaches, to
     /// get at least `needed` trees, and at least `treeBudget`: the
     /// tank is there already. Returns true when the trip started. It does
-    /// not start while the builder is out, in the range of a hostile
+    /// not start when the tank has the trees, while the builder is out, in the range of a hostile
     /// pillbox, or soon after a trip that failed.
     /// - Parameter isIdle: True when the tank has nothing else to do, so that
     ///   it also goes to forest that is far away.
@@ -216,7 +216,8 @@ extension TravisBrain {
     ///   or nil. Safe forest within `treeStopReach` tiles of it is on the
     ///   way: the trip may cost as much more as the drive to the target.
     func startTreeTrip(needed: Int32, resumesPillAttack: Bool, isIdle: Bool = false, toward target: TilePos? = nil) -> Bool {
-        guard tickCount >= treeSupply.tripBlockedUntil, gameState.builder == .inTank, gameState.tankhasboat == 0,
+        guard stocks.trees < needed, tickCount >= treeSupply.tripBlockedUntil,
+              gameState.builder == .inTank, gameState.tankhasboat == 0,
               world.pillsThreatening(tankTile).isEmpty else { return false }
         let candidates = world.forestTiles(near: tankTile, within: treeTripReach)
             .filter { !groundWork.failedRoads.contains($0) && builderIsSafe(at: $0, from: $0.vec2f) }

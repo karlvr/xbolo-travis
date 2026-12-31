@@ -60,6 +60,8 @@ extension TravisBrain {
         cmd.right = turn == .right
     }
 
+    /// Drives off the range of hostile pillboxes, or off a line of fire, and
+    /// then lets the brain choose its goal again.
     func handleEscaping(cmd: GSRobotCommandState) {
         guard case .escaping(let target) = state,
               !world.pillsThreatening(tankTile).isEmpty || world.isOnFireLine(gameState.tankposition) else {

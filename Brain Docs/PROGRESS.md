@@ -3255,6 +3255,53 @@ It did not happen in the duels.
 
 The play is level.
 
+### One check to start and to go on
+
+The logs showed goals that ended on the step after they started, and rules that
+undid each other. `Simulator/log-check.py` counts them. The causes:
+
+- **Different limits.** The agenda sent the tank to a weak pillbox with 20
+  armour, and the attack gave up at 25. The tank went back in behind its walls
+  with 20 armour, and stopped firing at 20. It stood and aimed through a gap
+  that it never fires through, for the rest of the game.
+- **A pause that one rule ignored.** A repair drive under fire paused the
+  pillbox, and the agenda started the drive again.
+- **Rules that undid each other.** A retreat and a fight, an escape in a boat,
+  an angry pillbox or a pickup took over from each other on alternate steps.
+  The tank drove to and fro between an open lane and a firing spot at the edge
+  of the range of a pillbox. In 4 of 24 games alone, this took up a large part
+  of the game.
+- **A trip for trees that the tank had.** It started and ended at once.
+- **A stuck tank** went back to the same repair, retreat or landing work.
+
+A goal now uses one check to start and to go on, and `giveUpGoal` names what a
+stuck tank leaves alone in each state.
+
+| Findings a game, 6 games alone and 8 duels | Before | After |
+|---|---|---|
+| Loops | 13.4 | 0.5 |
+| Goals that end within a second | 67.7 | 17.5 |
+| Pauses of the agenda after starts without progress | 2.5 | 0 |
+| Stuck again at the same place | 0.86 | 0.50 |
+
+| With the checks against without | Result |
+|---|---|
+| Alone, 48 games of 30 minutes: pillboxes taken | 14.6 against 14.1 |
+| Alone: deaths | 0.88 against 0.60 |
+| 64 duels of 30 minutes: bases held | +0.11 ± 0.25 |
+| 64 duels: pillboxes held | +0.09 ± 0.18 |
+| 64 duels: defended bases held | +0.04 ± 0.14 |
+| 64 duels: deaths | 363 against 355 |
+
+The play is level. Three versions on the way were worse alone, with 1.0 to 1.5
+deaths a game:
+
+- An escape on land must give way to a retreat. Without that, a damaged tank
+  died on its way out.
+- A tank that has a firing spot must still take an open lane when it can.
+- A tank that starts on a weak pillbox with 20 armour and fires down to 10 was
+  no better than one that starts with 30.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

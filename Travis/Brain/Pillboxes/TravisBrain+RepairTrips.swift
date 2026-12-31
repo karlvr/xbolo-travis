@@ -41,15 +41,41 @@ extension TravisBrain {
         guard repairTripDistance > 0 else { throw .off }
         guard gameState.builder == .inTank else { throw GoalSkip("the builder is out") }
         let target = world.pills
-            .filter { $0.ownership == .friendly && $0.armorLevel <= repairTripArmour && !isRetrieving($0.number)
-                && $0.pos.floatDistance(to: tankTile) <= repairTripDistance
-                && distance($0.pos.vec2f, gameState.tankposition) > builderReach
-                && !repairs.paused.isPaused($0.number, at: tickCount)
-                && winsRepairRace(for: $0) }
+            .filter { $0.pos.floatDistance(to: tankTile) <= repairTripDistance
+                && (try? checkRepairTrip(to: $0, isStart: true)) != nil }
             .min { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
         guard let target else { throw GoalSkip("no badly damaged friendly pillbox to drive to") }
-        guard hasTrees(1, for: .repairTrip) else { throw GoalSkip("no trees for the repair") }
         return target
+    }
+
+    /// Throws the reason when a drive to repair `pill` does not fit the
+    /// situation. A start also needs the builder in the tank, a pillbox out of
+    /// its reach that is not paused, and a race that the tank wins.
+    func checkRepairTrip(to pill: PillInfo, isStart: Bool) throws(GoalSkip) {
+        guard pill.ownership == .friendly else { throw GoalSkip("the pillbox is lost") }
+        guard pill.armorLevel <= repairTripArmour else { throw GoalSkip("the pillbox is repaired") }
+        guard !isRetrieving(pill.number) else { throw GoalSkip("the tank picks the pillbox up") }
+        if isStart {
+            guard !repairs.paused.isPaused(pill.number, at: tickCount) else { throw GoalSkip("a drive there ended lately") }
+            guard distance(pill.pos.vec2f, gameState.tankposition) > builderReach else {
+                throw GoalSkip("the builder reaches the pillbox from here")
+            }
+            guard gameState.builder == .inTank else { throw GoalSkip("the builder is out") }
+        }
+        guard hasTrees(1, for: isStart ? .repairTrip : .repairTripEnd) else { throw GoalSkip("no trees for the repair") }
+        // A way in under the fire of a hostile pillbox costs the tank more
+        // than the repair is worth.
+        guard world.pillsThreatening(tankTile).isEmpty else { throw GoalSkip("a pillbox fires on the way") }
+        if isStart {
+            guard winsRepairRace(for: pill) else { throw GoalSkip("an enemy tank gets there first") }
+        }
+    }
+
+    /// Starts the drive to repair `pill`.
+    func startRepairTrip(to pill: PillInfo) {
+        repairs.paused.pause(pill.number, for: repairTripPause, at: tickCount)
+        route.restart()
+        state = .repairingPill(number: pill.number, startTick: tickCount)
     }
 
     /// Returns true when the tank can reach `pill` before a visible enemy
@@ -74,17 +100,18 @@ extension TravisBrain {
     /// it, and sends the builder to repair it. The drive ends when the
     /// pillbox is repaired or lost, or after 30 seconds.
     func handleRepairingPill(cmd: GSRobotCommandState) {
-        guard case .repairingPill(let number, let startTick) = state, let pill = world.pill(number: number), pill.ownership == .friendly,
-              pill.armorLevel <= repairTripArmour, tickCount - startTick <= repairTripSteps,
-              hasTrees(1, for: .repairTripEnd) else {
+        guard case .repairingPill(let number, let startTick) = state, let pill = world.pill(number: number) else {
             state = .scanning
             return
         }
-        // A way in under the fire of a hostile pillbox costs the tank more
-        // than the repair is worth: the tank tries again later.
-        if let threat = world.pillsThreatening(tankTile).first {
-            NSLog("[Brain] Pillbox %d fires on the way to repair pillbox %d — trying again later", threat.number, pill.number)
-            repairs.paused.pause(pill.number, for: repairUnderFirePause + 3001, at: tickCount)
+        do throws(GoalSkip) {
+            guard tickCount - startTick <= repairTripSteps else { throw GoalSkip("it takes too long") }
+            try checkRepairTrip(to: pill, isStart: false)
+        } catch {
+            NSLog("[Brain] The drive to repair pillbox %d ends: %@", pill.number, error.reason)
+            if !world.pillsThreatening(tankTile).isEmpty {
+                repairs.paused.pause(pill.number, for: repairUnderFirePause + repairTripPause, at: tickCount)
+            }
             state = .scanning
             return
         }
@@ -98,6 +125,7 @@ extension TravisBrain {
         }
         if route.needsPlan {
             guard planPathToTarget(from: tankTile, to: pill.pos, breakWalls: false) else {
+                NSLog("[Brain] The drive to repair pillbox %d ends: no path leads to it", pill.number)
                 state = .scanning
                 return
             }

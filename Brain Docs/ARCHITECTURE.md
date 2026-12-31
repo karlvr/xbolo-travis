@@ -39,6 +39,8 @@ The brain has two layers:
 | `ProgressTracker.swift` | Finds a stuck tank from its position, the tick and `tankobstructed`. |
 | `TileTraffic.swift` | Counts how often the tank drives onto each tile on foot, to find the places for roads. |
 | `BuilderHazards.swift` | Keeps track of the shells in flight, the visible mines and the tiles that may hold a hidden mine, so that the builder goes out only when its walk is safe, and the tank does not fire when its shell would land near its builder. |
+| `BuilderPlace.swift` | Names where the builder is: in the tank, outside, or dead. |
+| `Cooldowns.swift` | The things that the brain leaves alone until a later step, such as a place that the tank could not reach. |
 | `ThreatWatch.swift` | Keeps the steps of the last enemy tank within 30 tiles and the last loss of a friendly base. |
 | `ExplorationMemory.swift` | Keeps the tick at which the tank last had each place of a grid of 8 tiles in view, and the chunks of the map that the tank could not reach, with a memory of 3 minutes. |
 | `RespawnModel.swift` | Learns from the stocks at each spawn whether a death refuels the tank (a new tank has 20 shells or more), keeps the starts where the tank spawned, and gives the cost of a death: 300 ticks and the drive from the likely start. The likely start follows the weights of the game: no weight within 8.5 tiles of a pillbox of another player, and more weight near a neutral or friendly base. |
@@ -79,6 +81,13 @@ abandon a goal that the tank cannot reach, let urgent events replace the goal
 (the `consider…` methods), run the handler of the current state, and complete
 the commands. `stepXBoloRobot(with:)` is the only place that knows the order.
 
+**The facts of a step** are properties of the brain: `gameState`, `tankTile`
+and `stocks`. `stepXBoloRobot(with:)` sets them before the first phase, and
+they stay the same for the whole step. Read the shells, armour, trees,
+pillboxes and mines of the tank from `stocks`. Do not pass these facts to the
+methods of the brain. A `tankTile` parameter with a label, such as
+`near tankTile`, is a place that the caller chooses.
+
 **The next goal** comes from `TravisBrain.goalRules`, a list with the most
 important rule first. The first rule that starts a goal ends the choice. The
 agenda of damaged pillboxes and the goals that cover the home bases are rules
@@ -88,6 +97,24 @@ through the list.
 To add a goal, write a method that starts it, and put it in the list at its
 rank. When the goal does not fit, the method throws a `GoalSkip` with the
 reason in a few words, or `GoalSkip.off` when the parameters turn the rule off.
+
+Follow these rules so that a goal does not start and end again and again:
+
+- **Use one check to start and to go on.** Put the conditions of a goal in one
+  method, such as `checkRepairTrip`, and call it from the rule and from the
+  handler. What only a start needs goes behind a parameter. A limit that must
+  be higher at the start, such as the armour for an attack, comes from one
+  value and a margin (`armourToAttack` and `armourToGiveUp`).
+- **Do not start what a more urgent rule ends.** Before the goal rules, a few
+  rules can interrupt any goal: a retreat, a fight, an escape. A rule that
+  would lose to one of them on the next step tests the same condition, such as
+  `retreatComesFirst`.
+- **Leave a goal that failed alone for a while.** Each memory of the brain
+  keeps such goals in a `Cooldowns` value. `giveUpGoal` has a case for each
+  state, for a tank that gets stuck.
+
+`Simulator/log-check.py` counts the goals that end at once and the loops in
+the logs of games. Run it after a change of a rule.
 Do not put numbers that change all the time in a reason.
 
 **The log shows why** the brain chose a goal. A line such as

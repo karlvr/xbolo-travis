@@ -149,6 +149,15 @@ extension TravisBrain {
     /// its way to another goal.
     var baseOnTheWayTiles: Float { 4 }
 
+    /// True when the tank drives to a neutral base near it that no pillbox
+    /// covers, with no enemy tank near. The base refuels the tank, so a tank
+    /// that needs to refuel goes on to it.
+    var refuelsOnBaseNearWay: Bool {
+        guard case .navigatingToBase(let base) = state, world.base(at: base.pos)?.ownership == .neutral else { return false }
+        return base.pos.floatDistance(to: tankTile) <= baseOnTheWayTiles + 2
+            && world.pillsThreatening(base.pos).isEmpty && fightOrFlight.threat == nil
+    }
+
     /// Turns the tank to a neutral base within `baseOnTheWayTiles` tiles that
     /// no hostile pillbox covers, while it travels, explores, gets trees or
     /// drives to a pillbox that it attacks without walls yet. A base near the

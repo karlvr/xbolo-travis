@@ -64,12 +64,19 @@ extension TravisBrain {
     /// The shells beyond the armour of a weak pillbox that the tank needs to
     /// finish it.
     var agendaShellMargin: Int { 4 }
-    /// The armour that the tank needs to finish a weak pillbox.
-    var agendaMinArmour: Int { 20 }
+    /// The armour that the tank needs to finish a weak pillbox. It covers two
+    /// hits more than the armour at which the tank stops firing.
+    var agendaMinArmour: Int { 30 }
     /// The starts of an entry within `agendaStartWindow` steps, without a
     /// change of the armour of its pillbox, after which the brain pauses it.
     var agendaMaxStarts: Int { 4 }
     var agendaStartWindow: Int { 3000 }
+
+    /// Returns true when `pill` is hostile and alive, with `agendaWeakArmour`
+    /// armour or less.
+    func isWeak(_ pill: PillInfo) -> Bool {
+        return pill.ownership == .hostile && pill.armorLevel > 0 && pill.armorLevel <= agendaWeakArmour
+    }
 
     /// Returns the entries of the agenda that the tank can act on now, best
     /// first, and the numbers of the weak pillboxes for which the tank has too
@@ -89,9 +96,9 @@ extension TravisBrain {
                 guard canPickUp(pill, from: tankTile) else { continue }
                 entries.append(AgendaEntry(kind: .pickUp, pill: pill.number,
                                            value: agendaDeadValue * (nearer && !steals(at: cost) ? 0.5 : 1), cost: cost))
-            } else if pill.ownership == .hostile, pill.armorLevel > 0, pill.armorLevel <= agendaWeakArmour {
+            } else if isWeak(pill) {
                 guard Int(stocks.shells) >= pill.armorLevel + agendaShellMargin,
-                      Int(stocks.armour) >= agendaMinArmour else {
+                      Int(stocks.armour) >= armourToAttack(pill) else {
                     needsStocks.append(pill.number)
                     continue
                 }
@@ -100,7 +107,7 @@ extension TravisBrain {
                 let value = agendaFinishValue * weakness + agendaCoverValue * Float(covered.count) - repairCost(of: pill)
                 entries.append(AgendaEntry(kind: .finish, pill: pill.number, value: value, cost: cost))
             } else if pill.ownership == .friendly, pill.armorLevel > 0, pill.armorLevel <= agendaRepairArmour,
-                      stocks.trees > 0 {
+                      (try? checkRepairTrip(to: pill, isStart: true)) != nil {
                 let threatened = world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) <= 15 }
                 let value = agendaRepairValue + (threatened ? agendaThreatValue : 0)
                 entries.append(AgendaEntry(kind: .repair, pill: pill.number, value: value, cost: cost))
@@ -133,9 +140,7 @@ extension TravisBrain {
             case .pickUp, .finish:
                 startPillAttack(pill)
             case .repair:
-                repairs.paused.pause(pill.number, for: repairTripPause, at: tickCount)
-                route.restart()
-                state = .repairingPill(number: pill.number, startTick: tickCount)
+                startRepairTrip(to: pill)
             }
             return
         }

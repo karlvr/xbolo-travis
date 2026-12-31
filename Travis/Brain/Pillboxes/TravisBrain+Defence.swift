@@ -77,7 +77,7 @@ extension TravisBrain {
             return nearestEnemyBuilder(to: tile)
         }
         let bases = defendedBases
-            .filter { distance(tank, $0.pos.vec2f) <= defendReach }
+            .filter { distance(tank, $0.pos.vec2f) <= defendReach && !isUnreachable($0.pos) }
             .sorted { distance(tank, $0.pos.vec2f) < distance(tank, $1.pos.vec2f) }
         for base in bases {
             if let enemy = nearestEnemy(to: base.pos) {
@@ -85,7 +85,8 @@ extension TravisBrain {
             }
         }
         let pills = world.pills
-            .filter { $0.ownership == .friendly && $0.armorLevel > 0 && distance(tank, $0.pos.vec2f) <= defendReach }
+            .filter { $0.ownership == .friendly && $0.armorLevel > 0 && distance(tank, $0.pos.vec2f) <= defendReach
+                && !isUnreachable($0.pos) }
             .sorted { distance(tank, $0.pos.vec2f) < distance(tank, $1.pos.vec2f) }
         for pill in pills {
             if let enemy = nearestEnemy(to: pill.pos), let stand = standTile(near: pill.pos) {

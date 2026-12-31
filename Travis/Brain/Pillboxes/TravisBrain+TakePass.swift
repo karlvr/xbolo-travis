@@ -69,16 +69,17 @@ extension TravisBrain {
             return true
         }
         // The armour that the brain needs to go in, as for its own sorties.
-        let minArmour = attack.returns == 0 ? pillAttackMinArmour
-            : attack.finishing ? 10 : Int(Parameters.sorties.burstRetryArmour)
-        guard stocks.armour > Int32(minArmour) - 10 else { return false }
+        guard stocks.armour > Int32(armourToGiveUp(attack, on: pill)) else { return false }
         guard case .approaching = attack.phase, !otherPillFires else { return false }
         let onLane = isOnWaitLane(attack, pill: pill, tank: gameState.tankposition)
             || isOpenTakeLane(to: pill, from: gameState.tankposition)
         if !(onLane && dist <= takePassStartDistance) {
             // Out of the range of the pillbox, the tank drives to an open
-            // lane first, also when the way there passes near the range.
-            return dist > WorldModel.pillRange + 0.3
+            // lane first. A tank on its way to the lane goes on when the way
+            // touches the range: else it turns to and fro between the lane
+            // and its firing spot at the edge of the range.
+            let isOnTheWay = attack.passWait != nil
+            return dist > WorldModel.pillRange + (isOnTheWay ? -1 : 0.3)
                 && approachTakeLane(&attack, pill: pill, cmd: cmd)
         }
         // A pass starts at the edge of the range, as the controller learnt it.

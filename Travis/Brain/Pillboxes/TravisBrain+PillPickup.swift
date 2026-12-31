@@ -75,11 +75,12 @@ extension TravisBrain {
     /// go for it (`canPickUp`). A pickup
     /// that has started goes on until the tank has the pillbox. In both cases
     /// the pillbox must be nearer to the tank than to each enemy tank in
-    /// sight.
+    /// sight, and a fight that the tank must take comes first.
     func pickupBeforeRefuel() -> PillInfo? {
         let reach = Parameters.pickup.pickupReach
         guard reach > 0, state.kind == .retreatingToRefuel || shouldRetreat(),
-              !state.isUnderPillFire else { return nil }
+              !state.isUnderPillFire,
+              fightOrFlight.advice != .fight else { return nil }
         func isNearest(_ pill: PillInfo) -> Bool {
             let dist = pill.pos.floatDistance(to: tankTile)
             return !world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) < dist }

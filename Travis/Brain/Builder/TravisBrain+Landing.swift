@@ -326,6 +326,8 @@ extension TravisBrain {
     func handleLandingWork(cmd: GSRobotCommandState) {
         guard let work = state.landingWork, tickCount - work.startTick <= landingWorkSteps,
               world.pillsThreatening(tankTile).isEmpty else {
+            NSLog("[Brain] The work at a wall or landing tile ends: %@",
+                  world.pillsThreatening(tankTile).isEmpty ? "it takes too long" : "a pillbox fires at the tank")
             endLandingWork()
             return
         }
@@ -489,7 +491,7 @@ extension TravisBrain {
     }
 
     /// Ends the work at a landing tile and goes back to travel.
-    private func endLandingWork() {
+    func endLandingWork() {
         if let work = state.landingWork {
             // Each work gets one try.
             switch work.kind {

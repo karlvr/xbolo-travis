@@ -48,6 +48,11 @@ extension TravisBrain {
     /// way, or on a drained base, changes its base.
     var refuelSwitchMargin: Float { 150 }
 
+    /// The extra tiles of a base that the tank did not reach a short time ago.
+    /// Another base comes first, but the tank still goes there when it has no
+    /// other.
+    var unreachableBaseTiles: Float { 60 }
+
     /// A friendly base with its refuel cost.
     struct RankedBase {
         let base: BaseInfo
@@ -108,6 +113,7 @@ extension TravisBrain {
             && world.enemyTanks.contains { tilePosFromVec2f($0.position).floatDistance(to: tankTile) <= enemyBaseChoiceDistance }
         return world.refuelCandidates(excluding: excluding).map { candidate in
             let tiles = candidate.base.pos.floatDistance(to: tankTile)
+                + (isUnreachable(candidate.base.pos) ? unreachableBaseTiles : 0)
                 + (candidate.onFireLine ? WorldModel.fireLineBaseDetour : 0)
             let arrival = gameTick &+ Int32(tiles * RefuelPlanner.ticksPerTile)
             let reserve = savesReserve && isDefended(candidate.base) ? reserveBaseTiles

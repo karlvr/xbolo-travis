@@ -24,6 +24,8 @@ struct FightMemory {
     var clearTick: Int32 = 0
     /// The tick before which the brain does not start a new fight.
     var cooldownUntil: Int32 = 0
+    /// The tick until which the tank goes on with a fight that it must take.
+    var committedUntil: Int32 = 0
     /// The last sighting of the fight target, for the shots into forest
     /// after the target goes out of sight.
     var sighting: FightSighting?
@@ -58,6 +60,16 @@ extension TravisBrain {
     }
     /// The armour that the tank needs to start a fight.
     var fightMinArmour: Int32 { 20 }
+
+    /// The ticks for which the tank goes on with a fight that it must take. The
+    /// weighing changes from tick to tick, and a tank that turns away and back
+    /// takes the hits of both.
+    var fightCommitTicks: Int32 { 75 }
+
+    /// True when the tank fights and does not turn away yet.
+    var isCommittedToFight: Bool {
+        return state.kind == .fightingTank && gameState.tick < fight.committedUntil
+    }
 
     /// The enemy tank that the brain fights now.
     var fightTarget: EnemyTank? {
@@ -179,6 +191,7 @@ extension TravisBrain {
         fight.clearTick = gameState.tick
         route.path = nil
         noteRule(mustFight ? "mustFight" : "fight")
+        if mustFight { fight.committedUntil = gameState.tick + fightCommitTicks }
         state = .fightingTank(player: enemy.tank.player)
     }
 

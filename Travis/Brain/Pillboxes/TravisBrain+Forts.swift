@@ -261,6 +261,8 @@ extension TravisBrain {
             return
         case .attackingPill where state.isUnderPillFire:
             return
+        case _ where retreatComesFirst:
+            return
         default:
             break
         }

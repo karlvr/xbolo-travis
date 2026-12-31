@@ -141,6 +141,23 @@ Simulator/build-tuning.sh                                   # after the change
 Simulator/same-play.py --compare build/reference.json build/tuning/Build/Products/Release
 ```
 
+## Log check
+
+`log-check.py` finds likely faults in the logs of games: goals that end within
+a second, the same goal again and again, and a tank that gets stuck twice at
+one place. It reads each `robot.log` in a folder and its subfolders, and prints
+the counts for each game with a place to look at. With `--compare`, it prints
+the counts of two folders side by side.
+
+```bash
+Simulator/log-check.py runs/new
+Simulator/log-check.py --compare runs/old runs/new
+```
+
+A few findings in each game are normal, such as a goal that gives way to a
+fight. The check reads the step in the log lines of the state changes, so it
+does not work on logs without it.
+
 ## Duels
 
 `duel.py` plays a duel scenario between two robots in both directions and

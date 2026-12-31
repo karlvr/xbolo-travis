@@ -179,26 +179,43 @@ extension TravisBrain {
                     world.block(tile, until: tickCount + blockedTankDuration)
                 }
             }
-            if state.kind == .fetchingBuilder {
-                // The same drive would fail again at once.
-                pauseBuilderFetch()
-            }
-            if case .spiking(let plan) = state {
-                spikes.failedSpots.pause(plan.spot, for: spikeRetrySteps, at: tickCount)
-            }
-            if let attack = state.pillAttack {
-                if let pill = world.pill(number: attack.pill) {
-                    route.unreachable.pause(pill.pos, for: Route.unreachableCooldown, at: tickCount)
-                }
-            } else if let target = state.targetBase {
-                route.unreachable.pause(target.pos, for: Route.unreachableCooldown, at: tickCount)
-            }
-            if let place = state.explorePlace {
-                exploration.memory.noteFailure(of: chunkFor(place.tile), at: tickCount)
-            }
+            giveUpGoal()
             progress.reset()
             route.path = nil
             state = .scanning
+        }
+    }
+
+    /// Leaves what the tank could not reach alone for a while. The same drive
+    /// would fail again at once.
+    private func giveUpGoal() {
+        func leaveAlone(_ goal: TilePos) {
+            route.unreachable.pause(goal, for: Route.unreachableCooldown, at: tickCount)
+        }
+        switch state {
+        case .navigatingToBase(let base), .attackingBase(let base), .refueling(let base):
+            leaveAlone(base.pos)
+        case .retreatingToRefuel(let base):
+            if let base { leaveAlone(base.pos) }
+        case .attackingPill(let attack):
+            if let pill = world.pill(number: attack.pill) { leaveAlone(pill.pos) }
+        case .exploring(let place):
+            if let place { exploration.memory.noteFailure(of: chunkFor(place.tile), at: tickCount) }
+        case .defending(let defence):
+            leaveAlone(defence.anchor)
+        case .repairingPill(let number, _):
+            repairs.paused.pause(number, for: repairTripPause, at: tickCount)
+        case .gettingTrees(let trip):
+            groundWork.failedRoads.insert(trip.forest)
+            treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
+        case .spiking(let plan):
+            spikes.failedSpots.pause(plan.spot, for: spikeRetrySteps, at: tickCount)
+        case .fetchingBuilder:
+            pauseBuilderFetch()
+        case .landingWork:
+            endLandingWork()
+        case .scanning, .escaping, .fightingTank, .buildingBoat, .angeringPill, .shootingBuilder:
+            break
         }
     }
 
@@ -206,7 +223,9 @@ extension TravisBrain {
     /// before it. Under the fire of a pillbox, the attack ends the fight itself: a
     /// turn away costs more armour.
     func considerSupplies() {
-        let underPillFire = state.isUnderPillFire
+        // A boat that leaves the fire goes on until it is out: a retreat would
+        // end the escape, and the fire would start it again.
+        let underPillFire = state.isUnderPillFire || (state.kind == .escaping && gameState.tankhasboat != 0)
         fightOrFlight = makeFightOrFlight()
         if let log = FlightLog.shared {
             log.explore(&fightOrFlight, override: &flightOverride, tick: gameState.tick, player: Int(gameState.playernumber))
@@ -218,10 +237,16 @@ extension TravisBrain {
                 noteRule("pickupBeforeRefuel")
                 startPillAttack(pill)
             }
-        } else if shouldRetreat() && state.kind != .retreatingToRefuel && state.kind != .refueling && !underPillFire
-            && fightOrFlight.advice != .fight && !finishesWeakPill && !isOnShelterTrip {
+        } else if retreatComesFirst && state.kind != .retreatingToRefuel && state.kind != .refueling && !underPillFire
+            && !finishesWeakPill && !isOnShelterTrip && !refuelsOnBaseNearWay && !isCommittedToFight {
             transitionToRetreat()
         }
+    }
+
+    /// True when the tank needs to refuel and does better to retreat than to
+    /// fight. A goal that a retreat would end at once must not start then.
+    var retreatComesFirst: Bool {
+        return shouldRetreat() && fightOrFlight.advice != .fight
     }
 
     /// Leaves the range of a hot pillbox when the tank is in a boat. One hit sinks

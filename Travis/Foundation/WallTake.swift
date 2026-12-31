@@ -63,6 +63,15 @@ struct AimWindow {
     /// The distance from the tank to the point where the shell enters the
     /// pillbox tile, in the middle of the window.
     let entryDistance: Float
+
+    /// The part of each side of the window that the tank does not fire
+    /// through, in radians: a shell there hits the edge.
+    static let edge: Float = 0.003
+    /// The smallest half width through which the tank can aim, in radians.
+    static let narrowest: Float = 0.006
+
+    /// True when the tank can aim and fire through the window.
+    var isUsable: Bool { halfWidth >= Self.narrowest }
 }
 
 extension WorldModel {
