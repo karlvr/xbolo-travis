@@ -103,7 +103,7 @@ extension TravisBrain {
         baseContests.update(bases: world.bases, tick: gameState.tick)
         world.hotPills = pillHeat.pills(firingFasterThan: hotPillInterval)
         world.inHurry = isInHurry
-        if TakeParameters.active.hitCostPaths > 0 {
+        if Parameters.paths.hitCostPaths {
             world.pillIntervals = pillHeat.roundedIntervals()
             world.attackedPill = state == .attackingPill ? pillAttack?.pill : nil
         }

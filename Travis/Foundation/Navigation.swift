@@ -216,7 +216,7 @@ class Pathfinder {
                     var baseCost = isDiagonal ? cost * 1.414 : cost
                     // A tank on a diagonal step clips the two corner tiles, so
                     // slow corners cost part of their speed.
-                    if isDiagonal && TakeParameters.active.diagonalCorners > 0,
+                    if isDiagonal && Parameters.paths.diagonalCorners,
                        let c1 = world.movementCost(at: TilePos(x: nx, y: currentPos.y), inBoat: inBoat),
                        let c2 = world.movementCost(at: TilePos(x: currentPos.x, y: ny), inBoat: inBoat) {
                         baseCost = max(baseCost, 1.414 * (cost + (c1 + c2) / 2) / 2)

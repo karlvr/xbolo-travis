@@ -26,7 +26,7 @@ extension TravisBrain {
     func shieldedPickup(_ attack: inout PillAttack, dead: PillInfo, cmd: GSRobotCommandState,
                         gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         let covers = world.pillsThreatening(dead.pos)
-        guard TakeParameters.active.shieldPickup > 0, covers.count == 1, let cover = covers.first,
+        guard Parameters.pickup.shieldPickup, covers.count == 1, let cover = covers.first,
               !world.enemyTanks.contains(where: { distance($0.position, dead.pos.vec2f) < pickupUrgencyDistance })
         else { return false }
         if !attack.shieldPlanned {
@@ -72,13 +72,13 @@ extension TravisBrain {
     /// Returns the dead pillbox that a tank with low armour picks up before it
     /// refuels, or nil when it refuels first. A dead pillbox does not fire,
     /// and the next tank that comes by can take it. A pickup starts when the
-    /// pillbox lies within `TakeParameters.pickupReach` tiles and the tank can
+    /// pillbox lies within `Parameters.pickup.pickupReach` tiles and the tank can
     /// go for it (`canPickUp`). A pickup
     /// that has started goes on until the tank has the pillbox. In both cases
     /// the pillbox must be nearer to the tank than to each enemy tank in
     /// sight.
     func pickupBeforeRefuel(gameState: GSRobotGameState, tankTile: TilePos) -> PillInfo? {
-        let reach = TakeParameters.active.pickupReach
+        let reach = Parameters.pickup.pickupReach
         guard reach > 0, state == .retreatingToRefuel || shouldRetreat(gameState: gameState),
               !(state == .attackingPill && (pillAttack?.underFire ?? false)) else { return nil }
         func isNearest(_ pill: PillInfo) -> Bool {
@@ -95,9 +95,9 @@ extension TravisBrain {
 
     /// Returns true when the tank on `tankTile` does well to go for the dead
     /// pillbox `pill` now. The drive must be at most
-    /// `TakeParameters.pickupDrive` tiles of grass. The armour of the tank
+    /// `Parameters.pickup.pickupDrive` tiles of grass. The armour of the tank
     /// must cover the hits of the live pillboxes on the way in and out. With
-    /// `TakeParameters.riskyPickup`, it is enough that the tank gets there and
+    /// `Parameters.pickup.riskyPickup`, it is enough that the tank gets there and
     /// can put the pillbox down (`isWorthDeath`). The brain keeps the answer
     /// for `attackWayCacheSteps` steps, while the armour stays the same.
     func canPickUp(_ pill: PillInfo, from tankTile: TilePos) -> Bool {
@@ -107,7 +107,7 @@ extension TravisBrain {
         }
         var result = false
         if let trip = pickupTrip(to: pill, from: tankTile),
-           trip.ticks <= (pill.ownership == .friendly ? droppedPillDrive : TakeParameters.active.pickupDrive) * RefuelPlanner.ticksPerTile {
+           trip.ticks <= (pill.ownership == .friendly ? droppedPillDrive : Parameters.pickup.pickupDrive) * RefuelPlanner.ticksPerTile {
             let left = Float(stocks.armour) - hitArmour * trip.hitsIn.rounded(.up)
             result = left > hitArmour * trip.hitsOut.rounded(.up) || (left > 0 && isWorthDeath(at: pill.pos))
         }
@@ -141,7 +141,7 @@ extension TravisBrain {
     /// tank can shoot the pillbox down and take it, so the answer depends on
     /// the starts of the map (`deathCost`).
     private func isWorthDeath(at tile: TilePos) -> Bool {
-        guard TakeParameters.active.riskyPickup > 0, world.hasOpponents, stocks.pills == 0, stocks.trees >= pillTrees,
+        guard Parameters.pickup.riskyPickup, world.hasOpponents, stocks.pills == 0, stocks.trees >= pillTrees,
               builderJob == nil, builderWatch.outSince == nil else { return false }
         let enemyTiles = world.enemyTanks.map { distance($0.position, tile.vec2f) }.min() ?? unseenEnemyTiles
         return deathCost(at: tile) < enemyTakeTicks + enemyTiles * RefuelPlanner.ticksPerTile

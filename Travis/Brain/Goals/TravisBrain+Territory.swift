@@ -15,7 +15,7 @@ extension TravisBrain {
     var ownAreaReach: Float { 20 }
     /// The tiles that a hostile base near the player's area saves in the
     /// choice of the next base.
-    var nearAreaBonus: Float { TakeParameters.active.nearAreaTiles }
+    var nearAreaBonus: Float { Parameters.bases.nearAreaTiles }
 
     /// Returns true when a live friendly pillbox covers `base`. A base without
     /// one falls to any tank with some shells.

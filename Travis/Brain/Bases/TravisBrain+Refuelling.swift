@@ -155,7 +155,7 @@ extension TravisBrain {
 
         // Wait until fully restocked — especially armor, since we
         // retreated because we were damaged. Don't leave early.
-        let margin: Int32 = TakeParameters.active.fillToMax > 0 && !isInRefuelHurry ? 0 : 2
+        let margin: Int32 = Parameters.refuel.fillToMax && !isInRefuelHurry ? 0 : 2
         let fullyStocked = gameState.tankshells >= Int32(kMaxShells) - margin
             && gameState.tankarmor >= Int32(kMaxArmor) - margin
             && gameState.tankmines >= Int32(kMaxMines / 2)

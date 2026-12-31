@@ -22,25 +22,25 @@ extension TravisBrain {
     var takePassTickLimit: Int32 { 40 * Int32(kTicksPerSec) }
 
     /// Drives the tank for one tick of a pass at `pill` when
-    /// `TakeParameters.takeNet` is on and the attack has no walls. A pass
+    /// `Parameters.takePass.takeNet` is on and the attack has no walls. A pass
     /// starts on the way in, `takePassStartDistance` tiles from the pillbox,
     /// when the ground from the tank to 5 tiles from the pillbox is fast and
     /// open. Before that, the tank drives to the waiting tile of an open
     /// lane (see `takeLaneWait`) and in along it. It ends when the tank is out of the reach of the pillbox's
     /// shells after it was in range, and the attack then goes on as after a
     /// burst. The brain takes the tank back, with the same end, when the
-    /// armour of the tank falls below `TakeParameters.takeNetFloor`, when
+    /// armour of the tank falls below `Parameters.takePass.takeNetFloor`, when
     /// another pillbox fires at it, or after `takePassTickLimit`.
     ///
     /// Returns true when the pass drove the tank on this tick. Returns false
     /// when there is no pass, and on the tick on which a pass ends.
     func runTakePass(_ attack: inout PillAttack, pill: PillInfo, dist: Float, otherPillFires: Bool,
                      cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
-        guard TakeParameters.active.takeNet > 0, attack.take == nil else {
+        guard Parameters.takePass.takeNet, attack.take == nil else {
             attack.pass = nil
             return false
         }
-        let floor = Int32(TakeParameters.active.takeNetFloor)
+        let floor = Int32(Parameters.takePass.takeNetFloor)
         if var pass = attack.pass {
             if gameState.tankarmor < pass.armour {
                 pass.lastHitTick = gameState.tick
@@ -70,7 +70,7 @@ extension TravisBrain {
         }
         // The armour that the brain needs to go in, as for its own sorties.
         let minArmour = attack.returns == 0 ? pillAttackMinArmour
-            : attack.finishing ? 10 : Int(TakeParameters.active.burstRetryArmour)
+            : attack.finishing ? 10 : Int(Parameters.sorties.burstRetryArmour)
         guard gameState.tankarmor > Int32(minArmour) - 10 else { return false }
         guard case .approaching = attack.phase, !otherPillFires else { return false }
         let onLane = isOnWaitLane(attack, pill: pill, tank: gameState.tankposition)
@@ -98,10 +98,10 @@ extension TravisBrain {
     }
 
     /// Returns true when `pill` has an open lane (see `takeLaneWait`) and
-    /// `TakeParameters.openLaneWalls` is 0 or `TakeParameters.takeNet` is
+    /// `Parameters.walls.openLaneWalls` is 0 or `Parameters.takePass.takeNet` is
     /// on, so that the attack plans no walls.
     func skipsWallsOnOpenLane(to pill: PillInfo, gameState: GSRobotGameState) -> Bool {
-        return (TakeParameters.active.openLaneWalls <= 0 || TakeParameters.active.takeNet > 0)
+        return (!Parameters.walls.openLaneWalls || Parameters.takePass.takeNet)
             && takeLaneWait(for: pill, near: gameState.tankposition) != nil
     }
 

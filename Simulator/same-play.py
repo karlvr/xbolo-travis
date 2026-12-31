@@ -42,9 +42,11 @@ ALL_RULES = "all-rules"
 
 
 def off_parameters():
-    """Returns the names of the parameters in TakeParameters.swift with the default 0."""
-    text = open(os.path.join(HERE, "..", "Travis", "Foundation", "TakeParameters.swift")).read()
-    return sorted(set(re.findall(r"\b([a-z]\w+): 0(?:\.0)?[,)]", text)))
+    """Returns the names of the parameters with the default 0 or false."""
+    names = set()
+    for path in glob.glob(os.path.join(HERE, "..", "Travis", "Foundation", "Parameters", "*.swift")):
+        names.update(re.findall(r"^    @\w+ var (\w+)(?:: Float)? = (?:0|false)$", open(path).read(), re.M))
+    return sorted(names)
 
 
 def games(work):

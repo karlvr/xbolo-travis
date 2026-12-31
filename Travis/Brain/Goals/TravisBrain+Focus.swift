@@ -24,8 +24,8 @@ enum PlayFocus {
 extension TravisBrain {
 
     /// The tiles by which a goal of the focused kind counts as nearer
-    /// (`TakeParameters.focusTiles`), or 0 when the focus rule is off.
-    var focusTiles: Float { TakeParameters.active.focusTiles }
+    /// (`Parameters.goals.focusTiles`), or 0 when the focus rule is off.
+    var focusTiles: Float { Parameters.goals.focusTiles }
 
     /// The kind of goal that the brain weights more now. With the focus rule
     /// on and an enemy in the game, the player compares the bases and the

@@ -19,12 +19,12 @@ extension TravisBrain {
     var raidReach: Float { 30 }
 
     /// Pick the best target base to go after, skipping recently-unreachable targets.
-    /// The friendly bases that at least `TakeParameters.corePills` live
+    /// The friendly bases that at least `Parameters.bases.corePills` live
     /// friendly pillboxes cover, within 4 tiles.
     var coreBases: [BaseInfo] {
         world.friendlyBases.filter { base in
             world.pills.filter { $0.ownership == .friendly && $0.armorLevel > 0 && $0.pos.floatDistance(to: base.pos) <= 4 }
-                .count >= max(1, Int(TakeParameters.active.corePills))
+                .count >= max(1, Int(Parameters.bases.corePills))
         }
     }
 
@@ -33,7 +33,7 @@ extension TravisBrain {
     /// hostile one too. A hostile base costs shells to take, and an enemy
     /// takes it back.
     func ratioCovers(_ base: BaseInfo) -> Bool {
-        base.ownership == .neutral || (base.ownership == .hostile && TakeParameters.active.ratioHostile > 0)
+        base.ownership == .neutral || (base.ownership == .hostile && Parameters.goals.ratioHostile)
     }
 
     func pickTargetBase(tankTile: TilePos) -> BaseInfo? {
@@ -54,8 +54,8 @@ extension TravisBrain {
         // the area of those bases: it takes neutral bases near them, and
         // shoots down the enemy bases near them, the nearest first.
         let core = coreBases
-        let holdsCore = TakeParameters.active.holdCore > 0 && world.hasOpponents
-            && Float(core.count) >= TakeParameters.active.holdCore
+        let holdsCore = Parameters.bases.holdCore > 0 && world.hasOpponents
+            && Float(core.count) >= Parameters.bases.holdCore
         func nearCore(_ base: BaseInfo, within reach: Float) -> Bool {
             core.contains { $0.pos.floatDistance(to: base.pos) <= reach }
         }
@@ -69,7 +69,7 @@ extension TravisBrain {
             let raids = world.hostileBases.filter { base in
                 isReachable(base) && nearCore(base, within: raidReach) && world.pillsInRange(base.pos).isEmpty
                     && (canShootCore || raidArmour(base) < BaseArmourEstimates.blockingArmour)
-            }.map { ($0, cost($0) + TakeParameters.active.baseArmourTiles * raidArmour($0)) }
+            }.map { ($0, cost($0) + Parameters.bases.baseArmourTiles * raidArmour($0)) }
             if let best = (neutral + raids).min(by: { $0.1 < $1.1 }) {
                 if best.0.ownership == .hostile, baseAttack.lastRaid != best.0.number {
                     baseAttack.lastRaid = best.0.number
@@ -91,10 +91,10 @@ extension TravisBrain {
             return hostileTargetCost(base, from: tankTile)
         }
         let canShoot = stocks.shells > Int32(kLowShellsThreshold)
-        // With `TakeParameters.hostileShellReserve`, a base whose armour
+        // With `Parameters.bases.hostileShellReserve`, a base whose armour
         // would take the shells below that reserve waits while a hostile
         // pillbox is left to attack: the shells go to the pillbox.
-        let reserve = TakeParameters.active.hostileShellReserve
+        let reserve = Parameters.bases.hostileShellReserve
         let keepsShells = reserve > 0 && world.pills.contains { $0.ownership == .hostile && $0.armorLevel > 0 }
         func affordable(_ base: BaseInfo) -> Bool {
             !keepsShells || armour(base) < BaseArmourEstimates.blockingArmour
@@ -131,7 +131,7 @@ extension TravisBrain {
     /// covers it, more when the tank is damaged (`WorldModel.armourFactor`).
     func baseTargetCost(_ base: BaseInfo, from tankTile: TilePos) -> Float {
         return base.pos.floatDistance(to: tankTile)
-            + TakeParameters.active.baseCoverTiles * world.armourFactor * Float(world.pillsThreatening(base.pos).count)
+            + Parameters.bases.baseCoverTiles * world.armourFactor * Float(world.pillsThreatening(base.pos).count)
             + enemyClaimCost(at: base.pos, from: tankTile)
     }
 
@@ -143,7 +143,7 @@ extension TravisBrain {
     /// enemy refuels to attack it.
     func hostileTargetCost(_ base: BaseInfo, from tankTile: TilePos) -> Float {
         let armour = hostileArmour.armour(of: base.number, at: gameTick) ?? BaseArmourEstimates.maxArmour
-        return baseTargetCost(base, from: tankTile) + TakeParameters.active.baseArmourTiles * armour - (isNearOwnArea(base) ? nearAreaBonus : 0)
+        return baseTargetCost(base, from: tankTile) + Parameters.bases.baseArmourTiles * armour - (isNearOwnArea(base) ? nearAreaBonus : 0)
     }
 
     /// The distance in tiles within which the tank takes a neutral base on

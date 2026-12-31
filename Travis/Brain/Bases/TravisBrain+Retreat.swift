@@ -86,7 +86,7 @@ extension TravisBrain {
         func cost(_ target: BaseInfo) -> Float? {
             pathfinder.findPath(from: tankTile, to: target.pos, breakWalls: stocks.shells >= wallBreakMinShells).map {
                 $0.totalCost / grassPathCost
-                    + TakeParameters.active.baseCoverTiles * world.armourFactor * Float(world.pillsThreatening(target.pos).count)
+                    + Parameters.bases.baseCoverTiles * world.armourFactor * Float(world.pillsThreatening(target.pos).count)
             }
         }
         guard let currentCost = cost(now) else { return true }
@@ -189,7 +189,7 @@ extension TravisBrain {
     /// count as cover: shells break them. The tank waits at
     /// most `calmCrossingSteps`.
     func waitsForCalmCrossing(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        guard TakeParameters.active.calmCrossing > 0, gameState.tankarmor < 5,
+        guard Parameters.refuel.calmCrossing, gameState.tankarmor < 5,
               world.pillsInRange(tankTile).isEmpty, let path = route.path else { return false }
         if let start = refuel.calmCrossingTick, tickCount - start > calmCrossingSteps { return false }
         let ahead = path.waypoints.prefix(10)

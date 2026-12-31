@@ -38,7 +38,7 @@ struct MineWork {
     /// The tiles that the builder mined on the routes of enemy tanks.
     var onRoutes: Set<TilePos> = []
     /// The tiles next to each enemy base, by its number, where the builder
-    /// laid a mine (`TakeParameters.mineEnemyBases`).
+    /// laid a mine (`Parameters.forts.mineEnemyBases`).
     var atEnemyBases: [Int: Set<TilePos>] = [:]
     /// The last mine on a path that the tank shot at, for the log.
     var lastShot: TilePos?
@@ -109,7 +109,7 @@ extension TravisBrain {
     /// the more signs it takes (`homeDefence`). Signs from before the last
     /// visit of the tank do not count.
     func signThreat(tankTile: TilePos) -> (defence: Defence, enemy: Threat)? {
-        let weight = TakeParameters.active.homeDefence
+        let weight = Parameters.forts.homeDefence
         guard weight > 0, world.hasOpponents else { return nil }
         let pills = world.pills
             .filter { $0.ownership == .friendly && $0.armorLevel > 0 && $0.pos.floatDistance(to: tankTile) <= homeDefenceReach }
@@ -163,7 +163,7 @@ extension TravisBrain {
     /// Returns the enemy builder within `defendThreatDistance` tiles of
     /// `tile` that is nearest to it, when `defendFromBuilders` is on, or nil.
     func nearestEnemyBuilder(to tile: TilePos) -> Threat? {
-        guard TakeParameters.active.defendFromBuilders > 0 else { return nil }
+        guard Parameters.forts.defendFromBuilders else { return nil }
         return world.enemyBuilders
             .filter { !$0.isParachute && distance($0.position, tile.vec2f) <= defendThreatDistance }
             .min { distance($0.position, tile.vec2f) < distance($1.position, tile.vec2f) }

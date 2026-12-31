@@ -26,9 +26,9 @@ extension TravisBrain {
             acceptedAllianceRequests.insert(player)
             accept.append(names[player])
         }
-        // With `TakeParameters.askAlliances`, a test robot asks every other
+        // With `Parameters.fights.askAlliances`, a test robot asks every other
         // player once, at the start.
-        if TakeParameters.active.askAlliances > 0, tickCount == 100 {
+        if Parameters.fights.askAlliances, tickCount == 100 {
             accept += names.enumerated().filter { $0.offset != Int(gameState.playernumber) && !$0.element.isEmpty }.map { $0.element }
         }
         if !accept.isEmpty { cmd.playersToAllyWith = accept }

@@ -16,14 +16,13 @@ extension TravisBrain {
     /// than twice the low shell count, and at least `coolWallArmour` armour,
     /// and the pillbox is still alive.
     func canWallWhileCooling(pill: PillInfo, gameState: GSRobotGameState) -> Bool {
-        let params = TakeParameters.active
-        return params.coolWalls > 0 && pill.armorLevel > 0 && gameState.builderstate != 0
-            && gameState.tanktrees >= 2 && Float(gameState.tankarmor) >= params.coolWallArmour
+        return Parameters.walls.coolWalls && pill.armorLevel > 0 && gameState.builderstate != 0
+            && gameState.tanktrees >= 2 && Float(gameState.tankarmor) >= Parameters.walls.coolWallArmour
             && gameState.tankshells > 2 * Int32(kLowShellsThreshold)
     }
 
     func canReturnAfterBurst(gameState: GSRobotGameState) -> Bool {
-        let armour = TakeParameters.active.burstRetryArmour
+        let armour = Parameters.sorties.burstRetryArmour
         return armour > 0 && Float(gameState.tankarmor) >= armour && gameState.tankshells > 2 * Int32(kLowShellsThreshold)
     }
 
@@ -32,7 +31,7 @@ extension TravisBrain {
     /// pillbox in the range of `pill` does not
     /// count, because the tank would fight both.
     func coolPartner(of pill: PillInfo, tankTile: TilePos, gameState: GSRobotGameState) -> PillInfo? {
-        guard TakeParameters.active.coolPartners > 0 else { return nil }
+        guard Parameters.sorties.coolPartners else { return nil }
         return pickTargetPill(tankTile: tankTile, gameState: gameState, includeLive: true) { other in
             other.number != pill.number && other.armorLevel > 0
                 && other.pos.floatDistance(to: tankTile) <= self.coolPartnerDistance
@@ -64,10 +63,10 @@ extension TravisBrain {
             // The pillbox is weak enough to finish: wait until it is cool
             // enough for the kill.
             attack.finishing = true
-            guard interval >= TakeParameters.active.finishCoolInterval || tickCount - startTick > burstCoolingTimeout else { return }
+            guard interval >= Parameters.sorties.finishCoolInterval || tickCount - startTick > burstCoolingTimeout else { return }
         } else {
             attack.finishing = false
-            guard interval >= TakeParameters.active.burstRetryInterval
+            guard interval >= Parameters.sorties.burstRetryInterval
                     || tickCount - startTick > burstCoolingTimeout else { return }
         }
         // The builder comes back before the tank goes in, for a while: a

@@ -76,14 +76,14 @@ extension WorldModel {
                 guard score < bestScore else { continue }
                 // With `riverSpots`, the builder lays road on a river spot
                 // next to land first.
-                let river = tile(at: spot) == .riverTile && TakeParameters.active.riverSpots > 0
+                let river = tile(at: spot) == .riverTile && Parameters.walls.riverSpots
                     && [(0, 1), (1, 0), (0, -1), (-1, 0)].contains { !isWaterTile(at: TilePos(x: spot.x + $0.0, y: spot.y + $0.1)) }
                 guard tile(at: spot) != .unknownTile, !isWaterTile(at: spot) || river,
-                      !forest || TakeParameters.active.forestSpots > 0,
+                      !forest || Parameters.walls.forestSpots,
                       movementCost(at: spot) != nil else { continue }
                 // With `roadBehind`, the builder lays road on river tiles
                 // behind the spot.
-                guard TakeParameters.active.roadBehind > 0 && (!isWaterTile(at: spot) || river)
+                guard Parameters.roads.roadBehind && (!isWaterTile(at: spot) || river)
                         ? hasRoomBehindWithRoads(spot, awayFrom: pill.pos) : hasRoomBehind(spot, awayFrom: pill.pos)
                 else { continue }
                 guard pillsThreatening(spot).allSatisfy({ $0.number == pill.number }) else { continue }

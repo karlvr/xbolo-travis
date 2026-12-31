@@ -37,12 +37,12 @@ extension TravisBrain {
 
     /// The distance within which the brain fights an enemy tank.
     var fightEngageDistance: Float {
-        let reach = TakeParameters.active.huntReach
+        let reach = Parameters.fights.huntReach
         return reach > 0 && PlayStyle.current != .hunter ? reach : PlayStyle.current.fightEngageDistance
     }
     /// The distance beyond which the brain stops a fight.
     var fightDisengageDistance: Float {
-        let reach = TakeParameters.active.huntReach
+        let reach = Parameters.fights.huntReach
         return max(fightEngageDistance + 2.5, PlayStyle.current.fightDisengageDistance, reach > 0 ? reach + 2.5 : 0)
     }
 
@@ -154,7 +154,7 @@ extension TravisBrain {
         }
         // With `fightMinShells`, a fight that the tank need not take waits
         // until it has the shells for a pillbox too.
-        let fightShells = mustFight ? Int32(kLowShellsThreshold) : max(Int32(kLowShellsThreshold), Int32(TakeParameters.active.fightMinShells))
+        let fightShells = mustFight ? Int32(kLowShellsThreshold) : max(Int32(kLowShellsThreshold), Int32(Parameters.fights.fightMinShells))
         guard mustFight || gameState.tankarmor >= fightMinArmour, gameState.tankshells > fightShells,
               gameState.tankhasboat == 0, mustFight || gameState.tick >= fight.cooldownUntil else { return }
         // An enemy tank that carries pillboxes drops them when it dies, so the
@@ -162,7 +162,7 @@ extension TravisBrain {
         // carries when it dies, and they go to the enemy, so a tank with
         // pillboxes fights only when it must, or when it is as strong as an
         // enemy that carries pillboxes too.
-        let carrierReach = TakeParameters.active.huntCarriers
+        let carrierReach = Parameters.fights.huntCarriers
         let near = world.enemyTanks
             .map { (tank: $0, dist: distance(gameState.tankposition, $0.position),
                     carries: carrierReach > 0 && pillsCarried(by: $0.player, gameState: gameState) > 0) }
@@ -200,8 +200,8 @@ extension TravisBrain {
         } else if shootIntoForest(cmd: cmd, gameState: gameState) {
             return
         }
-        let carries = pillsCarried(by: fight.player ?? -1, gameState: gameState) > 0 && TakeParameters.active.huntCarriers > 0
-        let reach = carries ? max(fightDisengageDistance, TakeParameters.active.huntCarriers + 2.5) : fightDisengageDistance
+        let carries = pillsCarried(by: fight.player ?? -1, gameState: gameState) > 0 && Parameters.fights.huntCarriers > 0
+        let reach = carries ? max(fightDisengageDistance, Parameters.fights.huntCarriers + 2.5) : fightDisengageDistance
         guard let enemy = fightTarget,
               distance(gameState.tankposition, enemy.position) <= reach,
               gameState.tick - fight.clearTick < fightBlockedTicks,
@@ -227,7 +227,7 @@ extension TravisBrain {
     /// clear the forest round the hidden tank or hit it. The tank keeps the
     /// shells to kill the target. Returns true while the tank shoots.
     func shootIntoForest(cmd: GSRobotCommandState, gameState: GSRobotGameState) -> Bool {
-        let seconds = TakeParameters.active.forestShots
+        let seconds = Parameters.fights.forestShots
         guard seconds > 0, let seen = fight.sighting, seen.player == fight.player,
               Float(gameState.tick - seen.tick) <= seconds * 50,
               gameState.tankshells > shellsToKill(player: seen.player) else { return false }

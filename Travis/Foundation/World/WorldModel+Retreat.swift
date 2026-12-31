@@ -38,11 +38,11 @@ extension WorldModel {
     /// `source` push the tank, and on the dodge headings `dodgeAngle` to each
     /// side of it. A road on them lets the tank leave fast.
     func retreatTiles(from spot: TilePos, awayFrom source: TilePos) -> [TilePos] {
-        let reach = TakeParameters.active.retreatRoads
+        let reach = Parameters.roads.retreatRoads
         let length = spot.floatDistance(to: source)
         guard reach > 0, length > 0 else { return [] }
         let away = atan2f(Float(spot.y - source.y), Float(spot.x - source.x))
-        let side = TakeParameters.active.dodgeAngle * Float.pi / 180
+        let side = Parameters.sorties.dodgeAngle * Float.pi / 180
         var tiles: [TilePos] = []
         for step in stride(from: Float(1), through: reach, by: 1) {
             for angle in [away, away + side, away - side] {

@@ -483,7 +483,7 @@ pillboxes 3 to 5 tiles apart, which cover each other). For each setup, the
 tool prints the share of games with every pillbox taken, and for those
 takes the median and mean seconds from the first entry into a pillbox's
 range to the last capture, the armour lost, the deaths and the shells fired.
-`--params` sets the take values (`TakeParameters`) of a robot built for
+`--params` sets the values of `Parameters` of a robot built for
 tuning, `--carry` gives the tank pillboxes at the start, and `--keep` keeps
 the traces and logs.
 

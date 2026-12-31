@@ -40,7 +40,7 @@ struct PillAttack {
         var side: Float = 0
         /// The angle in degrees between the way out and the line from the
         /// pillbox to the tank.
-        var dodgeAngle = TakeParameters.active.dodgeAngle
+        var dodgeAngle = Parameters.sorties.dodgeAngle
         /// The heading of the way out in radians, or nil before the brain
         /// picks one. The tank keeps it until something blocks it: a tank
         /// that picks again after each push of a hit turns to and fro, and
@@ -128,7 +128,7 @@ enum PillAttackWay: Equatable {
         case .throughCover(let shells): return 4 + 2 * Float(shells)
         case .behindWalls(let trees):
             // With `bigWallPlans`, a plan that needs more trees costs more.
-            return TakeParameters.active.bigWallPlans > 0 ? 20 + Float(trees) : 30
+            return Parameters.walls.bigWallPlans ? 20 + Float(trees) : 30
         }
     }
 }
@@ -178,11 +178,11 @@ extension TravisBrain {
     /// shoot it. The tank's gun reaches `kMaxRange` tiles, so the spots lie at
     /// the edge of the gun's reach. There, a few hits push the tank out of the
     /// pillbox's range when the tank stops firing.
-    var pillSpotMinDistance: Float { TakeParameters.active.firingDistance - TakeParameters.active.spotDepth }
-    var pillSpotMaxDistance: Float { TakeParameters.active.firingDistance }
+    var pillSpotMinDistance: Float { Parameters.sorties.firingDistance - Parameters.sorties.spotDepth }
+    var pillSpotMaxDistance: Float { Parameters.sorties.firingDistance }
     /// The distance from a pillbox within which the tank stops and fires,
     /// when its shells reach the pillbox.
-    var pillFiringDistance: Float { TakeParameters.active.firingDistance }
+    var pillFiringDistance: Float { Parameters.sorties.firingDistance }
     /// The game ticks for which a tank without shells waits in the fire of a
     /// pillbox that does not hit it, before it tries another pillbox: 5
     /// seconds.
@@ -190,8 +190,8 @@ extension TravisBrain {
     /// The least armour at which the tank stops firing. It stops earlier
     /// when it needs more hits to be pushed out of range, but not earlier
     /// than at `pillCeaseMaxArmour`.
-    var pillCeaseArmour: Int { Int(TakeParameters.active.ceaseArmour) }
-    var pillCeaseMaxArmour: Int { Int(TakeParameters.active.ceaseMaxArmour) }
+    var pillCeaseArmour: Int { Int(Parameters.sorties.ceaseArmour) }
+    var pillCeaseMaxArmour: Int { Int(Parameters.sorties.ceaseMaxArmour) }
     /// The distance that one hit pushes the tank, about. A hit pushes the tank
     /// 8 pixels and one pixel more for each 5 armour that the tank has lost,
     /// at 16 pixels to a tile: 0.5 to 1.0 tiles. The value is for a tank at
@@ -241,7 +241,7 @@ extension TravisBrain {
     var hotPillInterval: Float { 50 }
     /// The armour and shells that the tank needs to start an attack on a live
     /// pillbox. With less, the brain refuels first.
-    var pillAttackMinArmour: Int { Int(TakeParameters.active.minArmour) }
+    var pillAttackMinArmour: Int { Int(Parameters.sorties.minArmour) }
     var pillAttackMinShells: Int { 20 }
 
     /// Shoots the target pillbox from a firing spot until its armour is 0,
@@ -282,7 +282,7 @@ extension TravisBrain {
         }
         // Another pillbox that covers the way in and is no stronger comes
         // first: it would fire at the tank during the whole attack.
-        if case .approaching = attack.phase, attack.take == nil, TakeParameters.active.shooterFirst > 0,
+        if case .approaching = attack.phase, attack.take == nil, Parameters.pillChoice.shooterFirst,
            let other = world.pillsThreatening(tankTile).first(where: {
                $0.number != pill.number && $0.ownership == .hostile && $0.armorLevel > 0 && $0.armorLevel <= pill.armorLevel
            }) {
@@ -306,7 +306,7 @@ extension TravisBrain {
         if plansWalls(for: pill, attack: &attack, gameState: gameState, tankTile: tankTile) { return }
 
         // The walls can fall before the tank fires, when the pillbox is hot.
-        if TakeParameters.active.dodgeExit > 0, dist <= pillFireReach, let take = attack.take, attack.spot != nil,
+        if Parameters.sorties.dodgeExit, dist <= pillFireReach, let take = attack.take, attack.spot != nil,
            wallsAreSpent(take, pill: pill) {
             endPillSortie(&attack, pill: pill, dist: dist, reason: "the walls fell before the tank fired",
                           gameState: gameState, tankTile: tankTile)
@@ -322,7 +322,7 @@ extension TravisBrain {
                         tankTile: TilePos) {
         // The shells that the pillbox fired before it died still fly.
         // The tank keeps out of their way until they land.
-        if TakeParameters.active.dodgeExit > 0,
+        if Parameters.sorties.dodgeExit,
            distance(gameState.tankposition, pill.pos.vec2f) <= pillShellReach + 0.5,
            pillShellsInFlight(from: pill, gameState: gameState) {
             var cease: PillAttack.Cease
@@ -385,7 +385,7 @@ extension TravisBrain {
         let quietTicks = gameState.tick - cease.lastHitTick
         let outOfRange = dist > WorldModel.pillRange
         if dist > pillShellReach || (outOfRange && quietTicks >= pillShellFlightTicks) || otherPillFires {
-            if TakeParameters.active.dodgeExit > 0 && gameState.tankspeed > 0.3 && !otherPillFires {
+            if Parameters.sorties.dodgeExit && gameState.tankspeed > 0.3 && !otherPillFires {
                 // The way out ends at full speed: stop first, so that
                 // the tank does not drive on into water.
                 cmd.decelerate = true
@@ -394,7 +394,7 @@ extension TravisBrain {
             chooseAfterSortie(against: pill, attack: &attack, otherPillFires: otherPillFires, gameState: gameState, tankTile: tankTile)
             return
         }
-        if TakeParameters.active.dodgeExit > 0 {
+        if Parameters.sorties.dodgeExit {
             if cease.side == 0 {
                 cease.side = dodgeSide(from: pill, gameState: gameState)
                 attack.phase = .ceasing(cease)
@@ -453,7 +453,7 @@ extension TravisBrain {
             attack.phase = .cooling(startTick: tickCount)
             return
         }
-        if TakeParameters.active.walledRetry > 0, attack.take != nil, !otherPillFires,
+        if Parameters.walls.walledRetry, attack.take != nil, !otherPillFires,
            gameState.tankarmor >= Int32(pillRetryArmour), gameState.tankshells > Int32(kLowShellsThreshold) {
             // Build the walls again and attack again when the
             // pillbox is cool enough (see buildWalls).
@@ -489,8 +489,8 @@ extension TravisBrain {
         // keeps the forest of the plan, which stops the pillbox's shells.
         let window = attack.take.flatMap {
             world.aimWindow(at: pill.pos, from: gameState.tankposition,
-                            walls: TakeParameters.active.forestLanes > 0 ? Set($0.allWalls) : [],
-                            cutForest: TakeParameters.active.forestLanes > 0)
+                            walls: Parameters.walls.forestLanes > 0 ? Set($0.allWalls) : [],
+                            cutForest: Parameters.walls.forestLanes > 0)
         }
         let reaches = window != nil || aiming.canReach(tile: pill.pos, from: gameState.tankposition)
         let lineIsOpen = window != nil
@@ -500,10 +500,10 @@ extension TravisBrain {
         if case .firing = attack.phase { firing = true } else { firing = false }
         let minArmour = attack.returns == 0 ? pillAttackMinArmour
             : attack.finishing ? 10
-            : Int(TakeParameters.active.burstRetryArmour)
+            : Int(Parameters.sorties.burstRetryArmour)
         // In the range of a pillbox that it passes, a tank that turns back
         // stays in the fire longer than one that drives on.
-        let passesPill = TakeParameters.active.driveOnPastPills > 0 && otherPillFires
+        let passesPill = Parameters.sorties.driveOnPastPills && otherPillFires
         if !firing && gameState.tankarmor <= Int32(minArmour) - 10 && !deathRefuel.isActive && !passesPill {
             // Hits on the way cost too much armour: refuel first.
             NSLog("[Brain] Armour too low to attack pillbox %d", pill.number)
@@ -532,7 +532,7 @@ extension TravisBrain {
         // On the way to its spot, the tank can get a clear shot from much
         // nearer. There, nearly each shell of the pillbox hits it, so it
         // drives on.
-        let tooNear = attack.take == nil && dist - stopping < TakeParameters.active.minFireDistance
+        let tooNear = attack.take == nil && dist - stopping < Parameters.sorties.minFireDistance
         if canFire && atSpot && (firing || (dist - stopping <= pillFiringDistance && !tooNear)) {
             // Stand, turn the gun to the pillbox and fire.
             if !firing {
@@ -572,7 +572,7 @@ extension TravisBrain {
             var stepBackArmour = pillReapproachArmour(atDistance: dist, interval: pillHeat.fireInterval(of: pill.number))
             // With `wallReturn`, walls that still stand stop most hits on
             // the way back in.
-            if TakeParameters.active.wallReturn > 0, let take = attack.take, !take.allWalls.isEmpty,
+            if Parameters.walls.wallReturn > 0, let take = attack.take, !take.allWalls.isEmpty,
                take.allWalls.allSatisfy({ world.isShellBlock(at: $0) }) {
                 stepBackArmour = min(stepBackArmour, 10 + pillHomeReserve)
             }
@@ -718,11 +718,11 @@ extension TravisBrain {
     func wallPlan(for pill: PillInfo, gameState: GSRobotGameState, tankTile: TilePos) -> WallTake? {
         // A lane take needs a carried pillbox for space #3: with two
         // walls alone it costs more armour than the other wall takes.
-        let lane = TakeParameters.active.laneTake > 0 && gameState.tankpillcount > 0
+        let lane = Parameters.walls.laneTake && gameState.tankpillcount > 0
         // A friendly pillbox next to the target, such as a blocker from
         // an earlier pickup, is a wall already: the plan fires from
         // behind it, from any side, and may clear a forest spot.
-        let blocker = TakeParameters.active.useBlockers > 0
+        let blocker = Parameters.walls.useBlockers
             ? world.pills.first { $0.ownership == .friendly && $0.pos.floatDistance(to: pill.pos) <= 1.5 } : nil
         let blockerTake = blocker.flatMap {
             world.wallTake(at: pill, near: tankTile, minDistance: pillSpotMinDistance, maxDistance: pillSpotMaxDistance,
@@ -737,7 +737,7 @@ extension TravisBrain {
                               maxDistance: pillSpotMaxDistance, wallCount: wallCount(for: pill))
             // Without a plan on the near side, a spot on any side of the
             // pillbox: the path there goes round its range.
-            ?? (TakeParameters.active.wallSpotsFallback > 0
+            ?? (Parameters.walls.wallSpotsFallback
                 ? world.wallTake(at: pill, near: tankTile, minDistance: pillSpotMinDistance,
                                  maxDistance: pillSpotMaxDistance, wallCount: wallCount(for: pill), allRound: true)
                 : nil)
@@ -820,7 +820,7 @@ extension TravisBrain {
     /// nothing else to do. Three walls take 15 shells, and a pillbox 15 more,
     /// so one load of 40 shells is enough. The walls that fell stay down for
     /// the next sortie.
-    var pillHeavyCoverShellsLimit: Int { Int(TakeParameters.active.heavyCoverShells) }
+    var pillHeavyCoverShellsLimit: Int { Int(Parameters.pillChoice.heavyCoverShells) }
 
     /// The least armour with which the tank stays near a pillbox for another
     /// sortie behind walls.
@@ -860,7 +860,7 @@ extension TravisBrain {
     /// robust, and a second wall costs another trip of the builder: in 24
     /// games of 30 minutes alone, two walls captured 157 pillboxes and one
     /// wall 174.
-    var wallTakeWalls: Int { Int(TakeParameters.active.wallCount) }
+    var wallTakeWalls: Int { Int(Parameters.walls.wallCount) }
 
     /// The steps for which the tank may drive to the staging tile of a plan
     /// with walls before the time for the walls starts.

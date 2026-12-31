@@ -239,7 +239,7 @@ extension TravisBrain {
     }
 
     private func startRatioRefuelGoal(_ scan: GoalScan) -> Bool {
-        guard pillComesBeforeBase(scan), !readyToAttackPills, TakeParameters.active.ratioRefuel > 0,
+        guard pillComesBeforeBase(scan), !readyToAttackPills, Parameters.goals.ratioRefuel,
               tickCount - refuel.lastForPill > ratioRefuelPause,
               let base = usefulRefuelBase(near: scan.tankTile) else { return false }
         NSLog("[Brain] Refuelling for a pillbox before another base: %d armour and %d shells", stocks.armour, stocks.shells)
@@ -374,7 +374,7 @@ extension TravisBrain {
     /// Refuels when a live pillbox is left to take but the tank lacks the
     /// armour or the shells for it, instead of driving around.
     private func startRefuelForPillGoal(_ scan: GoalScan) -> Bool {
-        guard TakeParameters.active.refuelForPills > 0, !readyToAttackPills, hasLiveHostilePill,
+        guard Parameters.pillChoice.refuelForPills, !readyToAttackPills, hasLiveHostilePill,
               refuelBaseCandidate(near: scan.tankTile) != nil else { return false }
         noteRule("refuelForPill")
         park(cmd: scan.cmd, gameState: scan.gameState, tankTile: scan.tankTile)
@@ -443,7 +443,7 @@ extension TravisBrain {
         // A tank on a friendly base with stocks, such as a base that it just
         // took, fills up before it drives on: the base is under the tank. A
         // tank that stops in the range of a pillbox takes its fire.
-        if TakeParameters.active.topUpOnBase > 0, let base = world.base(at: tankTile), base.ownership == .friendly,
+        if Parameters.refuel.topUpOnBase, let base = world.base(at: tankTile), base.ownership == .friendly,
            world.pillsInRange(base.pos).isEmpty,
            refuel.lastTopUp.map({ $0.base != base.number || tickCount - $0.tick > topUpRepeatSteps }) ?? true {
             let baseStocks = stocksOf(base, at: gameTick)

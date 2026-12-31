@@ -11,9 +11,9 @@ import Foundation
 /// Forest grows back on grass next to other forest: the grass tile with the
 /// most forest neighbours grows first. So a cut in the middle of a forest
 /// grows back soon, and a cut at its edge or of a lone tile grows back late.
-/// With `TakeParameters.baseForestTiles`, the builder keeps the forest near
+/// With `Parameters.trees.baseForestTiles`, the builder keeps the forest near
 /// friendly bases alive and takes the edges of the forest near enemy bases.
-/// With `TakeParameters.aheadTreeReach`, the builder chooses forest that it
+/// With `Parameters.trees.aheadTreeReach`, the builder chooses forest that it
 /// can harvest while the tank drives on, by the time that each of them needs.
 extension TravisBrain {
     /// The seconds that the builder works on a tile.
@@ -41,21 +41,21 @@ extension TravisBrain {
     }
 
     /// Returns true when the forest at `tile` lies within
-    /// `TakeParameters.baseForestTiles` of a friendly base.
+    /// `Parameters.trees.baseForestTiles` of a friendly base.
     func isNearFriendlyBase(_ tile: TilePos) -> Bool {
-        let tiles = TakeParameters.active.baseForestTiles
+        let tiles = Parameters.trees.baseForestTiles
         return tiles > 0 && world.friendlyBases.contains { $0.pos.floatDistance(to: tile) <= tiles }
     }
 
     /// Returns true when the forest at `tile` lies within
-    /// `TakeParameters.baseForestTiles` of a hostile base.
+    /// `Parameters.trees.baseForestTiles` of a hostile base.
     func isNearHostileBase(_ tile: TilePos) -> Bool {
-        let tiles = TakeParameters.active.baseForestTiles
+        let tiles = Parameters.trees.baseForestTiles
         return tiles > 0 && world.bases.contains { $0.ownership == .hostile && $0.pos.floatDistance(to: tile) <= tiles }
     }
 
     /// Returns true when the builder may cut the forest at `tile`. Near a
-    /// friendly base (`TakeParameters.baseForestTiles`), it cuts only a tile
+    /// friendly base (`Parameters.trees.baseForestTiles`), it cuts only a tile
     /// with at least `keptForestNeighbours` forest neighbours, which grows
     /// back soon. Elsewhere it cuts any tile.
     func mayHarvest(_ tile: TilePos) -> Bool {
@@ -66,10 +66,10 @@ extension TravisBrain {
     /// Near a hostile base the builder takes lone tiles and edges first, so
     /// that the forest there grows back late. Elsewhere it takes the tiles
     /// with the most forest neighbours first, so that the forest grows back
-    /// soon. Without `TakeParameters.baseForestTiles`, every tile has the
+    /// soon. Without `Parameters.trees.baseForestTiles`, every tile has the
     /// same rank.
     func harvestRank(_ tile: TilePos) -> Int {
-        guard TakeParameters.active.baseForestTiles > 0 else { return 0 }
+        guard Parameters.trees.baseForestTiles > 0 else { return 0 }
         let neighbours = forestNeighbours(of: tile)
         return isNearHostileBase(tile) ? neighbours - 9 : 8 - neighbours
     }
@@ -98,10 +98,10 @@ extension TravisBrain {
     }
 
     /// The trees that the builder gets while the tank waits on a friendly
-    /// base: all that the tank can carry with `TakeParameters.baseTreeFill`,
+    /// base: all that the tank can carry with `Parameters.trees.baseTreeFill`,
     /// else the target of the harvest on the way.
     var baseTreeTarget: Int32 {
-        TakeParameters.active.baseTreeFill > 0 ? Int32(kMaxTrees) - 1 : passingTreeTarget
+        Parameters.trees.baseTreeFill ? Int32(kMaxTrees) - 1 : passingTreeTarget
     }
 
     /// Returns the seconds that the builder needs to walk in a straight line
@@ -120,7 +120,7 @@ extension TravisBrain {
     }
 
     /// Returns the forest that the builder harvests while the tank drives,
-    /// with `TakeParameters.aheadTreeReach`, or nil when there is none. The
+    /// with `Parameters.trees.aheadTreeReach`, or nil when there is none. The
     /// forest lies within that many tiles of the tank, and the builder may
     /// cut it (`mayHarvest`), can walk to it and is safe on it.
     ///
@@ -136,7 +136,7 @@ extension TravisBrain {
     /// first, and then the smallest gap. The spare is the margin in tiles to
     /// the leash.
     func aheadHarvestForest(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, spare: Float)? {
-        let reach = TakeParameters.active.aheadTreeReach
+        let reach = Parameters.trees.aheadTreeReach
         guard reach > 0, let waypoints = route.path?.waypoints, !waypoints.isEmpty else { return nil }
         let here = waypoints.firstIndex(of: tankTile)
             ?? waypoints.indices.min { waypoints[$0].distance(to: tankTile) < waypoints[$1].distance(to: tankTile) }!
@@ -191,13 +191,13 @@ extension TravisBrain {
     /// The steps between two scans of the map for forest that enemies cut.
     var forestScanInterval: Int { 250 }
 
-    /// Notes the forest that enemies cut, with `TakeParameters.deforestTiles`.
+    /// Notes the forest that enemies cut, with `Parameters.trees.deforestTiles`.
     /// Every `forestScanInterval` steps the brain compares the forest of its
     /// map with the forest of the last scan. Forest that became grass, and
     /// that the builder of the tank did not work on, counts as an enemy
     /// harvest. Shells that destroy forest count too.
     func noteEnemyHarvests() {
-        guard TakeParameters.active.deforestTiles > 0, tickCount % forestScanInterval == 0 else { return }
+        guard Parameters.trees.deforestTiles > 0, tickCount % forestScanInterval == 0 else { return }
         let size = ForestWar.mapSize
         var forest = [Bool](repeating: false, count: size * size)
         for y in 0..<size {
@@ -218,7 +218,7 @@ extension TravisBrain {
 
     /// Returns forest for the builder to cut, with the hostile base or the
     /// enemy harvest that it is near, or nil when there is none. With
-    /// `TakeParameters.deforestTiles`, the builder cuts the forest within
+    /// `Parameters.trees.deforestTiles`, the builder cuts the forest within
     /// that many tiles of a hostile base, and within half that many tiles of
     /// a spot where enemies took forest in the last
     /// `enemyHarvestMemory` steps. So an enemy has to walk further for the
@@ -229,7 +229,7 @@ extension TravisBrain {
     /// Then come lone tiles and edges, because the grass that they leave
     /// grows back last, and then the tiles nearest to the base or harvest.
     func deforestSpot(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, near: TilePos)? {
-        let tiles = TakeParameters.active.deforestTiles
+        let tiles = Parameters.trees.deforestTiles
         guard tiles > 0, world.hasOpponents else { return nil }
         let bases = world.bases.filter { $0.ownership == .hostile && $0.pos.floatDistance(to: tankTile) <= builderReach + tiles }
             .map { $0.pos }
@@ -280,12 +280,12 @@ extension TravisBrain {
 
     /// Returns true when the builder can work on `tile` and be back in the
     /// tank before the lull ends. Outside a refuel, or without
-    /// `TakeParameters.deforestLulls`, this is always true. On a refuel the
+    /// `Parameters.trees.deforestLulls`, this is always true. On a refuel the
     /// base gives 5 armour a second up to 40, and then a shell each 8 steps
     /// up to 40. The walk there and back, the start and the work of the
     /// builder, with `lullMarginSeconds`, must take no longer.
     func fitsInLull(to tile: TilePos, gameState: GSRobotGameState) -> Bool {
-        guard TakeParameters.active.deforestLulls > 0, state == .refueling else { return true }
+        guard Parameters.trees.deforestLulls, state == .refueling else { return true }
         let armour = Float(max(0, kMaxArmor - Int(gameState.tankarmor))) / 5
         let shells = Float(max(0, kMaxShells - Int(gameState.tankshells))) * 8 / 50
         let trip = builderStartSeconds + 2 * builderWalkSeconds(from: gameState.tankposition, to: tile.vec2f)
@@ -297,7 +297,7 @@ extension TravisBrain {
     var deniedWallReach: Float { 2.5 }
 
     /// Returns a tile for a mine that denies the enemy, or nil when there is
-    /// none, while the builder has laid fewer than `TakeParameters.denyMines`
+    /// none, while the builder has laid fewer than `Parameters.trees.denyMines`
     /// such mines. An enemy builder that builds a road, a wall or a pillbox
     /// on a mine dies, and it does not see the mines of other players. So
     /// the builder mines the grass that it left when it cut forest near a
@@ -305,7 +305,7 @@ extension TravisBrain {
     /// hostile pillbox. The tile lies within `builderReach` of the tank, and
     /// the builder can walk to it and is safe on it. The tank keeps 1 mine.
     func denyMineSpot(gameState: GSRobotGameState, tankTile: TilePos) -> TilePos? {
-        let limit = Int(TakeParameters.active.denyMines)
+        let limit = Int(Parameters.trees.denyMines)
         guard limit > 0, forestWar.deniedTiles.count < limit, world.hasOpponents, gameState.tankmines > 1 else { return nil }
         let cut = forestWar.cutTiles.filter { $0.floatDistance(to: tankTile) <= builderReach && world.tile(at: $0) == .grassTile }
         let pills = world.pills.filter { $0.ownership == .hostile && $0.pos.floatDistance(to: tankTile) <= builderReach + deniedWallReach }

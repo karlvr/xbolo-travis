@@ -189,10 +189,9 @@ class WorldModel {
         width = Int(gameState.worldwidth)
         height = Int(gameState.worldheight)
         hasBoat = gameState.tankhasboat != 0
-        let params = TakeParameters.active
         canClearMines = gameState.tankshells > Int32(kLowShellsThreshold) && gameState.tankhasboat == 0
         // Forest near the tank gives the trees on the way: 4 trees each.
-        canBridgeRivers = params.bridgePaths > 0 && params.riverRoads > 0 && gameState.builderstate == 1
+        canBridgeRivers = Parameters.roads.bridgePaths && Parameters.roads.riverRoads && gameState.builderstate == 1
             && (gameState.tanktrees >= 6 || (urgentCrossing && gameState.tanktrees >= 2)
                 || nearestForest(to: tilePosFromVec2f(gameState.tankposition), within: Self.bridgeForestReach) != nil)
         let playerList = UnsafeBufferPointer(start: gameState.players, count: Int(gameState.playerscount))

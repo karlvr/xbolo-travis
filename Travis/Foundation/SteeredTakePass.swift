@@ -139,13 +139,13 @@ struct SteeredTakePass: TakePassControlling {
     let network: FightNetwork
     let classical: ClassicalTakePass
     /// The ticks for which the controller holds an output of the network.
-    var holdTicks = max(1, Int(TakeParameters.active.takeSteerHold))
+    var holdTicks = max(1, Int(Parameters.takePass.takeSteerHold))
     /// The largest change of the bearing of the scripted pass, in radians.
-    var maxTurn = TakeParameters.active.takeSteerTurn * .pi / 180
+    var maxTurn = Parameters.takePass.takeSteerTurn * .pi / 180
 
     /// The output, from 0 to 1, below which the controller does not change
     /// the scripted pass. A small output then keeps the gun aimed.
-    var deadZone = TakeParameters.active.takeSteerDeadZone
+    var deadZone = Parameters.takePass.takeSteerDeadZone
 
     /// Returns `value`, from -1 to 1, less `deadZone` towards 0 and scaled
     /// back to -1 to 1.

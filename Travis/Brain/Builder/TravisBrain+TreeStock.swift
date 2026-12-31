@@ -2,12 +2,12 @@ import Foundation
 
 /// A stock of trees that the tank keeps before it knows what the trees are
 /// for. With trees in stock, a new plan does not wait for a trip to forest.
-/// The stock is on when `TakeParameters.treeStock` is above 0.
+/// The stock is on when `Parameters.trees.treeStock` is above 0.
 extension TravisBrain {
-    /// The trees that the tank keeps in stock: `TakeParameters.treeStock`,
+    /// The trees that the tank keeps in stock: `Parameters.trees.treeStock`,
     /// at least the tree budget and at most a full stock of 40.
     var treeStockTarget: Int32 {
-        max(treeBudget, min(Int32(kMaxTrees), Int32(TakeParameters.active.treeStock)))
+        max(treeBudget, min(Int32(kMaxTrees), Int32(Parameters.trees.treeStock)))
     }
 
     /// The least armour with which the tank leaves its way for a stock trip.
@@ -71,18 +71,17 @@ extension TravisBrain {
 
     /// Starts a short trip for trees when the stock is on and the tank has
     /// fewer than `treeStockTarget`. The trip goes only to safe forest within
-    /// `TakeParameters.treeStockTiles` tiles, and only while
+    /// `Parameters.trees.treeStockTiles` tiles, and only while
     /// `isReadyForTreeStockTrip` is true. Returns true when the trip started.
     func startTreeStockTrip(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        let params = TakeParameters.active
-        guard params.treeStock > 0, params.treeStockTiles > 0, stocks.trees < treeStockTarget,
+        guard Parameters.trees.treeStock > 0, Parameters.trees.treeStockTiles > 0, stocks.trees < treeStockTarget,
               tickCount >= treeSupply.stockBlockedUntil, tickCount >= treeSupply.tripBlockedUntil,
               isReadyForTreeStockTrip(gameState: gameState, tankTile: tankTile)
         else { return false }
-        let forests = treeStockForests(near: tankTile, within: params.treeStockTiles)
+        let forests = treeStockForests(near: tankTile, within: Parameters.trees.treeStockTiles)
         // Forest tiles are slow, so a path into forest costs more than its
         // tiles of grass.
-        guard startTreeStockTrip(to: forests, tankTile: tankTile, maxCost: params.treeStockTiles * 2,
+        guard startTreeStockTrip(to: forests, tankTile: tankTile, maxCost: Parameters.trees.treeStockTiles * 2,
                                  wantedTrees: treeStockTarget, gameState: gameState)
         else {
             treeSupply.stockBlockedUntil = tickCount + treeStockRetrySteps

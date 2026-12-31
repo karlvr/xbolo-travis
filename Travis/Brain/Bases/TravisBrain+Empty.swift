@@ -11,11 +11,11 @@ import BoloKit
 extension TravisBrain {
 
     /// True when the tank has too few shells to defend itself
-    /// (`TakeParameters.emptyCare`) and an opponent is in the game. Such a
+    /// (`Parameters.refuel.emptyCare`) and an opponent is in the game. Such a
     /// tank loses each meeting with an enemy tank.
     var isDefenceless: Bool {
-        TakeParameters.active.emptyCare > 0 && world.hasOpponents
-            && Float(stocks.shells) < TakeParameters.active.emptyCare
+        Parameters.refuel.emptyCare > 0 && world.hasOpponents
+            && Float(stocks.shells) < Parameters.refuel.emptyCare
     }
 
     /// Sends a defenceless tank to the base with the lowest refuel cost that
@@ -27,14 +27,14 @@ extension TravisBrain {
     func startEmptyRefuel(before target: BaseInfo?, tankTile: TilePos) -> Bool {
         // A raid needs more shells than a defence does.
         let needed = target?.ownership == .hostile
-            ? max(TakeParameters.active.emptyCare, TakeParameters.active.raidShells) : TakeParameters.active.emptyCare
-        guard world.hasOpponents, TakeParameters.active.emptyCare > 0, Float(stocks.shells) < needed,
+            ? max(Parameters.refuel.emptyCare, Parameters.bases.raidShells) : Parameters.refuel.emptyCare
+        guard world.hasOpponents, Parameters.refuel.emptyCare > 0, Float(stocks.shells) < needed,
               !posture.carriesPills else { return false }
         let raids = !isDefenceless
         guard let base = rankedRefuelBases(near: tankTile).first(where: {
                   $0.base.pos != tankTile
-                      && Float(stocks.shells) + stocksOf($0.base, at: gameTick).shells >= 2 * TakeParameters.active.emptyCare
-              })?.base ?? baseWorthTheFire(near: tankTile, anyDistance: TakeParameters.active.raidShells > 0) else { return false }
+                      && Float(stocks.shells) + stocksOf($0.base, at: gameTick).shells >= 2 * Parameters.refuel.emptyCare
+              })?.base ?? baseWorthTheFire(near: tankTile, anyDistance: Parameters.bases.raidShells > 0) else { return false }
         // A neutral base is full, so a nearer one serves the tank as well. In
         // the race for bases, each neutral base does.
         if let target, target.ownership == .neutral,
@@ -51,9 +51,9 @@ extension TravisBrain {
 
     /// Notes that the tank died at `tile`. When a pillbox can fire at a
     /// friendly base near that tile, the tank does not go back to refuel
-    /// there for a while (`TakeParameters.deadlyBaseMinutes`).
+    /// there for a while (`Parameters.refuel.deadlyBaseMinutes`).
     func noteDeathNearBase(at tile: TilePos) {
-        let minutes = TakeParameters.active.deadlyBaseMinutes
+        let minutes = Parameters.refuel.deadlyBaseMinutes
         guard minutes > 0 else { return }
         for base in world.friendlyBases where base.pos.floatDistance(to: tile) <= WorldModel.pillRange
             && !world.pillsThreatening(base.pos).isEmpty {
@@ -85,17 +85,16 @@ extension TravisBrain {
     var calmRefuelPause: Int { 3000 }
 
     /// Returns the nearest friendly base with shells that one calm pillbox
-    /// covers (`TakeParameters.calmRefuelTiles`), or nil when the tank has
+    /// covers (`Parameters.refuel.calmRefuelTiles`), or nil when the tank has
     /// shells, has too little armour for the fire, or is hunted. A base gives
     /// armour faster than a calm pillbox takes it.
     /// - Parameter anyDistance: True when a base farther away than
     ///   `calmRefuelTiles` counts too.
     func baseWorthTheFire(near tankTile: TilePos, anyDistance: Bool = false) -> BaseInfo? {
-        let params = TakeParameters.active
-        let reach = anyDistance ? Float.infinity : params.calmRefuelTiles
-        guard params.calmRefuelTiles > 0,
-              Float(stocks.shells) < (anyDistance ? max(params.raidShells, RefuelPlanner.goOnShells) : RefuelPlanner.goOnShells),
-              stocks.armour >= (params.staysWhileGaining > 0 ? calmApproachArmour : calmRefuelMinArmour),
+        let reach = anyDistance ? Float.infinity : Parameters.refuel.calmRefuelTiles
+        guard Parameters.refuel.calmRefuelTiles > 0,
+              Float(stocks.shells) < (anyDistance ? max(Parameters.bases.raidShells, RefuelPlanner.goOnShells) : RefuelPlanner.goOnShells),
+              stocks.armour >= (Parameters.refuel.staysWhileGaining ? calmApproachArmour : calmRefuelMinArmour),
               fightOrFlight.threat == nil, !posture.carriesPills else { return nil }
         return world.friendlyBases.filter { base in
             let threats = world.pillsThreatening(base.pos)
@@ -106,12 +105,12 @@ extension TravisBrain {
     }
 
     /// Returns true when `base` gives the tank armour faster than the
-    /// pillboxes take it (`TakeParameters.staysWhileGaining`): only one
+    /// pillboxes take it (`Parameters.refuel.staysWhileGaining`): only one
     /// pillbox fires at it, that pillbox is calm, and the base has armour and
     /// shells. The armour of a tank that stands still there rises, whatever
     /// it is now, and then the shells do.
     func gainsUnderFire(at base: BaseInfo) -> Bool {
-        guard TakeParameters.active.staysWhileGaining > 0, fightOrFlight.threat == nil else { return false }
+        guard Parameters.refuel.staysWhileGaining, fightOrFlight.threat == nil else { return false }
         let threats = world.pillsThreatening(base.pos)
         let stock = stocksOf(base, at: gameTick)
         return threats.count == 1 && pillHeat.fireInterval(of: threats[0].number) >= PillHeatTracker.calmInterval
@@ -128,7 +127,7 @@ extension TravisBrain {
     func parkingPoint(on base: BaseInfo) -> Vec2f {
         let centre = base.pos.vec2f
         let threats = world.pillsThreatening(base.pos)
-        guard TakeParameters.active.holdsBaseUnderFire > 0, threats.count == 1 else { return centre }
+        guard Parameters.refuel.holdsBaseUnderFire, threats.count == 1 else { return centre }
         let to = threats[0].pos.vec2f
         let length = max(distance(centre, to), 0.01)
         return Vec2f(x: centre.x + (to.x - centre.x) / length * parkingOffset,
@@ -165,10 +164,10 @@ extension TravisBrain {
     var parkingOffset: Float { 0.4 }
 
     /// True when the tank refuels under the fire of a pillbox and must stand
-    /// still for it (`TakeParameters.holdsBaseUnderFire`): a base refuels only
+    /// still for it (`Parameters.refuel.holdsBaseUnderFire`): a base refuels only
     /// a tank that does not move, and a dodge takes the tank off the base.
     var standsForRefuel: Bool {
-        guard TakeParameters.active.holdsBaseUnderFire > 0, state == .refueling, fightOrFlight.threat == nil,
+        guard Parameters.refuel.holdsBaseUnderFire, state == .refueling, fightOrFlight.threat == nil,
               let base = refuel.base else { return false }
         return !world.pillsThreatening(base.pos).isEmpty
     }
@@ -177,7 +176,7 @@ extension TravisBrain {
     /// it: it has enough shells, or its armour is low. A base that cost the
     /// armour does not count for a refuel under fire for a while.
     func leavesFire(at base: BaseInfo) -> Bool {
-        guard TakeParameters.active.calmRefuelTiles > 0, !world.pillsThreatening(base.pos).isEmpty else { return false }
+        guard Parameters.refuel.calmRefuelTiles > 0, !world.pillsThreatening(base.pos).isEmpty else { return false }
         if stocks.shells < calmRefuelStopShells, gainsUnderFire(at: base) { return false }
         if stocks.armour <= calmRefuelStopArmour {
             refuel.deadlyBases[base.number] = max(refuel.deadlyBases[base.number] ?? 0, tickCount + calmRefuelPause)

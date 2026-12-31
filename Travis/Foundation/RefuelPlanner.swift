@@ -35,14 +35,14 @@ struct RefuelPlanner {
     /// The ticks that a tank needs for one tile on average.
     static let ticksPerTile: Float = 21
     /// The number of shells with which a tank can act on its next goal.
-    static var goOnShells: Float { TakeParameters.active.goOnShells }
+    static var goOnShells: Float { Parameters.refuel.goOnShells }
     /// The armour above the retreat armour with which a tank can act on its
     /// next goal.
     static let goOnArmourMargin: Float = 15
     /// The cost in ticks of 1 armour that the base cannot give.
-    static var missedArmourTicks: Float { TakeParameters.active.missedArmourTicks }
+    static var missedArmourTicks: Float { Parameters.refuel.missedArmourTicks }
     /// The cost in ticks of 1 shell that the base cannot give.
-    static var missedShellTicks: Float { TakeParameters.active.missedShellTicks }
+    static var missedShellTicks: Float { Parameters.refuel.missedShellTicks }
     /// The cost in ticks of 1 mine that the base cannot give.
     static let missedMineTicks: Float = 4
     /// The cost in ticks of 1 armour that the tank still lacks for its next

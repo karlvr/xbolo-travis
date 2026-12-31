@@ -59,7 +59,7 @@ extension TravisBrain {
     var builderShotTolerance: Float { 0.3 }
     /// The steps for which the tank shoots one builder before it gives up:
     /// more when it may drive to the builder first.
-    var builderShotTicks: Int { TakeParameters.active.huntBuilders > 0 ? 750 : 400 }
+    var builderShotTicks: Int { Parameters.fights.huntBuilders > 0 ? 750 : 400 }
     /// The steps without a shell at the builder after which the tank gives it
     /// up. A builder that walks back to its tank from far away is out of the
     /// reach of a shell.
@@ -91,7 +91,7 @@ extension TravisBrain {
         let tank = gameState.tankposition
         // The tank hunts only from travel: a refuelling tank or a defender
         // stays where it is.
-        let hunt = [.scanning, .navigatingToBase, .exploring].contains(state) ? TakeParameters.active.huntBuilders : 0
+        let hunt = [.scanning, .navigatingToBase, .exploring].contains(state) ? Parameters.fights.huntBuilders : 0
         return world.enemyBuilders
             .filter { builder in
                 let dist = distance(tank, builder.position)
@@ -201,7 +201,7 @@ extension TravisBrain {
         }
         // With `huntBuilders`, the tank drives toward a builder that is too
         // far or behind cover, out of the range of hostile pillboxes.
-        let hunt = shot.resumeState == .scanning ? TakeParameters.active.huntBuilders : 0
+        let hunt = shot.resumeState == .scanning ? Parameters.fights.huntBuilders : 0
         if hunt > 0, dist <= hunt + 2, world.pillsThreatening(builderTile).isEmpty,
            dist > builderShotFireDistance - 1 || !world.shellPathIsClear(from: tank.position, to: builderTile) {
             if !world.pillsThreatening(tankTile).isEmpty {

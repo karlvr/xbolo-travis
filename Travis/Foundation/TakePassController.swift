@@ -165,38 +165,38 @@ struct ClassicalTakePass: TakePassControlling {
     /// The distance in tiles at which the tank stops to fire.
     var firingDistance: Float = 6.8
     /// The armour at which the tank leaves.
-    var leaveArmour = Int(TakeParameters.active.takeNetLeave)
+    var leaveArmour = Int(Parameters.takePass.takeNetLeave)
     /// The ticks before a shell lands at which the tank dodges it, or 0 when
     /// the tank does not dodge.
-    var dodgeTicks = TakeParameters.active.takeDodgeTicks
+    var dodgeTicks = Parameters.takePass.takeDodgeTicks
     /// The angle in radians between the heading of a dodging tank and the
     /// direction to the pillbox.
-    var dodgeAngle = TakeParameters.active.takeDodgeAngle * .pi / 180
+    var dodgeAngle = Parameters.takePass.takeDodgeAngle * .pi / 180
     /// True when the scripted pass changes its drive to the one that makes
     /// the shells miss by the most, when its own drive lets a shell hit.
-    var modelDodge = TakeParameters.active.takeDodgeModel > 0
+    var modelDodge = Parameters.takePass.takeDodgeModel
     /// The angle in radians between the heading and the direction to the
     /// pillbox while the tank drives in from beyond `approachDistance`, or 0
     /// when the tank drives straight in.
-    var approachAngle = TakeParameters.active.takeApproachAngle * .pi / 180
+    var approachAngle = Parameters.takePass.takeApproachAngle * .pi / 180
     /// The distance in tiles beyond which the tank drives in at
     /// `approachAngle`.
-    var approachDistance = TakeParameters.active.takeApproachDistance
+    var approachDistance = Parameters.takePass.takeApproachDistance
     /// The hits on the pillbox after which the tank leaves, or 0 when the
     /// tank leaves only on its own armour.
-    var burstHits = Int(TakeParameters.active.takePassHits)
+    var burstHits = Int(Parameters.takePass.takePassHits)
     /// The distance in tiles from the pillbox at which a pass that drives
     /// through without stopping turns away, or 0 when the tank stops at
     /// `firingDistance`.
-    var turnDistance = TakeParameters.active.takePassTurnDistance
+    var turnDistance = Parameters.takePass.takePassTurnDistance
     /// The ticks before a shell lands at which a leaving tank swerves, or 0
     /// when it drives straight away.
-    var leaveDodgeTicks = TakeParameters.active.takeLeaveDodgeTicks
+    var leaveDodgeTicks = Parameters.takePass.takeLeaveDodgeTicks
     /// The angle in radians of the swerve of a leaving tank.
-    var leaveDodgeAngle = TakeParameters.active.takeLeaveDodgeAngle * .pi / 180
+    var leaveDodgeAngle = Parameters.takePass.takeLeaveDodgeAngle * .pi / 180
     /// The ticks for which a leaving tank holds a swerve once it starts, or
     /// 0 when it swerves only while a shell flies at it.
-    var leaveDodgeHold = Int(TakeParameters.active.takeLeaveDodgeHold)
+    var leaveDodgeHold = Int(Parameters.takePass.takeLeaveDodgeHold)
     /// The distance in tiles within which a shell that passes the tank at
     /// its present velocity makes a leaving tank swerve.
     static let swerveMiss: Float = 0.8
@@ -370,7 +370,7 @@ enum TakePassFeatures {
 /// can then start from the scripted pass.
 struct NeuralTakePass: TakePassControlling {
     /// The score that the scripted choice adds to its options.
-    var classicalWeight = TakeParameters.active.takeNetScripted
+    var classicalWeight = Parameters.takePass.takeNetScripted
 
     let network: FightNetwork
     let classical: ClassicalTakePass

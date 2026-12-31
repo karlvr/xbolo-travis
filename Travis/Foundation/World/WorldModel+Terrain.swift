@@ -56,7 +56,7 @@ extension WorldModel {
             // A mine that the player sees costs a tank 15 armour. A tank
             // with shells shoots it first, out of the range of pillboxes,
             // and drives over the crater.
-            guard TakeParameters.active.avoidMines > 0, BuilderHazards.isMined(t) else { return cost }
+            guard Parameters.paths.avoidMines, BuilderHazards.isMined(t) else { return cost }
             return cost + (canClearMines && pillsThreatening(pos).isEmpty ? Self.clearedMineCost : Self.minedTileCost)
         case .impassable: return nil
         case .unknown: return 3.0  // Moderate cost — encourage exploration

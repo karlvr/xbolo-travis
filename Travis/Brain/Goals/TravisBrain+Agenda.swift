@@ -106,13 +106,13 @@ extension TravisBrain {
     /// Returns true when the tank races an enemy tank for a dead pillbox
     /// `tiles` away: it is near enough to steal it.
     func steals(at tiles: Float) -> Bool {
-        TakeParameters.active.enemyClaimTiles > 0 && tiles <= deadPillReach
+        Parameters.goals.enemyClaimTiles > 0 && tiles <= deadPillReach
     }
 
     /// Starts the best entry of the agenda, when the agenda is on
-    /// (`TakeParameters.agenda`). Returns true when an entry starts.
+    /// (`Parameters.goals.agenda`). Returns true when an entry starts.
     func startAgendaGoal(tankTile: TilePos, gameState: GSRobotGameState) -> Bool {
-        guard TakeParameters.active.agenda > 0 else { return false }
+        guard Parameters.goals.agenda else { return false }
         // A carried pillbox goes to a home base without cover before the next
         // attack: a death would drop it.
         let delivers = homeDeliveryBase(tankTile: tankTile) != nil

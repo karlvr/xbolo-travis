@@ -21,7 +21,7 @@ extension TravisBrain {
         } else {
             current = .keep
         }
-        guard TakeParameters.active.dodgeTurns > 0 else {
+        guard Parameters.driving.dodgeTurns else {
             guard let change = dodger.dodge(gameState: gameState, current: current) else { return }
             cmd.accelerate = change == .accelerate
             cmd.decelerate = change == .brake

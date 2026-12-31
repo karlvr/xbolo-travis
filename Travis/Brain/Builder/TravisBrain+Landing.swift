@@ -113,7 +113,7 @@ extension TravisBrain {
     /// Notes the death of the own builder: the new builder lands on the tile
     /// of the tank. Call this in the step in which the builder dies.
     func noteOwnBuilderDeath(gameState: GSRobotGameState) {
-        guard TakeParameters.active.landingWork > 0 else { return }
+        guard Parameters.builder.landingWork else { return }
         landings.own = tilePosFromVec2f(gameState.tankposition)
     }
 
@@ -121,7 +121,7 @@ extension TravisBrain {
     /// new builder lands on the tile of that player's tank, when the tank is
     /// in view.
     func noteEnemyBuilderKill(player: Int) {
-        guard TakeParameters.active.landingWork > 0,
+        guard Parameters.builder.landingWork,
               let tank = world.enemyTanks.first(where: { $0.player == player }) else { return }
         let tile = tilePosFromVec2f(tank.position)
         landings.enemies[player] = EnemyLanding(tile: tile, tick: tickCount)
@@ -133,7 +133,7 @@ extension TravisBrain {
     /// close it in, or walls round the landing tile of an enemy builder that
     /// is still in the air.
     func considerLandingWork(gameState: GSRobotGameState, tankTile: TilePos) {
-        guard TakeParameters.active.landingWork > 0 else { return }
+        guard Parameters.builder.landingWork else { return }
         if gameState.builderstate != 0 { landings.own = nil }
         // Work that another goal ended does not start again.
         if let work = landingWork, state != .landingWork {
@@ -205,7 +205,7 @@ extension TravisBrain {
     /// tiles away. Else it is a tile from which a shell reaches the wall
     /// (`coverFiringTile`). Walls where the work ended once do not count.
     func coverWall(gameState: GSRobotGameState, tankTile: TilePos) -> (pill: Int, wall: TilePos, firing: TilePos?)? {
-        let reach = TakeParameters.active.clearCover
+        let reach = Parameters.forts.clearCover
         guard reach > 0, world.hasOpponents, gameState.tankshells >= pillWallMinShells + Int32(kLowShellsThreshold),
               world.pillsThreatening(tankTile).isEmpty else { return nil }
         var best: (pill: Int, wall: TilePos, firing: TilePos?, cost: Float)?
@@ -216,7 +216,7 @@ extension TravisBrain {
                 guard d <= reach, d < best?.cost ?? .infinity, world.pillsThreatening(wall).isEmpty else { continue }
                 if d >= 1.5, d <= coverShotDistance, world.shellPathIsClear(from: gameState.tankposition, to: wall) {
                     best = (pill.number, wall, nil, d)
-                } else if TakeParameters.active.coverDrives > 0, let firing = coverFiringTile(for: wall, tankTile: tankTile) {
+                } else if Parameters.forts.coverDrives, let firing = coverFiringTile(for: wall, tankTile: tankTile) {
                     // A drive costs more than a shot from where the tank is.
                     let cost = firing.floatDistance(to: tankTile) + coverShotDistance
                     if cost < best?.cost ?? .infinity { best = (pill.number, wall, firing, cost) }
@@ -235,7 +235,7 @@ extension TravisBrain {
     /// the shells for its armour and a reserve, and a pillbox shoots back
     /// only at enemies.
     func blockerToRetrieve(gameState: GSRobotGameState, tankTile: TilePos) -> (pill: PillInfo, firing: TilePos?)? {
-        guard TakeParameters.active.retrieveBlockers > 0, world.pillsThreatening(tankTile).isEmpty else { return nil }
+        guard Parameters.walls.retrieveBlockers, world.pillsThreatening(tankTile).isEmpty else { return nil }
         var best: (pill: PillInfo, firing: TilePos?, cost: Float)?
         for (tile, target) in landings.blockers {
             guard let pill = world.pills.first(where: { $0.pos == tile && $0.ownership == .friendly }) else {

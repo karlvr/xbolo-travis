@@ -35,7 +35,7 @@ extension TravisBrain {
     /// bases are quicker to reach than the wait.
     var hidingBaseDistance: Float { 12 }
     /// The distance in tiles within which the tank looks for a hiding tile.
-    var hidingSearchRadius: Int { Int(TakeParameters.active.hidingReach) }
+    var hidingSearchRadius: Int { Int(Parameters.fights.hidingReach) }
     /// The distance in tiles from an enemy tank that a hiding tile needs.
     /// Within 3 tiles of a tank, forest does not hide the other tank.
     var hidingClearance: Float { 5 }
@@ -47,7 +47,7 @@ extension TravisBrain {
     var hidingQuietSteps: Int { 150 }
     /// The steps after which the tank leaves its hiding place whatever the
     /// enemy does: 10 seconds. A tank that hides does not refuel.
-    var hidingLimitSteps: Int { Int(TakeParameters.active.hidingLimit) }
+    var hidingLimitSteps: Int { Int(Parameters.fights.hidingLimit) }
     /// The steps after the end of a hiding in which the tank does not hide
     /// again: 12 seconds.
     var hidingPauseSteps: Int { 600 }
@@ -55,7 +55,7 @@ extension TravisBrain {
     /// Hides the tank in deep forest while an enemy tank hunts it, and returns
     /// true while the tank hides or drives to its
     /// hiding place. A retreating tank hides when its base is far. A tank with
-    /// at most `TakeParameters.hideArmour` armour hides also on its way to a
+    /// at most `Parameters.fights.hideArmour` armour hides also on its way to a
     /// base that is not its own yet, because the enemy tank kills it on the
     /// base. The tank leaves the place when no enemy tank has been
     /// near for `hidingQuietSteps` steps, after `hidingLimitSteps` steps, or
@@ -97,7 +97,7 @@ extension TravisBrain {
             return true
         }
         guard tickCount >= hiding.blockedUntil, fightOrFlight.isHunted, fightOrFlight.advice != .fight,
-              (fightOrFlight.baseTiles ?? 0) > hidingBaseDistance || Float(gameState.tankarmor) <= TakeParameters.active.hideArmour,
+              (fightOrFlight.baseTiles ?? 0) > hidingBaseDistance || Float(gameState.tankarmor) <= Parameters.fights.hideArmour,
               gameState.tankhasboat == 0, !world.isDeepForest(at: tankTile) else { return false }
         let enemies = world.enemyTanks.map(\.position)
         guard let tile = world.nearestHidingTile(to: tankTile, within: hidingSearchRadius, clearance: hidingClearance,

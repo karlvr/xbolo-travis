@@ -162,15 +162,15 @@ extension WorldModel {
         // more: it has fewer hits left, and a hit costs it more of them.
         // A tank that one more hit kills avoids the fire almost at any cost
         // (`lastHitDanger`).
-        let lastHit = TakeParameters.active.lastHitDanger
+        let lastHit = Parameters.paths.lastHitDanger
         let weight: Float = boatOnWater ? 40.0
             : (lastHit > 0 && tankArmour < 5 ? lastHit
-               : TakeParameters.active.fireDanger * (inHurry ? 1 : armourFactor * armourFactor))
+               : Parameters.paths.fireDanger * (inHurry ? 1 : armourFactor * armourFactor))
         var total: Float = 0
         for spot in deathSpots where spot.floatDistance(to: pos) <= Self.deathSpotRadius {
             total += Self.deathSpotDanger
         }
-        if TakeParameters.active.hitCostPaths > 0 && !boatOnWater {
+        if Parameters.paths.hitCostPaths && !boatOnWater {
             total += expectedHitCost(at: pos)
         } else {
             // Walls are no cover for a tank that one more hit kills.
@@ -178,7 +178,7 @@ extension WorldModel {
             // With `learnedHits` 2, the danger falls with the distance as the
             // chance of a hit of `PillHitModel` falls, as a part of its chance
             // next to the pillbox.
-            let learned = TakeParameters.active.learnedHits == 2
+            let learned = Parameters.paths.learnedHits == 2
             for pill in (lastHitOnly ? pillsInRange(pos) : pillsThreatening(pos)) {
                 let dist = pill.pos.floatDistance(to: pos)
                 let heat = hotPills.contains(pill.number) ? Self.hotPillDangerFactor : 1.0
@@ -203,13 +203,13 @@ extension WorldModel {
     /// hits that the tank has left.
     func expectedHitCost(at pos: TilePos) -> Float {
         let hitsLeft = max(1, (Float(tankArmour) / Self.armourPerHit).rounded(.up))
-        let hitCost = Self.repairCost + TakeParameters.active.deathCost / hitsLeft
+        let hitCost = Self.repairCost + Parameters.paths.deathCost / hitsLeft
         var total: Float = 0
         for pill in pillsThreatening(pos) where pill.number != attackedPill {
             let interval = pillIntervals[pill.number] ?? PillHeatTracker.calmInterval
             let shots = Self.costUnitSeconds * Float(kTicksPerSec) / interval
             let dist = pill.pos.floatDistance(to: pos)
-            let chance = TakeParameters.active.learnedHits == 1 ? learnedHitChance(at: pos, distance: dist)
+            let chance = Parameters.paths.learnedHits == 1 ? learnedHitChance(at: pos, distance: dist)
                 : Self.hitChance(atDistance: dist)
             total += shots * chance * hitCost
         }

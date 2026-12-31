@@ -31,7 +31,7 @@ extension TravisBrain {
     var repairTripArmour: Int32 { 7 }
 
     /// The tiles from the tank within which it drives to repair a pillbox.
-    var repairTripDistance: Float { TakeParameters.active.repairTrips }
+    var repairTripDistance: Float { Parameters.forts.repairTrips }
 
     /// Returns the nearest friendly pillbox with `repairTripArmour` armour or
     /// less within `repairTripDistance` tiles and out of the builder's

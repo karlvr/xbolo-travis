@@ -67,7 +67,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     var pathfinder: Pathfinder!
     let steering = SteeringController()
     let aiming = AimingController()
-    let dodger = ShellDodger(keepsSpeed: TakeParameters.active.dodgeKeepsSpeed > 0)
+    let dodger = ShellDodger(keepsSpeed: Parameters.driving.dodgeKeepsSpeed)
     /// The classical fight controller. It also aims and fires outside a fight.
     let classicalFighter = ClassicalFightController()
     /// The controller of the tank in the state `fightingTank`. It also dodges

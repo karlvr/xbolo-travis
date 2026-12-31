@@ -69,7 +69,7 @@ extension TravisBrain {
     /// `base`: more when `base` is in the group of the fort base `fort`.
     func pillTarget(for base: BaseInfo, fort: BaseInfo?) -> Int {
         guard buildsForts, let fort = fort, base.pos.floatDistance(to: fort.pos) <= fortGroupDistance else {
-            return max(pillsPerBase, Int(TakeParameters.active.basePills))
+            return max(pillsPerBase, Int(Parameters.forts.basePills))
         }
         return fortPillsPerBase
     }
@@ -84,7 +84,7 @@ extension TravisBrain {
     /// 0 when the bases already have their pillboxes.
     func pillLimit(around base: BaseInfo, fort: BaseInfo?) -> Int {
         let target = pillTarget(for: base, fort: fort)
-        let pairPills = Int(TakeParameters.active.pairPills)
+        let pairPills = Int(Parameters.forts.pairPills)
         guard pairPills > target, let partner = world.friendlyBases.first(where: {
             $0.pos != base.pos && $0.pos.floatDistance(to: base.pos) <= pairBaseDistance
         }) else { return target }
@@ -139,7 +139,7 @@ extension TravisBrain {
             return spot
         }
         // In a maze, the tank shoots the walls next to a tile to make room.
-        let most = Int(TakeParameters.active.mazeWalls)
+        let most = Int(Parameters.walls.mazeWalls)
         guard most > 0, stocks.shells >= pillWallMinShells else { return nil }
         var openings: [TilePos: [TilePos]] = [:]
         guard let spot = world.pillPlacementSpot(around: base, maxPills: maxPills, excluding: excluded, allowing: possiblePillWork,
@@ -400,7 +400,7 @@ extension TravisBrain {
     /// base: two friendly pillboxes or more cover it. The tile is out of the
     /// tank's way, and the tank can shoot it from the base.
     func moatSpot(around base: BaseInfo, gameState: GSRobotGameState) -> TilePos? {
-        let limit = Int(TakeParameters.active.fortMoat)
+        let limit = Int(Parameters.forts.fortMoat)
         guard limit > 0, fortWork.moat.dug + fortWork.moat.mined.count < limit, world.hasOpponents,
               gameState.tankmines >= Int32(kMaxMines / 2), gameState.tankshells >= Int32(kMaxShells / 2),
               gameState.builderstate == 1,

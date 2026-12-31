@@ -97,10 +97,9 @@ extension TravisBrain {
     /// Another tank can take a weak pillbox with a few shells, so the tank
     /// spends its armour on the kill and refuels afterwards.
     func canFinish(_ pill: PillInfo, interval: Float, gameState: GSRobotGameState) -> Bool {
-        let params = TakeParameters.active
-        guard params.finishWeakPills > 0, pill.armorLevel > 0,
+        guard Parameters.sorties.finishWeakPills, pill.armorLevel > 0,
               Int(gameState.tankshells) > Int(pill.armorLevel) else { return false }
-        return 5 * hitsToFinish(armour: Int(pill.armorLevel), interval: interval) + params.finishReserve
+        return 5 * hitsToFinish(armour: Int(pill.armorLevel), interval: interval) + Parameters.sorties.finishReserve
             <= Float(gameState.tankarmor)
     }
 
@@ -114,19 +113,18 @@ extension TravisBrain {
     /// Returns true when a sortie without walls ends after a burst: the
     /// shells in flight can kill the pillbox, or the tank took its hits or is
     /// down to `burstMinArmour`, or a shell will hit it. When a few more shells can kill the pillbox, the
-    /// tank stays and fires them (`TakeParameters.burstFinishShells`).
+    /// tank stays and fires them (`Parameters.sorties.burstFinishShells`).
     func burstIsOver(_ attack: PillAttack, pill: PillInfo, dist: Float, gameState: GSRobotGameState) -> Bool {
-        let params = TakeParameters.active
-        guard params.burstHits > 0, Int(pill.armorLevel) < attack.firingPillArmour,
+        guard Parameters.sorties.burstHits > 0, Int(pill.armorLevel) < attack.firingPillArmour,
               WorldModel.pillRange - dist <= pillCeaseMaxDepth else { return false }
-        if params.burstFinishShells > 0 {
+        if Parameters.sorties.burstFinishShells > 0 {
             let shellsToKill = attack.firingPillArmour - Int(attack.firingShells - gameState.tankshells)
             if shellsToKill <= 0 { return true }
-            if shellsToKill <= Int(params.burstFinishShells) { return false }
+            if shellsToKill <= Int(Parameters.sorties.burstFinishShells) { return false }
         }
-        return gameState.tankarmor <= attack.firingArmour - Int32(5 * params.burstHits)
-            || (params.burstMinArmour > 0 && Float(gameState.tankarmor) <= params.burstMinArmour)
-            || (params.burstEarlyExit > 0 && dodger.hitIsComing(gameState: gameState, current: .brake))
+        return gameState.tankarmor <= attack.firingArmour - Int32(5 * Parameters.sorties.burstHits)
+            || (Parameters.sorties.burstMinArmour > 0 && Float(gameState.tankarmor) <= Parameters.sorties.burstMinArmour)
+            || (Parameters.sorties.burstEarlyExit && dodger.hitIsComing(gameState: gameState, current: .brake))
     }
 
     /// Ends the fire on `pill`. Near the edge of the pillbox's range, the tank
@@ -142,7 +140,7 @@ extension TravisBrain {
             if reason == burstReason {
                 // After a burst the tank turns less far: a sharper turn
                 // keeps it longer in the fire of the angry pillbox.
-                cease.dodgeAngle = TakeParameters.active.burstDodgeAngle
+                cease.dodgeAngle = Parameters.sorties.burstDodgeAngle
             }
             attack.phase = .ceasing(cease)
         } else if let safe = world.nearestSafeTile(from: tankTile) {
@@ -209,7 +207,7 @@ extension TravisBrain {
         // 3 tiles on land: deep water or a wall ahead turns the way out.
         // Slow ground, such as swamp, counts only with `fastWayOut` off: a
         // slow tank stays long in the fire.
-        let fastOnly = TakeParameters.active.fastWayOut > 0
+        let fastOnly = Parameters.sorties.fastWayOut
         func clearance(_ heading: Float) -> Int {
             var steps = 0
             for step in 1...6 {
@@ -231,7 +229,7 @@ extension TravisBrain {
         if world.tile(at: tilePosFromVec2f(gameState.tankposition)) == .roadTile {
             offsets.insert(0, at: 0)
         }
-        if TakeParameters.active.keepWayOut > 0, let held = cease.heading, clearance(held) >= 2 {
+        if Parameters.sorties.keepWayOut, let held = cease.heading, clearance(held) >= 2 {
             target = held
         } else {
             for offset in offsets {

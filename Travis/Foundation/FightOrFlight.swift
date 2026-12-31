@@ -112,9 +112,9 @@ struct FightOrFlight {
     }
 
     /// True when the enemy tank can take at least
-    /// `TakeParameters.breakOffHits` hits more than the tank.
+    /// `Parameters.fights.breakOffHits` hits more than the tank.
     var isLosing: Bool {
-        let margin = TakeParameters.active.breakOffHits
+        let margin = Parameters.fights.breakOffHits
         return margin > 0 && enemyHitsLeft - hitsLeft >= margin
     }
 

@@ -64,7 +64,7 @@ GENES = {
 }
 STYLES = ["standard", "fortifier", "thief", "hunter"]
 
-# The shipped values of the genes, from TakeParameters.initial.
+# The shipped values of the genes, from Travis/Foundation/Parameters.
 SHIPPED = {
     "minArmour": 35, "ceaseArmour": 15, "basesFirst": 3, "basesPerPill": 0.5, "ratioWithOpponents": 0,
     "holdCore": 0, "corePills": 2, "huntBuilders": 12, "huntCarriers": 14, "huntReach": 10,

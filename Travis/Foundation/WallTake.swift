@@ -127,7 +127,7 @@ extension WorldModel {
     }
 
     func isShellBlock(at pos: TilePos) -> Bool {
-        return isWall(at: pos) || (TakeParameters.active.forestLanes > 0 && isForestTile(at: pos))
+        return isWall(at: pos) || (Parameters.walls.forestLanes > 0 && isForestTile(at: pos))
             || pills.contains { $0.pos == pos && $0.ownership == .friendly && $0.armorLevel > 0 }
     }
 
@@ -216,7 +216,7 @@ extension WorldModel {
     /// `forestWallSpots` is on. A wall order on forest takes the trees, and a
     /// second order builds the wall on the grass.
     func canClearForWall(at pos: TilePos) -> Bool {
-        return TakeParameters.active.forestWallSpots > 0 && tile(at: pos) == .forestTile && base(at: pos) == nil
+        return Parameters.walls.forestWallSpots && tile(at: pos) == .forestTile && base(at: pos) == nil
     }
 
     /// Returns the land tile on the line from `pill` through `spot`, about
@@ -366,15 +366,15 @@ extension WorldModel {
 
     /// The most river tiles of a causeway to a wall: 20 with
     /// `bigWallPlans`, else 10.
-    private static var maxCausewayTiles: Int { TakeParameters.active.bigWallPlans > 0 ? 20 : 10 }
+    private static var maxCausewayTiles: Int { Parameters.walls.bigWallPlans ? 20 : 10 }
 
     /// The most other pillboxes that a wall plan walls off: 4 with
     /// `bigWallPlans`, else 2.
-    static var maxCoverPills: Int { TakeParameters.active.bigWallPlans > 0 ? 4 : 2 }
+    static var maxCoverPills: Int { Parameters.walls.bigWallPlans ? 4 : 2 }
 
     /// The most trees that a wall plan may need: 80 with `bigWallPlans`,
     /// which the tank gets in more than one trip, else what the tank holds.
-    static var maxPlanTrees: Int { TakeParameters.active.bigWallPlans > 0 ? 2 * kMaxTrees : kMaxTrees }
+    static var maxPlanTrees: Int { Parameters.walls.bigWallPlans ? 2 * kMaxTrees : kMaxTrees }
 
     /// Returns the trees that the builder needs for the parts of `take`
     /// that are not built yet: a road and a wall each cost 2.
@@ -483,7 +483,7 @@ extension WorldModel {
         var best: (take: WallTake, score: Float)?
         // With `forestLanes`, the tank's shells cut the forest on their way,
         // and the forest that they leave stops the shells of the pillbox.
-        let cutForest = TakeParameters.active.forestLanes > 0
+        let cutForest = Parameters.walls.forestLanes > 0
         let reach = Int(maxDistance.rounded(.up))
         for dy in -reach...reach {
             for dx in -reach...reach {
@@ -492,18 +492,18 @@ extension WorldModel {
                 // With `wallSpotsAllRound`, a spot on the far side of the
                 // pillbox counts too: the path there goes round its range.
                 guard d >= minDistance && d <= maxDistance,
-                      allRound || TakeParameters.active.wallSpotsAllRound > 0
+                      allRound || Parameters.walls.wallSpotsAllRound
                         || spot.floatDistance(to: near) <= pill.pos.floatDistance(to: near) + 2 else { continue }
                 // With `forestWallSpots`, the builder clears a forest spot.
                 let forestSpot = isForestTile(at: spot)
                 // With `riverSpots`, the builder lays a road bridge from the
                 // staging tile to a river spot.
-                let riverSpot = tile(at: spot) == .riverTile && TakeParameters.active.riverSpots > 0
+                let riverSpot = tile(at: spot) == .riverTile && Parameters.walls.riverSpots
                 // With `roadBehind`, the builder lays road on river tiles
                 // behind the spot.
-                let roadBehind = TakeParameters.active.roadBehind > 0
+                let roadBehind = Parameters.roads.roadBehind
                 guard !isWaterTile(at: spot) || riverSpot,
-                      !forestSpot || TakeParameters.active.forestWallSpots > 0 || cutForest || through != nil,
+                      !forestSpot || Parameters.walls.forestWallSpots || cutForest || through != nil,
                       movementCost(at: spot) != nil,
                       roadBehind ? hasRoomBehindWithRoads(spot, awayFrom: pill.pos) : hasRoomBehind(spot, awayFrom: pill.pos)
                 else { continue }
@@ -566,19 +566,19 @@ extension WorldModel {
                 var laneForest = 0
                 if cutForest, let window = aimWindow(at: pill.pos, from: centre, walls: Set(coverWalls + walls), cutForest: true) {
                     laneForest = forestTiles(from: centre, angle: window.centre, to: pill.pos).count
-                    guard Float(laneForest) <= TakeParameters.active.forestLanes else { continue }
+                    guard Float(laneForest) <= Parameters.walls.forestLanes else { continue }
                 }
                 let take = WallTake(spot: spot, coverWalls: coverWalls, walls: walls, staging: staging,
-                                    roads: (TakeParameters.active.laneRoads > 0 ? laneRoadTiles(from: staging, to: spot) : [])
+                                    roads: (Parameters.roads.laneRoads ? laneRoadTiles(from: staging, to: spot) : [])
                                         + retreatTiles(from: spot, awayFrom: pill.pos),
                                     causeway: causeway.sorted { $0.floatDistance(to: staging) < $1.floatDistance(to: staging) })
                 let treesLeft = treesLeft(for: take)
-                guard (TakeParameters.active.bigWallPlans > 0 ? treesLeft : take.trees) <= Self.maxPlanTrees else { continue }
+                guard (Parameters.walls.bigWallPlans ? treesLeft : take.trees) <= Self.maxPlanTrees else { continue }
                 // With `bigWallPlans`, the trees still to build count: a plan
                 // that uses walls already built is cheaper.
                 let score = Float(coverWalls.count) * 200 + Float(wallCount - walls.count) * 100
                     + Float(causeway.count) * 2 + spot.floatDistance(to: near) + (forestSpot ? 3 : 0) + Float(laneForest) * 2
-                    + (TakeParameters.active.bigWallPlans > 0 ? 0.25 * Float(treesLeft) : 0)
+                    + (Parameters.walls.bigWallPlans ? 0.25 * Float(treesLeft) : 0)
                 if best == nil || score < best!.score {
                     best = (take, score)
                 }

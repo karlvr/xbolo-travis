@@ -226,7 +226,7 @@ class SteeringController {
         // does not accelerate, so this applies also while it only turns. A
         // landing never brakes.
         if let corner = nextCorner(waypoints, from: segment, tankPos: tankPos),
-           precise || (TakeParameters.active.slowCornerBrake > 0 && hasSlowerGround(around: waypoints[corner.index])) {
+           precise || (Parameters.driving.slowCornerBrake && hasSlowerGround(around: waypoints[corner.index])) {
             // On slow terrain the tank turns more slowly, so it must be slower
             // for the same corner.
             let turnRate = min(world?.turnRate(at: tilePosFromVec2f(tankPos)) ?? kRoadTurnRate,
@@ -299,7 +299,7 @@ class SteeringController {
     /// tank must keep to the centre line.
     private func needsPrecision(_ waypoints: [TilePos], from segment: Int) -> Bool {
         guard let w = world else { return false }
-        let slowEdges = TakeParameters.active.slowEdgePrecision > 0
+        let slowEdges = Parameters.driving.slowEdgePrecision
         for i in segment...min(waypoints.count - 1, segment + 3) {
             let wp = waypoints[i]
             let speed = w.tankSpeed(on: wp)

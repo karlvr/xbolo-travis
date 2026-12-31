@@ -12,19 +12,19 @@ import BoloKit
 extension TravisBrain {
 
     /// Returns true when `base` changed hands
-    /// `TakeParameters.contestedChanges` times or more in the last minutes.
+    /// `Parameters.goals.contestedChanges` times or more in the last minutes.
     /// The tank leaves such a base alone, unless it holds no base.
     func isContested(_ base: BaseInfo) -> Bool {
-        let limit = TakeParameters.active.contestedChanges
+        let limit = Parameters.goals.contestedChanges
         guard limit > 0, base.ownership == .hostile, !world.friendlyBases.isEmpty else { return false }
         return Float(baseContests.recentChanges(of: base.number, at: gameTick)) >= limit
     }
 
     /// Returns the tiles that an enemy tank adds to the cost of a target at
-    /// `tile` (`TakeParameters.enemyClaimTiles`): an enemy tank that the
+    /// `tile` (`Parameters.goals.enemyClaimTiles`): an enemy tank that the
     /// player sees is near it, and nearer than the tank at `tankTile`.
     func enemyClaimCost(at tile: TilePos, from tankTile: TilePos) -> Float {
-        let weight = TakeParameters.active.enemyClaimTiles
+        let weight = Parameters.goals.enemyClaimTiles
         guard weight > 0 else { return 0 }
         let own = tile.floatDistance(to: tankTile)
         return world.enemyTanks.contains {

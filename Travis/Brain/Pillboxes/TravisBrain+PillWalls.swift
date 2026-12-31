@@ -27,13 +27,12 @@ extension TravisBrain {
 
     /// Returns the walls to build for an attack on `pill`: `wallTakeWalls`,
     /// or for a damaged pillbox the fewest walls with which one sortie kills
-    /// it once it cools to `TakeParameters.fewerWallsInterval`. Each wall
+    /// it once it cools to `Parameters.walls.fewerWallsInterval`. Each wall
     /// costs the builder a trip, and a cooler pillbox gives more hits.
     func wallCount(for pill: PillInfo) -> Int {
-        let params = TakeParameters.active
-        guard params.fewerWalls > 0, wallTakeWalls > 1 else { return wallTakeWalls }
+        guard Parameters.walls.fewerWalls, wallTakeWalls > 1 else { return wallTakeWalls }
         for walls in 1..<wallTakeWalls
-        where walledSortieHits(interval: params.fewerWallsInterval, walls: walls) >= pill.armorLevel {
+        where walledSortieHits(interval: Parameters.walls.fewerWallsInterval, walls: walls) >= pill.armorLevel {
             return walls
         }
         return wallTakeWalls
@@ -50,7 +49,7 @@ extension TravisBrain {
     /// for a wall.
     func wantsWallTake(pill: PillInfo, gameState: GSRobotGameState, ignoringTrees: Bool = false) -> Bool {
         return gameState.builderstate != 0 && (ignoringTrees || gameState.tanktrees >= Int32(2 * wallTakeWalls))
-            && (TakeParameters.active.alwaysWalls > 0
+            && (Parameters.walls.alwaysWalls
                 || pill.armorLevel > expectedSortieHits(interval: pillHeat.fireInterval(of: pill.number)))
     }
 
@@ -62,7 +61,7 @@ extension TravisBrain {
     /// within `hardlinerEnemyDistance` tiles. The walls come after the first
     /// sortie, while the pillbox cools (see `canWallWhileCooling`).
     func opensWithoutWalls(_ attack: PillAttack, pill: PillInfo) -> Bool {
-        guard TakeParameters.active.hardlinerFirst > 0, attack.returns == 0, attack.take == nil,
+        guard Parameters.walls.hardlinerFirst, attack.returns == 0, attack.take == nil,
               pill.armorLevel >= 15, pill.owner < 0 else { return false }
         return !world.enemyTanks.contains {
             tilePosFromVec2f($0.position).floatDistance(to: pill.pos) <= hardlinerEnemyDistance
@@ -70,19 +69,19 @@ extension TravisBrain {
     }
 
     /// Returns true when the tank attacks the live pillbox `pill` only with
-    /// the trees for walls (`TakeParameters.wallTreesRequired`): another
+    /// the trees for walls (`Parameters.walls.wallTreesRequired`): another
     /// player owns it and can repair it, and half a sortie does not finish it.
     func requiresWallTrees(for pill: PillInfo) -> Bool {
-        TakeParameters.active.wallTreesRequired > 0 && pill.owner >= 0 && !deathRefuel.isActive
+        Parameters.walls.wallTreesRequired && pill.owner >= 0 && !deathRefuel.isActive
             && 2 * pill.armorLevel > expectedSortieHits(interval: pillHeat.fireInterval(of: pill.number))
     }
 
     /// Returns true when the walls of `take` stop few enough shells that the
-    /// tank leaves now (`TakeParameters.exitAtWalls`), and the pillbox has
+    /// tank leaves now (`Parameters.walls.exitAtWalls`), and the pillbox has
     /// more armour than a few more hits take.
     func wallsAreSpent(_ take: WallTake, pill: PillInfo) -> Bool {
-        let rule = TakeParameters.active.exitAtWalls
-        guard rule > 0, pill.armorLevel > 3 || TakeParameters.active.dodgeExit > 0 else { return false }
+        let rule = Parameters.walls.exitAtWalls
+        guard rule > 0, pill.armorLevel > 3 || Parameters.sorties.dodgeExit else { return false }
         let standing = take.walls.filter { world.isShellBlock(at: $0) }
         if standing.isEmpty { return true }
         return rule < 2 && standing.count == 1 && world.tile(at: standing[0]) != .wallTile
@@ -91,7 +90,7 @@ extension TravisBrain {
 
     /// Returns true when each way out of the range of `pill` from the firing
     /// spot `spot` crosses slow ground or water, and
-    /// `TakeParameters.slowExitWalls` is on. The tank leaves straight away
+    /// `Parameters.walls.slowExitWalls` is on. The tank leaves straight away
     /// from the pillbox or at up to `burstDodgeAngle` degrees to the side, and
     /// a slow tank stays in the fire of the pillbox.
     /// Returns true when a tank that leaves `spot` straight away from `pill`
@@ -121,9 +120,9 @@ extension TravisBrain {
     }
 
     func hasSlowWayOut(from spot: TilePos, pill: PillInfo) -> Bool {
-        guard TakeParameters.active.slowExitWalls > 0 else { return false }
+        guard Parameters.walls.slowExitWalls else { return false }
         let away = angleTo(from: pill.pos.vec2f, to: spot.vec2f)
-        let dodge = TakeParameters.active.burstDodgeAngle
+        let dodge = Parameters.sorties.burstDodgeAngle
         func isFast(_ heading: Float) -> Bool {
             var step: Float = 0.5
             while step <= WorldModel.pillRange + 1.5 {
@@ -146,21 +145,21 @@ extension TravisBrain {
     /// true when the tank waits.
     func paveSpot(_ spot: TilePos, pill: PillInfo, cmd: GSRobotCommandState, gameState: GSRobotGameState,
                   tankTile: TilePos) -> Bool {
-        guard TakeParameters.active.paveSpots > 0,
+        guard Parameters.roads.paveSpots,
               tankTile.floatDistance(to: pill.pos) > WorldModel.pillRange + 0.5 else { return false }
         // With `roadBehind`, the slow and river tiles behind the spot get
         // road too, so that the tank backs away fast and does not drown.
-        let behind = (TakeParameters.active.roadBehind > 0
+        let behind = (Parameters.roads.roadBehind
             ? world.tilesBehindSpot(spot, awayFrom: pill.pos).filter { world.isSlowRoadSite($0) || world.tile(at: $0) == .riverTile }
             : []) + world.retreatTiles(from: spot, awayFrom: pill.pos)
         // With `paveLane`, the slow and river tiles of the path in the range
         // of the pillbox get road too: the tank drives them in and out.
-        let lane = TakeParameters.active.paveLane > 0
+        let lane = Parameters.roads.paveLane
             ? (route.path?.waypoints ?? []).filter { $0 != spot && $0.floatDistance(to: pill.pos) <= WorldModel.pillRange + 1 }
             : []
         let spotTiles = (Array(Set(behind)) + [spot]).filter { tile in
-            let forest = TakeParameters.active.forestSpots > 0 && tile == spot && world.isForestTile(at: tile)
-            let river = TakeParameters.active.riverSpots > 0 && world.tile(at: tile) == .riverTile
+            let forest = Parameters.walls.forestSpots && tile == spot && world.isForestTile(at: tile)
+            let river = Parameters.walls.riverSpots && world.tile(at: tile) == .riverTile
             return (world.isSlowRoadSite(tile) || forest || river) && tankTile.floatDistance(to: tile) <= builderReach
         }
         let laneTiles = lane.filter { tile in
@@ -230,19 +229,18 @@ extension TravisBrain {
         // A sortie behind rebuilt walls waits out of range for the pillbox
         // to cool, so that its walls stop shells for more of the hits that
         // it needs.
-        let params = TakeParameters.active
         let interval = pillHeat.fireInterval(of: pill.number)
-        let cooling = params.walledRetry > 0 && interval < pillRetryCalmInterval
+        let cooling = Parameters.walls.walledRetry && interval < pillRetryCalmInterval
             && walledSortieHits(interval: interval, walls: take.walls.count) < pill.armorLevel
         let buildTimeout = wallBuildTimeout + laneRoadTimeout * (take.roads.count + take.causeway.count)
         // A builder still out on a wall gets twice the time: the walk can
         // be long, and a tank that leaves it behind attacks without the wall.
-        let builderOut = TakeParameters.active.waitForWallBuilder > 0 && gameState.builderstate == 2
+        let builderOut = Parameters.walls.waitForWallBuilder && gameState.builderstate == 2
         let limit = progress.missing.isEmpty && cooling ? pillCoolingTimeout : buildTimeout * (builderOut ? 2 : 1)
         let timedOut = tickCount - startTick > limit
         // With `bigWallPlans`, a tank out of trees gets more and comes back
         // to build the rest: the walls already progress.built stay.
-        if outOfTrees, !progress.missing.isEmpty, !timedOut, TakeParameters.active.bigWallPlans > 0,
+        if outOfTrees, !progress.missing.isEmpty, !timedOut, Parameters.walls.bigWallPlans,
            startTreeTrip(needed: Int32(min(treesToBuild(take), kMaxTrees)), resumesPillAttack: true,
                          toward: pill.pos, gameState: gameState, tankTile: tankTile) {
             NSLog("[Brain] Trees for the rest of the walls of pillbox %d: %d of %d progress.built", pill.number, progress.built,
@@ -287,7 +285,7 @@ extension TravisBrain {
         // spot. With `nearStaging`, the tank moves up to the out-of-range
         // tile nearest to the next job, so that the builder walks less: a
         // causeway turns river into road as it grows.
-        if TakeParameters.active.nearStaging > 0, gameState.builderstate == 1, let next,
+        if Parameters.walls.nearStaging, gameState.builderstate == 1, let next,
            let nearer = world.workStagingTile(for: pill.pos, work: next, current: take.staging) {
             NSLog("[Brain] Waiting nearer to the work at (%d, %d) for pillbox %d: (%d, %d)", next.x, next.y, pill.number,
                   nearer.x, nearer.y)
@@ -365,7 +363,7 @@ extension TravisBrain {
         // The plan checked the walk from the staging tile, and the tank
         // stops up to a tile from it: from the staging tile itself the
         // builder may reach the wall.
-        if TakeParameters.active.bridgeToWalls > 0, tankTile != staging,
+        if Parameters.walls.bridgeToWalls, tankTile != staging,
            world.builderCanWalk(from: staging.vec2f, to: wall) {
             applySteeringToCmd(steering.steerToward(target: staging.vec2f, gameState: gameState, stopAtTarget: true),
                                cmd: cmd)
@@ -373,7 +371,7 @@ extension TravisBrain {
         }
         // A bridge from the tile where the tank stands may reach the
         // wall.
-        if TakeParameters.active.bridgeToWalls > 0,
+        if Parameters.walls.bridgeToWalls,
            let bridge = world.causewayTiles(from: take.spot, to: wall, staging: tankTile), !bridge.isEmpty,
            bridge.contains(where: { !take.causeway.contains($0) }),
            hasTrees(Int32(2 * (bridge.count + progress.missingWalls.count)), for: .causeway, gameState: gameState) {
@@ -387,7 +385,7 @@ extension TravisBrain {
         let bridge = world.causewayTiles(from: take.spot, to: wall, staging: tankTile)
         // Without the trees for the bridge, the tank gets them and comes
         // back to the attack.
-        if TakeParameters.active.bridgeToWalls > 0, let bridge, !bridge.isEmpty,
+        if Parameters.walls.bridgeToWalls, let bridge, !bridge.isEmpty,
            startTreeTrip(needed: min(Int32(kMaxTrees), Int32(2 * (bridge.count + progress.missingWalls.count))),
                          resumesPillAttack: true, toward: pill.pos, gameState: gameState, tankTile: tankTile) {
             NSLog("[Brain] Trees for a bridge of %d tiles to the wall at (%d, %d)", bridge.count, wall.x, wall.y)

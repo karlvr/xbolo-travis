@@ -46,7 +46,7 @@ The brain has two layers:
 | `ChaseWatch.swift` | Measures how often each enemy tank hits the tank while it chases. It finds the source of each hit on the tank from the shell that ends its flight at the tank and the fall of the armour by 5: an enemy tank in gun range on the line of the shell, a hostile pillbox in its range, or no visible source. For each enemy tank it keeps the hits for each second of chase, from a prior rate with a small weight. A chase is the time in which an enemy tank hunts the tank and the tank does not fight back. |
 | `FightController.swift` | The interface between the decision to fight and the control of the tank in the fight: the visible state of one tick (`FightSituation`, with `OwnTank`), the keys to press (`FightAction`) and the protocol `FightController`. |
 | `ClassicalFightController.swift` | The fight controller of rules: it aims where a shell meets the enemy tank, keeps the distance, sets the gun range, fires and dodges shells. It also gives the rules for aim and fire to states outside a fight. |
-| `TakeParameters.swift` | The choices of a pillbox take as one value: the walls, the firing distance, when a sortie ends and how the tank leaves. A robot built with `FIGHT_TUNING` can read changes to them from a JSON file. |
+| `Parameters/` | The values that shape how the brain plays, in one group for each activity (`Parameters.walls`, `Parameters.trees` and others). Each value is declared once, with its default: `@Parameter` for the shipped play, `@Experiment` for a rule that is off. A robot built with `FIGHT_TUNING` can read other values from a JSON file. |
 | `FightParameters.swift` | The constants of the classical fight controller as one value, with a name for each constant. A robot built with the compilation condition `FIGHT_TUNING` can read changes to them from a JSON file. The normal build does not read the file. |
 | `NeuralFightController.swift` | A fight controller that a small network drives (`FightNetwork`: one hidden layer of `tanh` units). The network reads what the player sees of the fight and the keys that the classical controller chooses (`FightFeatures`), and adds a score to each option of the turn, the drive, the gun range and the shot (`FightChoice`). The choice of the classical controller adds 1 to the score of its options, so a network whose outputs are all 0 fights like the classical controller. Only a tuning build loads a network, from the JSON file that `XBFIGHTNET` names. |
 | `FightOrFlight.swift` | Weighs a retreat against a fight for a tank with an enemy tank near: the armour at which the tank retreats now, and the advice to carry on, retreat or fight. |
@@ -381,8 +381,8 @@ no enemy tank within 20 tiles and the live pillbox calm, the builder walls
 the live pillbox off on its line of fire to the dead one, and the tank
 drives in along that line behind the wall (`shieldedPickup`). This keeps
 the live pillbox calm for its own take. With an enemy tank near, the tank
-grabs the dead pillbox at once. `TakeParameters` holds these choices, and a robot built
-with `FIGHT_TUNING` reads changes to them from a JSON file.
+grabs the dead pillbox at once. `Parameters.pickup` and
+`Parameters.sorties` hold these choices.
 
 ### Death as a refuel
 

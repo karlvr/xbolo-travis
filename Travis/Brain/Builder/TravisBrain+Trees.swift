@@ -69,7 +69,7 @@ extension TravisBrain {
         let pills = stocks.pills * pillTrees
         // With `wallTreeStock`, the trees for the walls of the next attack
         // stay in stock while hostile pillboxes are left.
-        let nextAttack = TakeParameters.active.wallTreeStock > 0 && world.pills.contains { $0.ownership == .hostile }
+        let nextAttack = Parameters.walls.wallTreeStock && world.pills.contains { $0.ownership == .hostile }
         let walls = pillAttackNeedsWalls || nextAttack ? Int32(wallTakeWalls) * wallTrees : 0
         let boat = needsBoatTrees ? boatTrees : 0
         return min(Int32(kMaxTrees), pills + walls + boat + treeReserve)
@@ -85,7 +85,7 @@ extension TravisBrain {
     /// The distance in tiles within which a trip for trees looks for forest.
     var treeTripReach: Int { 20 }
     /// The highest path cost of a trip to a forest tile.
-    var treeTripMaxCost: Float { TakeParameters.active.treeTripMaxCost }
+    var treeTripMaxCost: Float { Parameters.trees.treeTripMaxCost }
     /// The distance in tiles from the target of the tank within which
     /// forest is on the way to the target.
     var treeStopReach: Int { 14 }
@@ -114,7 +114,7 @@ extension TravisBrain {
     var treeTripRetrySteps: Int { 1500 }
     /// The number of forest tiles that the brain plans a path to when a trip
     /// starts.
-    var treeTripCandidates: Int { Int(TakeParameters.active.treeTripCandidates) }
+    var treeTripCandidates: Int { Int(Parameters.trees.treeTripCandidates) }
     /// The distance in tiles from a forest tile within which a path costs
     /// less, while the tank has fewer trees than `treeBudget`. The
     /// builder reaches forest within `passingTreeReach`.
@@ -124,12 +124,12 @@ extension TravisBrain {
 
     /// Returns true when the paths of the current state may lead past
     /// forest: the tank has fewer trees than `passingTreeTarget`, the game
-    /// has no opponents or `TakeParameters.pastTreesWithOpponents` is above
+    /// has no opponents or `Parameters.trees.pastTreesWithOpponents` is above
     /// 0, and the state is not a race for a base, a retreat, an
     /// escape or a fight.
     var routesPastTrees: Bool {
         guard stocks.trees < passingTreeTarget,
-              !world.hasOpponents || TakeParameters.active.pastTreesWithOpponents > 0 else { return false }
+              !world.hasOpponents || Parameters.trees.pastTreesWithOpponents else { return false }
         switch state {
         case .exploring:
             return true
@@ -196,13 +196,13 @@ extension TravisBrain {
     }
 
     /// Starts a trip for trees when the tank has fewer than
-    /// `TakeParameters.treeRefill` trees, as it would refuel when it is low,
+    /// `Parameters.trees.treeRefill` trees, as it would refuel when it is low,
     /// in games with opponents too. The trip goes only to near forest
     /// (`treeTripMaxCost`) and fills the tank to `treeBudget`. Returns true
     /// when the trip started. Trees build the walls, roads and pillboxes
     /// that every other goal uses.
     func startTreeRefill(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        let below = TakeParameters.active.treeRefill
+        let below = Parameters.trees.treeRefill
         guard below > 0, Float(gameState.tanktrees) < below, gameState.tankshells > Int32(kLowShellsThreshold)
         else { return false }
         return startTreeTrip(needed: treeBudget, resumesPillAttack: false, gameState: gameState, tankTile: tankTile)
@@ -228,7 +228,7 @@ extension TravisBrain {
             .map { (tile: $0, maxCost: treeTripMaxCost) }
         let farCandidates = isIdle ? distantForest(from: tankTile).map { (tile: $0, maxCost: idleTreeTripMaxCost) } : []
         var stopCandidates: [(tile: TilePos, maxCost: Float)] = []
-        if let target, TakeParameters.active.treeStops > 0 {
+        if let target, Parameters.trees.treeStops {
             // A tile of grass costs 4/3 in a path.
             let drive = target.floatDistance(to: tankTile) * 4 / 3
             stopCandidates = world.forestTiles(near: target, within: treeStopReach)
@@ -280,7 +280,7 @@ extension TravisBrain {
         }
         // On the way, the tank may cross the range of a pillbox. It does not
         // stop there to wait for its builder.
-        let crosses = TakeParameters.active.treeTripCrossing > 0 && gameState.tankarmor > treeTripMinArmour
+        let crosses = Parameters.trees.treeTripCrossing && gameState.tankarmor > treeTripMinArmour
             && distance(trip.forest.vec2f, gameState.tankposition) > treeTripStopDistance
         guard gameState.tanktrees < trip.wantedTrees, tickCount - trip.startTick <= treeTripTimeout,
               gameState.builderstate != 0, crosses || world.pillsThreatening(tankTile).isEmpty else {

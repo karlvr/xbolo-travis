@@ -42,7 +42,7 @@ extension TravisBrain {
     var spikeRetrySteps: Int { 9000 }
 
     /// Returns a spike for a carried pillbox, or nil when there is none: the
-    /// spike rule is on (`TakeParameters.spikePills`), an enemy is in the
+    /// spike rule is on (`Parameters.goals.spikePills`), an enemy is in the
     /// game, a friendly pillbox already covers a friendly base, the tank
     /// carries a pillbox and the trees for it, and its builder is in the
     /// tank. The target is a fort: a live enemy pillbox that covers an enemy
@@ -84,7 +84,7 @@ extension TravisBrain {
     /// friendly pillbox already covers a friendly base. A carried pillbox is
     /// then spare, and the tank keeps one for a spike on an enemy fort.
     var keepsSpikePill: Bool {
-        TakeParameters.active.spikePills > 0 && world.hasOpponents && !isSecuringHome && !defendedBases.isEmpty
+        Parameters.goals.spikePills && world.hasOpponents && !isSecuringHome && !defendedBases.isEmpty
     }
 
     /// The furthest that the builder walks from the tank to a spike tile, in

@@ -152,7 +152,7 @@ extension TravisBrain {
             NSLog("[Brain] Builder: mine at (%d, %d) next to an enemy base", tile.x, tile.y)
             noteEnemyBaseMine(at: tile)
             send(.BUILDERMINE, to: tile, cmd: cmd)
-        } else if collectsTrees || TakeParameters.active.deforestLulls > 0, !goesOnWater(gameState: gameState, tankTile: tankTile),
+        } else if collectsTrees || Parameters.trees.deforestLulls, !goesOnWater(gameState: gameState, tankTile: tankTile),
                   !pathEntersPillRange(tankTile: tankTile, within: builderTripLookAhead),
                   startForestWar(cmd: cmd, gameState: gameState, tankTile: tankTile) {
             // The builder cuts or mines the forest of the enemy.
@@ -184,13 +184,13 @@ extension TravisBrain {
     }
 
     /// Returns the forest that the builder harvests while the tank drives, or
-    /// nil when there is none. With `TakeParameters.aheadTreeReach` and a
+    /// nil when there is none. With `Parameters.trees.aheadTreeReach` and a
     /// path, it is the forest of the timed harvest (`aheadHarvestForest`),
     /// with the tiles to spare. Otherwise it is the nearest forest within
     /// `passingTreeReach` that the builder may cut and is safe on, without a
     /// time.
     func passingHarvestForest(gameState: GSRobotGameState, tankTile: TilePos) -> (tile: TilePos, spare: Float?)? {
-        if TakeParameters.active.aheadTreeReach > 0, route.path?.waypoints.isEmpty == false {
+        if Parameters.trees.aheadTreeReach > 0, route.path?.waypoints.isEmpty == false {
             return aheadHarvestForest(gameState: gameState, tankTile: tankTile).map { ($0.tile, $0.spare) }
         }
         guard let forest = world.nearestForest(to: tankTile, within: Int(passingTreeReach.rounded(.up))),
@@ -211,7 +211,7 @@ extension TravisBrain {
     /// builder lays at most `routeMines` such mines in a game with other
     /// players.
     func routeMineSpot(gameState: GSRobotGameState) -> TilePos? {
-        let limit = Int(TakeParameters.active.routeMines)
+        let limit = Int(Parameters.forts.routeMines)
         guard limit > 0, mineWork.onRoutes.count < limit, world.hasOpponents, gameState.tankmines > 0,
               !enemyTraffic.isEmpty else { return nil }
         let position = gameState.tankposition
@@ -237,11 +237,11 @@ extension TravisBrain {
     /// True when the builder gets trees on the way while the path ahead
     /// enters the range of a pillbox (`treesNearRange`). The tank stops at the
     /// edge of the range until the builder is back.
-    var treesNearRange: Bool { TakeParameters.active.treesNearRange > 0 }
+    var treesNearRange: Bool { Parameters.trees.treesNearRange }
 
     var collectsTrees: Bool {
         if isDrivingState { return true }
-        guard TakeParameters.active.treesInAttacks > 0, state == .attackingPill, let attack = pillAttack,
+        guard Parameters.trees.treesInAttacks, state == .attackingPill, let attack = pillAttack,
               case .approaching = attack.phase else { return false }
         return attack.take == nil
     }
@@ -249,7 +249,7 @@ extension TravisBrain {
     /// True when the tank waits out of the range of a pillbox for it to cool.
     var isCoolingPill: Bool {
         guard state == .attackingPill, let attack = pillAttack, case .cooling = attack.phase else { return false }
-        return TakeParameters.active.coolingWork > 0
+        return Parameters.sorties.coolingWork
     }
 
     /// Sends the builder for trees from the forest within `builderReach`
@@ -320,11 +320,11 @@ extension TravisBrain {
         } else if let mine = fortMineSpot(around: base, gameState: gameState) {
             NSLog("[Brain] Builder: mine at (%d, %d) round the base at (%d, %d)", mine.x, mine.y, base.pos.x, base.pos.y)
             send(.BUILDERMINE, to: mine, cmd: cmd)
-        } else if TakeParameters.active.deforestLulls > 0,
+        } else if Parameters.trees.deforestLulls,
                   startForestWar(cmd: cmd, gameState: gameState, tankTile: tankTile) {
             // The builder cuts or mines the forest of the enemy while the tank waits.
         } else if gameState.tanktrees < baseTreeTarget,
-                  let forest = TakeParameters.active.baseForestTiles > 0
+                  let forest = Parameters.trees.baseForestTiles > 0
                     ? baseHarvestForest(tankTile: tankTile, gameState: gameState)
                     : roadSpot(from: position, forestOnly: true) ?? world.nearestForest(to: tankTile, within: Int(builderReach)),
                   builderIsSafe(at: forest) {
@@ -341,16 +341,16 @@ extension TravisBrain {
     /// Returns a tile near the friendly `base` for a mine, or nil when the
     /// builder lays no mine there. Mines go round a base that friendly
     /// pillboxes cover, while other players are in the game, up to
-    /// `TakeParameters.fortMines`. The tiles that an attacker of those
+    /// `Parameters.forts.fortMines`. The tiles that an attacker of those
     /// pillboxes uses come first: the firing ring of each pillbox, where a
     /// tank stops to shoot, and the tiles near it, where a builder builds
     /// walls. An enemy builder that builds a wall or a road on a mine dies. Then come forest
-    /// tiles, with `TakeParameters.forestMines`, and road tiles near the base: enemy
+    /// tiles, with `Parameters.forts.forestMines`, and road tiles near the base: enemy
     /// tanks drive on roads. A tile that the
     /// tank drove onto stays free, so that the tank keeps its own ways in and
     /// out.
     func fortMineSpot(around base: BaseInfo, gameState: GSRobotGameState) -> TilePos? {
-        let limit = Int(TakeParameters.active.fortMines)
+        let limit = Int(Parameters.forts.fortMines)
         let guards = world.pills.filter { $0.ownership == .friendly && $0.armorLevel > 0
             && $0.pos.floatDistance(to: base.pos) <= WorldModel.pillRange }
         guard limit > 0, world.hasOpponents, gameState.tankmines >= Int32(kMaxMines / 2), gameState.builderstate == 1,
@@ -367,7 +367,7 @@ extension TravisBrain {
                 let kind = world.tile(at: tile)
                 if BuilderHazards.isMined(kind) { mined += 1; continue }
                 // Forest near the fort is where enemy builders get trees.
-                let forest = kind == .forestTile && TakeParameters.active.forestMines > 0
+                let forest = kind == .forestTile && Parameters.forts.forestMines
                 guard forest || [.roadTile, .grassTile, .swampTile, .rubbleTile, .craterTile].contains(kind),
                       world.base(at: tile) == nil, !world.pills.contains(where: { $0.pos == tile }),
                       traffic.count(at: tile) == 0, !groundWork.failedRoads.contains(tile), !fortWork.moat.mined.contains(tile) else { continue }
@@ -658,7 +658,7 @@ extension TravisBrain {
             && builderDistance > 1.5 && !shouldRetreat(gameState: gameState)
         // An enemy tank can shoot a builder that walks across the map: the
         // tank meets it, unless a pillbox fires at the tank.
-        let landed = builderWatch.landed && builderDistance > 1.5 && TakeParameters.active.fetchLandedBuilder > 0
+        let landed = builderWatch.landed && builderDistance > 1.5 && Parameters.builder.fetchLandedBuilder
             && world.pillsThreatening(tankTile).isEmpty && state != .attackingPill
         guard blocked || idle || landed else { return }
         // One drive to meet a landed builder: a failed one does not repeat.
@@ -724,12 +724,12 @@ extension TravisBrain {
     /// Sends the builder to `tile` with `command`.
     /// Sends the builder to cut forest that the enemy uses (`deforestSpot`),
     /// or else to lay a mine that denies the enemy (`denyMineSpot`). With
-    /// `TakeParameters.deforestLulls`, it does so only in a lull
+    /// `Parameters.trees.deforestLulls`, it does so only in a lull
     /// (`isInLull`), and on a refuel only when the builder is back before
     /// the refuel ends (`fitsInLull`). Returns true when the builder goes
     /// out.
     func startForestWar(cmd: GSRobotCommandState, gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
-        if TakeParameters.active.deforestLulls > 0, !isInLull(gameState) { return false }
+        if Parameters.trees.deforestLulls, !isInLull(gameState) { return false }
         if let cut = deforestSpot(gameState: gameState, tankTile: tankTile), fitsInLull(to: cut.tile, gameState: gameState) {
             NSLog("[Brain] Builder: cut the forest at (%d, %d) near (%d, %d), %d trees, %@", cut.tile.x, cut.tile.y,
                   cut.near.x, cut.near.y, gameState.tanktrees, "\(state)")
@@ -751,7 +751,7 @@ extension TravisBrain {
     private func send(_ command: GSBuilderOperation, to tile: TilePos, cmd: GSRobotCommandState) {
         cmd.buildercommand = command
         lastBuilderJobName = builderJobName(command)
-        if TakeParameters.active.deforestTiles > 0 { forestWar.ownWork.insert(tile) }
+        if Parameters.trees.deforestTiles > 0 { forestWar.ownWork.insert(tile) }
         cmd.builderx = Int32(tile.x)
         cmd.buildery = Int32(tile.y)
     }
@@ -833,12 +833,12 @@ extension TravisBrain {
     /// Returns the tile where the builder puts a carried pillbox down at once
     /// because the tank will likely die, or nil when it will not. A pillbox
     /// that stands stays ours, and one that the tank drops goes to the first
-    /// tank that comes. The tank has at most `TakeParameters.urgentPlaceArmour`
+    /// tank that comes. The tank has at most `Parameters.pickup.urgentPlaceArmour`
     /// armour, and an enemy tank is near. Any free
     /// tile next to the tank out of the range of hostile pillboxes does, and
     /// the nearest is the best.
     func urgentPillSpot(gameState: GSRobotGameState, tankTile: TilePos) -> TilePos? {
-        guard Float(gameState.tankarmor) <= TakeParameters.active.urgentPlaceArmour,
+        guard Float(gameState.tankarmor) <= Parameters.pickup.urgentPlaceArmour,
               gameState.tankpillcount > 0, gameState.tankhasboat == 0 else { return nil }
         let tank = gameState.tankposition
         // Only an enemy tank takes a pillbox that the tank drops. A pillbox

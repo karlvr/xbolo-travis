@@ -58,14 +58,14 @@ extension TravisBrain {
     }
 
     /// Returns the planner for the stocks of the tank now. With
-    /// `TakeParameters.fillToMax` the tank counts as full only at the
+    /// `Parameters.refuel.fillToMax` the tank counts as full only at the
     /// maximum armour and shells, unless it is in a hurry
     /// (`isInRefuelHurry`).
     func refuelPlanner() -> RefuelPlanner {
         var planner = RefuelPlanner(
             tank: StockAmounts(armour: Float(stocks.armour), shells: Float(stocks.shells), mines: Float(stocks.mines)),
             retreatArmour: Float(world.risk.retreatArmour))
-        if TakeParameters.active.fillToMax > 0, !isInRefuelHurry {
+        if Parameters.refuel.fillToMax, !isInRefuelHurry {
             planner.full = Float(kMaxShells)
         }
         return planner
@@ -106,14 +106,14 @@ extension TravisBrain {
         // With `safeBaseBonus`, a tank that needs a safe refuel while an
         // enemy tank is near counts a defended base as that much nearer: its
         // pillboxes fire on the enemy tank that follows.
-        let enemyNear = needsSafeRefuel && TakeParameters.active.safeBaseBonus > 0
+        let enemyNear = needsSafeRefuel && Parameters.refuel.safeBaseBonus > 0
             && world.enemyTanks.contains { tilePosFromVec2f($0.position).floatDistance(to: tankTile) <= enemyBaseChoiceDistance }
         return world.refuelCandidates(excluding: excluding).map { candidate in
             let tiles = candidate.base.pos.floatDistance(to: tankTile)
                 + (candidate.onFireLine ? WorldModel.fireLineBaseDetour : 0)
             let arrival = gameTick &+ Int32(tiles * RefuelPlanner.ticksPerTile)
             let reserve = savesReserve && isDefended(candidate.base) ? reserveBaseTiles
-                : (enemyNear && isDefended(candidate.base) ? -TakeParameters.active.safeBaseBonus : 0)
+                : (enemyNear && isDefended(candidate.base) ? -Parameters.refuel.safeBaseBonus : 0)
             let cost = planner.cost(tilesAway: tiles, stocks: stocksOf(candidate.base, at: arrival))
                 + (enemyDetourTiles(to: candidate.base.pos, from: tankTile) + reserve - forestBaseBonus(candidate.base))
                     * RefuelPlanner.ticksPerTile
@@ -123,7 +123,7 @@ extension TravisBrain {
 
     /// The extra distance in tiles that a defended base costs in the choice
     /// of a base to refuel at, while the tank does not need a safe refuel.
-    var reserveBaseTiles: Float { TakeParameters.active.reserveBaseTiles }
+    var reserveBaseTiles: Float { Parameters.refuel.reserveBaseTiles }
     /// The armour at or below which the tank refuels where it is safest.
     var safeRefuelArmour: Int32 { 15 }
 
@@ -205,7 +205,7 @@ extension TravisBrain {
         }
         // With `leaveDrainedBases`, a base that has nothing more to give
         // keeps the tank only when no other base can give.
-        if TakeParameters.active.leaveDrainedBases > 0, !canGive(base),
+        if Parameters.refuel.leaveDrainedBases, !canGive(base),
            let other = givingRefuelBase(near: tankTile, excluding: [base.number]) {
             return .moveTo(other)
         }
@@ -219,14 +219,14 @@ extension TravisBrain {
 
     /// Returns a base that is better than `base` for a tank on its way to
     /// `base`, or nil. A base is better when its refuel cost is lower by
-    /// `refuelSwitchMargin`. With `TakeParameters.leaveDrainedBases`, only a
+    /// `refuelSwitchMargin`. With `Parameters.refuel.leaveDrainedBases`, only a
     /// base that can give (`canGive`) is better. While the tank refuels for a
     /// pillbox attack, a base that does not ready it (`readies`) is not better
     /// than one that does. The tank learns the stocks of a base when it
     /// comes within 8 tiles, so a base that the tank passes can turn out to
     /// have more or less than the estimate.
     func betterBase(than base: BaseInfo, near tankTile: TilePos) -> BaseInfo? {
-        let leavesDrained = TakeParameters.active.leaveDrainedBases > 0
+        let leavesDrained = Parameters.refuel.leaveDrainedBases
         let ranking = rankedRefuelBases(near: tankTile)
         guard let current = ranking.first(where: { $0.base.number == base.number }),
               let best = ranking.first(where: { !leavesDrained || $0.base.number == base.number || canGive($0.base) }),

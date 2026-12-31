@@ -46,7 +46,7 @@ extension TravisBrain {
     var shelterTimeout: Int { 2500 }
 
     /// The trees that the walls of a shelter cost.
-    private var shelterTrees: Int32 { wallTrees * Int32(TakeParameters.active.shelterWalls) }
+    private var shelterTrees: Int32 { wallTrees * Int32(Parameters.refuel.shelterWalls) }
 
     /// True while a weak tank gets the trees for a shelter. It does not
     /// retreat then, unless an enemy tank is near.
@@ -59,7 +59,7 @@ extension TravisBrain {
     /// the tank has no builder, when an enemy tank is near, or when no base
     /// fits.
     func planShelter(near tankTile: TilePos) -> ShelterPlan? {
-        let count = Int(TakeParameters.active.shelterWalls)
+        let count = Int(Parameters.refuel.shelterWalls)
         guard count > 0, builderWatch.lastState == 1,
               fightOrFlight.threat == nil else { return nil }
         let bases = world.friendlyBases.filter { base in
@@ -98,7 +98,7 @@ extension TravisBrain {
     /// Returns true when a weak tank gets too little at each safe base: none
     /// can give it `shelterBaseStock` armour and shells, or what it lacks.
     func needsShelter(tankTile: TilePos) -> Bool {
-        guard TakeParameters.active.shelterWalls > 0 else { return false }
+        guard Parameters.refuel.shelterWalls > 0 else { return false }
         let needs = refuelPlanner().needs
         return !rankedRefuelBases(near: tankTile).contains { ranked in
             let given = stocksOf(ranked.base, at: gameTick).given(to: needs)
@@ -112,7 +112,7 @@ extension TravisBrain {
     func startShelterRefuel(gameState: GSRobotGameState, tankTile: TilePos) -> Bool {
         let hadTrip = shelterWork.getsTrees
         shelterWork.getsTrees = false
-        guard TakeParameters.active.shelterWalls > 0,
+        guard Parameters.refuel.shelterWalls > 0,
               stocks.armour < calmRefuelMinArmour || Float(stocks.shells) < RefuelPlanner.goOnShells,
               let plan = planShelter(near: tankTile), let base = world.friendlyBases.first(where: { $0.number == plan.base })
         else {
