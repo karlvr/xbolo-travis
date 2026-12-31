@@ -56,7 +56,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     var state: BrainState = .scanning {
         didSet {
             guard state.kind != oldValue.kind else { return }
-            NSLog("[Brain] %@ → %@", "\(oldValue.kind)", "\(state.kind)")
+            NSLog("[Brain] %@ → %@ (step %d)", "\(oldValue.kind)", "\(state.kind)", tickCount)
             // An attempt to drive onto a base ends with the attack.
             baseAttack.captureTry = nil
             hiding.spot = nil
