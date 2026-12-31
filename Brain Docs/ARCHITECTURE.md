@@ -25,7 +25,7 @@ The brain has two layers:
 | File | Purpose |
 |---|---|
 | `GameConstants.swift` | Values from the engine, such as speeds, acceleration and stopping distance, and the conversions of angles and headings. |
-| `WorldModel.swift` | The map as the player sees it: terrain classes, bases and pillboxes from the lists of the game state, the visible enemy tanks and the enemy builders out of their tanks, the danger from hostile pillboxes, lines of fire, firing spots, the nearest safe tiles and bases, the deep forest tile where a tank hides, and places for the builder, with the work that each place needs (`PillSpot`). |
+| `World/WorldModel*.swift` | The map as the player sees it: terrain classes, bases and pillboxes from the lists of the game state, the visible enemy tanks and the enemy builders out of their tanks, the danger from hostile pillboxes, lines of fire, firing spots, the nearest safe tiles and bases, the deep forest tile where a tank hides, and places for the builder, with the work that each place needs (`PillSpot`). |
 | `FiringSpots.swift` | Finds a tile from which the tank shoots a pillbox through forest or walls that the shells clear, counts the shells of that cover, and gives the reason why each tile of the shooting ring of a pillbox is not a plain firing spot. |
 | `FireLines.swift` | The lines along which friendly pillboxes fire at the enemy tank that they target, and the queries that test a position or a walk against them. |
 | `PillHeat.swift` | Estimates how often each pillbox fires, from the armour changes that the player sees. |
@@ -57,25 +57,39 @@ The brain has two layers:
 
 ### TravisBrain
 
-`TravisBrain` captures bases. `TravisBrain.swift` holds its
-state machine, its goals and refuelling, and these files add the rest:
+`TravisBrain` is one class in `Travis/Brain`. Each activity has a file of its
+own, in a folder for its subject:
 
-| File | Purpose |
+| Place | Contents |
 |---|---|
-| `TravisBrain+Exploration.swift` | Explores where the most unknown map is near. After a round on foot and a round with a boat that find nothing more, it stops. In a game with opponents, it then visits a place that the tank has not seen for 5 minutes, as its lowest priority. |
-| `TravisBrain+Respawn.swift` | Decides when a death costs less than a trip to a base (`refuelsByDeath`), and puts carried pillboxes down on the map when it has no friendly base. |
-| `TravisBrain+Pillboxes.swift` | Attacks pillboxes in sorties and picks them up. It prefers the pillbox that covers a friendly base, unless another one is nearer, and picks the cheapest pillbox for which the tank has a way to a firing spot. |
-| `TravisBrain+BuilderShots.swift` | Shoots a visible enemy builder out of its tank (state `shootingBuilder`): the tank stands, turns, sets the gun range to the point where the shell meets the builder on its forecast path, and fires. It starts from travel, refuelling, a defence post, or a wait while its own builder gets trees or builds a boat, when no enemy tank or hostile pillbox can shoot it. It does not fire when the shell could explode within 1.5 tiles of its own builder or the tile that the builder goes to. |
-| `TravisBrain+Defence.swift` | Defends a defended base (one that a live friendly pillbox covers) or a friendly pillbox that a visible enemy tank threatens: the tank drives to the base, or to a free tile next to the pillbox, and fights from there. Bases come before pillboxes. |
-| `TravisBrain+Territory.swift` | The defended area: the friendly bases that live friendly pillboxes cover. The choice of the next base counts a hostile base within 20 tiles of the player's area (its defended bases, or all its bases while none is defended) as 15 tiles nearer. |
-| `TravisBrain+Fights.swift` | Decides when a fight starts and ends, and gives the tank to the fight controller (`FightController`) while it lasts. It also fires back from a base. |
-| `TravisBrain+Builder.swift` | Puts pillboxes down, repairs them, gets trees and builds roads. While the builder is out, the tank waits for it when it is more than 4 tiles away, cannot walk to the tank, or before the tank goes on water, and fetches a builder that cannot walk back. It leaves the builder only in a fight, an escape, a sortie under fire, a retreat from an enemy tank, or in the range of a hostile pillbox. |
-| `TravisBrain+Trees.swift` | Goes to forest for the trees that a goal needs, and works out the tree budget. |
-| `TravisBrain+Forts.swift` | Chooses the fort, takes pillboxes to it, and makes friendly pillboxes fire fast when an enemy tank comes near. |
-| `TravisBrain+Walls.swift` | Shoots walls on the path to rubble. |
-| `TravisBrain+Boats.swift` | Builds a boat on a river, to reach other islands. |
-| `TravisBrain+Refuel.swift` | Ranks the safe friendly bases for refuelling, with a cost for enemy tanks that stand near the drive or the base, and decides when the tank leaves a base that has nothing more to give. |
-| `TravisBrain+Hiding.swift` | Hides a retreating tank in deep forest while an enemy tank hunts it and the base is far. |
+| `TravisBrain.swift` | The state of the brain, and the order of the work in one step. |
+| `TravisBrain+Step.swift` | The phases of a step. |
+| `TravisBrain+Status.swift` | The goal tile, whether the tank tries to move, and the values for debugging. |
+| `Goals/` | The choice of the next goal, the phases of the game, the agenda of damaged pillboxes, and the decision records. |
+| `Bases/` | The choice and the capture of bases, the retreat, the refuel, and a death as a refuel. |
+| `Pillboxes/` | The choice of a pillbox, the sorties, the walls, the pickup, and the forts, repairs and defence of friendly pillboxes. |
+| `Builder/` | The orders to the builder, the supply of trees, boats, and the landing tiles of builders. |
+| `Fights/` | The fights with enemy tanks, the shots at their builders, and hiding. |
+| `Movement/` | The route to the goal, walls and roads on it, the dodge of shells, and exploration. |
+| `Styles/` | Play styles for test opponents. |
+
+**A step** goes through these phases in a fixed order: observe the game,
+abandon a goal that the tank cannot reach, let urgent events replace the goal
+(the `consider…` methods), run the handler of the current state, and complete
+the commands. `stepXBoloRobot(with:)` is the only place that knows the order.
+
+**The next goal** comes from `TravisBrain.goalRules`, a list with the most
+important rule first. The first rule that starts a goal ends the choice. To
+add a goal, write a method that starts it and returns true when it did, and
+put it in the list at its rank. The agenda and the phase of the game come
+before the list.
+
+**The memory of an activity** is one value type next to the code of the
+activity, such as `Route`, `BoatWork` or `PillMemory`. Put a new variable in
+the type of its activity, and not in the class. The class holds a variable
+itself only when several activities share it.
+
+`Simulator/same-play.py` checks that a refactoring does not change the play.
 
 Its states are:
 
@@ -95,6 +109,10 @@ Its states are:
 | `fetchingBuilder` | Drive to the builder when it cannot walk to the tank for 2 seconds (a river, a wall or a corner stops it, or the tank is on water), or when it has been out for 30 seconds while the tank has no goal. The fetch may take twice the usual time of its path. After a failed fetch, the tank does not wait for the builder for a minute. |
 | `defending` | Drive to a defended base within 30 tiles that a visible enemy tank threatens (within 9 tiles of it), or else to a free tile next to such a friendly pillbox, and stay there while the enemy is near. On a base, the base refuels the tank. The tank fires at the nearest enemy in range, and a fight starts as in other states. The defence ends when the base or the pillbox is lost, or 10 seconds after the last sighting of an enemy near it. |
 | `gettingTrees` | Drive to the nearest safe forest tile, stop next to it, and send the builder for trees until the tank has the trees that a goal needs. The state ends after 40 seconds. |
+| `shootingBuilder` | Stand and shoot an enemy builder that is out of its tank. |
+| `landingWork` | Open the landing tile of the own builder, wall in that of an enemy builder, or shoot away cover and blockers near friendly pillboxes. |
+| `repairingPill` | Drive near a badly damaged friendly pillbox, so that the builder repairs it. |
+| `spiking` | Drive near a tile behind an enemy pillbox, so that the builder puts a pillbox there. |
 
 A fight starts in any state when an enemy tank with a clear shot comes near
 and the tank has 20 armour, except during a retreat, an escape or the fire
@@ -384,7 +402,7 @@ tank that carries no pillbox, a trip to the nearest safe friendly base with a
 death. The trip costs the drive there, the refuel and the drive back. The
 death costs 300 ticks and the drive from the likely start back to the place
 of the tank. When the death costs 150 ticks less, or when the tank has no safe
-base, `refuelsByDeath` is true. Then:
+base, `deathRefuel.isActive` is true. Then:
 
 - The tank does not retreat at its retreat armour.
 - A pillbox attack needs no safe friendly base, and the tank always counts as
