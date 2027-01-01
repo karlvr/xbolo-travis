@@ -170,6 +170,15 @@ extension TravisBrain {
             return
         }
 
+        if Parameters.fights.leavesPillsUnderTankFire, isShotByTank, !attack.underFire, !deathRefuel.isActive,
+           pill.armorLevel > shotSortieShells {
+            NSLog("[Brain] Leaving the attack on pillbox %d: an enemy tank shoots, the tank has %d armour", pill.number,
+                  stocks.armour)
+            pillMemory.paused.pause(pill.pos, for: shotSortiePause, at: tickCount)
+            state = .scanning
+            return
+        }
+
         if case .buildingWalls(let startTick) = attack.phase {
             buildWalls(&attack, pill: pill, startTick: startTick, cmd: cmd)
             if let take = attack.take {

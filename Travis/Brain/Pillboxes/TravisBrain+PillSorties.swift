@@ -372,6 +372,11 @@ extension TravisBrain {
     func chooseAfterSortie(against pill: PillInfo, attack: inout PillAttack, otherPillFires: Bool) {
         NSLog("[Brain] Out of range of pillbox %d (armour %d)", pill.number, pill.armorLevel)
         attack.phase = .approaching
+        if Parameters.fights.leavesPillsUnderTankFire, isShotByTank {
+            attack.finishing = false
+            state = .scanning
+            return
+        }
         if attack.endedWithBurst, !otherPillFires, canReturnAfterBurst(),
            let partner = coolPartner(of: pill) {
             // Another pillbox near is cool: the tank attacks it while
@@ -586,8 +591,15 @@ extension TravisBrain {
         return attack.returns > 0 ? Int32(pillCeaseArmour) : pillCeaseArmourLevel(atDistance: dist)
     }
 
-    /// Ends the sortie when the armour, the shells, the walls or the burst of
-    /// the tank are spent.
+    /// The shells that still kill a pillbox at which the tank goes on firing
+    /// while an enemy tank shoots at it.
+    var shotSortieShells: Int { 2 }
+    /// The steps for which the tank leaves a pillbox alone after the fire of an
+    /// enemy tank ended its sortie: 10 seconds.
+    var shotSortiePause: Int { 500 }
+
+    /// Ends the sortie when an enemy tank shoots at the tank, or when the
+    /// armour, the shells, the walls or the burst of the tank are spent.
     func endSortieWhenSpent(against pill: PillInfo, attack: inout PillAttack, dist: Float) {
         // Stop firing while the armour still covers the hits that push
         // the tank out of the reach of the pillbox's shells.
@@ -613,6 +625,12 @@ extension TravisBrain {
                     attack.deathWaitSince = nil
                 }
             }
+        } else if Parameters.fights.leavesPillsUnderTankFire, isShotByTank,
+                  attack.firingPillArmour - Int(attack.firingShells - stocks.shells) > shotSortieShells {
+            // The fire of two sides costs more than the pillbox is worth.
+            attack.finishing = false
+            pillMemory.paused.pause(pill.pos, for: shotSortiePause, at: tickCount)
+            endPillSortie(&attack, pill: pill, dist: dist, reason: "an enemy tank shoots")
         } else if stocks.armour <= ceaseArmour || outOfShells {
             endPillSortie(&attack, pill: pill, dist: dist,
                           reason: stocks.armour <= ceaseArmour ? "armour" : "shells")

@@ -29,6 +29,8 @@ struct FightMemory {
     /// The last sighting of the fight target, for the shots into forest
     /// after the target goes out of sight.
     var sighting: FightSighting?
+    /// The tick of the last hit by an enemy tank, or nil before the first one.
+    var lastTankHit: Int32?
 }
 
 extension TravisBrain {
@@ -70,6 +72,18 @@ extension TravisBrain {
     var isCommittedToFight: Bool {
         return state.kind == .fightingTank && gameState.tick < fight.committedUntil
     }
+
+    /// The ticks after a hit by an enemy tank for which that tank counts as
+    /// shooting at the tank: 3 seconds.
+    var tankFireTicks: Int32 { 150 }
+
+    /// True when an enemy tank hit the tank in the last `tankFireTicks` ticks.
+    var wasHitByTank: Bool {
+        return fight.lastTankHit.map { gameState.tick - $0 <= tankFireTicks } ?? false
+    }
+
+    /// True when an enemy tank that hunts the tank hit it a moment ago.
+    var isShotByTank: Bool { wasHitByTank && fightOrFlight.isHunted }
 
     /// The enemy tank that the brain fights now.
     var fightTarget: EnemyTank? {
@@ -125,6 +139,7 @@ extension TravisBrain {
         for source in sources {
             switch source {
             case .tank(let player):
+                fight.lastTankHit = gameState.tick
                 NSLog("[Brain] Hit by the tank of player %d in the state %@: %.1f hits in %.0f seconds of chase, rate %.2f",
                       player, "\(state.kind)", chaseWatch.chaseHits(of: player), chaseWatch.chaseSeconds(of: player),
                       chaseWatch.rate(of: player))

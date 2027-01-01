@@ -57,7 +57,8 @@ extension TravisBrain {
             }
         }
         return FightOrFlight(armour: Float(stocks.armour), shells: Float(stocks.shells), threat: threat,
-                             baseTiles: baseTiles, profileRetreatArmour: Float(world.risk.retreatArmour))
+                             baseTiles: baseTiles, profileRetreatArmour: Float(world.risk.retreatArmour),
+                             isInFight: wasHitByTank || state.kind == .fightingTank)
     }
 
     func transitionToRetreat() {

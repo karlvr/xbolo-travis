@@ -58,6 +58,9 @@ struct FightOrFlight {
     let baseTiles: Float?
     /// The armour at which the profile of the tank retreats.
     let profileRetreatArmour: Float
+    /// True when the tank fights the enemy tank, or the enemy hit it a moment
+    /// ago. An enemy tank that only comes near is not a fight to lose.
+    var isInFight = false
     /// The advice that replaces the advice of the rules while an enemy tank
     /// hunts the tank, or nil for the advice of the rules. Use it to test what
     /// the other choice does in the same situation.
@@ -111,11 +114,13 @@ struct FightOrFlight {
         return hitsLeft >= enemyHitsLeft && shells >= enemyHitsLeft / Self.shellAccuracy
     }
 
-    /// True when the enemy tank can take at least
-    /// `Parameters.fights.breakOffHits` hits more than the tank.
+    /// True when the tank is in a fight and the enemy tank can take at least
+    /// `Parameters.fights.breakOffHits` hits more than the tank, which has at
+    /// most `highestRetreatArmour` armour. A tank with more armour fights on: a
+    /// drive to a base for a few hits costs more than it saves.
     var isLosing: Bool {
         let margin = Parameters.fights.breakOffHits
-        return margin > 0 && enemyHitsLeft - hitsLeft >= margin
+        return isInFight && armour <= Self.highestRetreatArmour && margin > 0 && enemyHitsLeft - hitsLeft >= margin
     }
 
     /// Returns the hits that a retreat to the base costs when the enemy tank

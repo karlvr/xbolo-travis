@@ -102,7 +102,8 @@ extension TravisBrain {
     /// give what the tank lacks, and a charge for what the base cannot give.
     /// The stocks of a base are the estimate for the tick of arrival. A base
     /// that a friendly pillbox fires along costs the extra distance of
-    /// `fireLineBaseDetour`. While the tank does not need a safe refuel
+    /// `fireLineBaseDetour`, and a base behind cover costs
+    /// `Parameters.refuel.shelteredBaseTiles`. While the tank does not need a safe refuel
     /// (`needsSafeRefuel`), a defended base with low stocks costs
     /// `reserveBaseTiles` more: its stocks are the reserve of the player, and
     /// an open base will likely fall to the enemy with its stocks soon. Without opponents, the
@@ -122,6 +123,7 @@ extension TravisBrain {
             let tiles = candidate.base.pos.floatDistance(to: tankTile)
                 + (isUnreachable(candidate.base.pos) ? unreachableBaseTiles : 0)
                 + (candidate.onFireLine ? WorldModel.fireLineBaseDetour : 0)
+                + (candidate.isSheltered ? Parameters.refuel.shelteredBaseTiles : 0)
             let arrival = gameTick &+ Int32(tiles * RefuelPlanner.ticksPerTile)
             let stocks = stocksOf(candidate.base, at: arrival)
             let isLow = min(stocks.armour, stocks.shells) < Parameters.refuel.lowReserveStock

@@ -181,6 +181,7 @@ extension TravisBrain {
     /// armour does not count for a refuel under fire for a while.
     func leavesFire(at base: BaseInfo) -> Bool {
         guard Parameters.refuel.calmRefuelTiles > 0, !world.pillsThreatening(base.pos).isEmpty else { return false }
+        if Parameters.refuel.shelteredBaseTiles >= 0, world.isSheltered(base.pos) { return false }
         if stocks.shells < calmRefuelStopShells, gainsUnderFire(at: base) { return false }
         if stocks.armour <= calmRefuelStopArmour {
             refuel.deadlyBases.extend(base.number, for: calmRefuelPause, at: tickCount)

@@ -181,23 +181,49 @@ extension WorldModel {
             }
             return base
         }
-        return nearest(candidates.filter { pillsThreatening($0.pos).isEmpty })
+        return nearest(candidates.filter {
+            pillsThreatening($0.pos).isEmpty || (Parameters.refuel.shelteredBaseTiles >= 0 && isSheltered($0.pos))
+        })
     }
 
     /// Returns the bases on which a tank can refuel. With
     /// `Parameters.refuel.refuelsAtNeutralBases`, they include the neutral bases
-    /// that no pillbox can fire at. The friendly ones are the bases that no live hostile pillbox covers, or, when every base is covered, the
-    /// bases that only pillboxes behind walls cover. The rules are those of
-    /// `nearestSafeFriendlyBase`, but the result keeps all the bases so that
+    /// that no pillbox can fire at. The friendly ones are the bases
+    /// that no live hostile pillbox covers and the bases that `isSheltered`, or,
+    /// when there are none, the bases that only pillboxes behind walls cover. The
+    /// rules are close to those of `nearestSafeFriendlyBase`, but the result keeps all the bases so that
     /// a caller can rank them by other measures too. Bases whose numbers are
     /// in `excluding` do not count.
     func refuelCandidates(excluding: Set<Int> = []) -> [RefuelCandidate] {
         let candidates = friendlyBases.filter { !excluding.contains($0.number) }
         let clear = candidates.filter { pillsInRange($0.pos).isEmpty }
-        let safe = clear.isEmpty ? candidates.filter { pillsThreatening($0.pos).isEmpty } : clear
+        let sheltered = Parameters.refuel.shelteredBaseTiles < 0 ? []
+            : candidates.filter { !pillsInRange($0.pos).isEmpty && isSheltered($0.pos) }
+        let safe = clear.isEmpty && sheltered.isEmpty ? candidates.filter { pillsThreatening($0.pos).isEmpty } : clear
         let neutral = Parameters.refuel.refuelsAtNeutralBases
             ? neutralBases.filter { !excluding.contains($0.number) && pillsThreatening($0.pos).isEmpty } : []
-        return (safe + neutral).map { RefuelCandidate(base: $0, onFireLine: isOnFireLine($0.pos.vec2f)) }
+        return (safe + neutral).map { RefuelCandidate(base: $0, onFireLine: isOnFireLine($0.pos.vec2f), isSheltered: false) }
+            + sheltered.map { RefuelCandidate(base: $0, onFireLine: isOnFireLine($0.pos.vec2f), isSheltered: true) }
+    }
+
+    /// Returns true when walls and forest stop the shells of each live hostile
+    /// pillbox with `pos` in its range, for as many shells as one wall stops. A
+    /// hot pillbox fires too fast for that cover.
+    func isSheltered(_ pos: TilePos) -> Bool {
+        return pillsInRange(pos).allSatisfy { pill in
+            guard !hotPills.contains(pill.number) else { return false }
+            let cover = pillShotTiles(from: pill.pos, to: pos.vec2f, maxDistance: distance(pill.pos.vec2f, pos.vec2f))
+                .filter { $0 != pos }
+                .reduce(0) { shells, tile in
+                    switch self.tile(at: tile) {
+                    case .forestTile, .minedForestTile: return shells + Self.forestCoverShells
+                    case .wallTile: return shells + Self.wallCoverShells
+                    case .damagedWallTile: return shells + Self.damagedWallCoverShells
+                    default: return shells
+                    }
+                }
+            return cover >= Self.wallCoverShells
+        }
     }
 
     /// Danger multiplier for tiles near hostile pillboxes. Returns 0 for safe

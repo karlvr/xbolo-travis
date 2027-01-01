@@ -361,6 +361,9 @@ class WorldModel {
         /// True when a friendly pillbox fires along the base. A tank there
         /// can be hit by a pillbox of its own side, so the base ranks lower.
         let onFireLine: Bool
+        /// True when a hostile pillbox has the base in its range and cover
+        /// stops its shells (`isSheltered`). The shells wear the cover down.
+        let isSheltered: Bool
     }
 
 

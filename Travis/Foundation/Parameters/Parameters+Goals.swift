@@ -195,6 +195,10 @@ final class RefuelParameters {
     /// True when a tank on a base that has nothing more to give drives to a base
     /// that can give, and waits only when no other base can.
     @Parameter var leaveDrainedBases = true
+    /// The extra tiles of a friendly base in the range of a hostile pillbox whose
+    /// shells walls or forest stop, in the choice of a refuel base. Below 0, such a
+    /// base counts only when there is no other one.
+    @Parameter var shelteredBaseTiles: Float = 8
 
     // MARK: Experiments
 

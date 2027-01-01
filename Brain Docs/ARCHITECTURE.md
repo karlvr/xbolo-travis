@@ -155,7 +155,7 @@ The states of `BrainState` are:
 | `scanning` | Choose a target base. The cost of a base is its distance plus a cost for each hostile pillbox that covers it. |
 | `navigatingToBase` | Follow the path to the target base. |
 | `attackingBase` | Shoot a hostile base until its estimated armour is below 10, then drive onto it. When the base stops the tank, shoot again. |
-| `retreatingToRefuel` | Go to the safe friendly base with the lowest refuel cost when the armour is low, or when the shells run out during an attack on a base. The cost counts the drive, the time that the base needs, what it cannot give, and the enemy tanks near the drive or the base. The path keeps away from enemy tanks. The brain changes the base on the way when the stocks that it sees are different. When an enemy tank hunts the tank and the base is more than 12 tiles away, the tank hides in deep forest within 7 tiles (`TravisBrain+Hiding.swift`), for at most 10 seconds. |
+| `retreatingToRefuel` | Go to the safe friendly base with the lowest refuel cost when the armour is low, or when the shells run out during an attack on a base. The cost counts the drive, the time that the base needs, what it cannot give, and the enemy tanks near the drive or the base. A base in the range of a hostile pillbox that is not hot counts when walls or forest on the line of fire stop 5 or more shells, and costs 8 tiles more (`shelteredBaseTiles`). The path keeps away from enemy tanks. The brain changes the base on the way when the stocks that it sees are different. When an enemy tank hunts the tank and the base is more than 12 tiles away, the tank hides in deep forest within 7 tiles (`TravisBrain+Hiding.swift`), for at most 10 seconds. |
 | `refueling` | Stay on a friendly base until the stocks are full, and, for 3 seconds after a hit, fire at an enemy tank in range without a move off the base. When the base has nothing more to give, go on if the tank has armour 15 above the retreat armour and 10 shells, else go to a better base, else stay. |
 | `exploring` | Go to the place that shows the most unknown tiles for its distance, when the brain has no target. When the reachable map has been seen, go to the place that the tank saw longest ago (at least 5 minutes), and choose the goal again each second. |
 | `escaping` | Leave the range of hostile pillboxes, or the fire line of a friendly pillbox. |
@@ -199,6 +199,14 @@ An enemy tank within 11 tiles that does not move away is a hunter
   for 3 seconds after a hit it turns to the enemy tank and fires from the
   base. It does not fire without a hit, because a base refills shells slowly,
   and a tank without shells waits long on its base.
+- **A lost fight.** This rule is an experiment and is off (`breakOffHits` 0).
+  With 2, a tank in a fight (it fights, or an enemy tank hit it in the
+  last 3 seconds) with 20 armour or less retreats when the enemy can take 2 hits
+  more than it can, and the way to a base costs less than its armour. A tank with more armour fights on.
+- **Fire during a pillbox attack.** When an enemy tank hits the tank, it leaves
+  its attack on a live pillbox, also on the way to the firing spot, and leaves
+  that pillbox alone for 10 seconds (`leavesPillsUnderTankFire`). It goes on when
+  2 more shells kill the pillbox, and it still picks up a dead one.
 - **Away from the hunter.** The choice of the refuel base adds the cost of
   enemy tanks that stand within 7 tiles of the drive or within 9 tiles of the
   base, and the path of a retreat adds a cost to each tile within 9 tiles of an

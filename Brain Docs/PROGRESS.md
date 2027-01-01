@@ -3510,6 +3510,25 @@ Drives that go at least 15 tiles farther than the nearest own base, when that ba
 
 So the total stayed the same. The penalty was not the main cause of the long drives. The likely cause is the charge for each shell that a base cannot give: `missedShellTicks` is worth about 4 tiles a shell.
 
+### Tank fire during an attack, lost fights, and bases behind cover
+
+Three rules from a review of 371 deaths in 64 duels:
+
+- `leavesPillsUnderTankFire`, on: the tank leaves its attack on a live pillbox when an enemy tank hits it, at any stage of the attack, and leaves that pillbox alone for 10 seconds. Most of these hits come on the way to the firing spot. A check that ran only while the tank fires never ended a sortie in 13 duels.
+- `shelteredBaseTiles` 8, on: a base in the range of a pillbox counts for a refuel when walls or forest stop 5 or more of its shells.
+- `breakOffHits` 2, off: a tank in a fight with 20 armour or less retreats when it is 2 hits behind. Of 308 such retreats, 189 reached a base, 17 ended in death on the way, and 86 went back to a fight.
+
+64 duels each against the version before, the same seeds (2201 on), minus that version:
+
+| Version | Pillboxes held | Bases held | Deaths, ours against theirs | Builders lost |
+|---|---|---|---|---|
+| All three | −0.42 ± 0.18 | −0.10 ± 0.26 | 377 / 346 | +0.27 ± 0.18 |
+| Without `breakOffHits` | −0.16 ± 0.16 | +0.09 ± 0.29 | 375 / 375 | +0.16 ± 0.18 |
+
+Alone (128 games), a build with an earlier form of the first and third rules and the same base rule took 15.05 pillboxes with 0.56 deaths, against 14.91 and 0.58.
+
+The tank left an attack because of tank fire 0.36 times a game, and died soon after in 0.05. Still open: the tank stays in a lost fight down to about 10 armour, and then it dies soon after in about 70% of its retreats.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

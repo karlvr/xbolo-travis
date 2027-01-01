@@ -177,6 +177,8 @@
 "emptyCare": 0,
 "deadlyBaseMinutes": 0,
 "breakOffHits": 0,
+"leavesPillsUnderTankFire": 0,
+"shelteredBaseTiles": -1,
 "calmRefuelTiles": 0,
 "shelterWalls": 0,
 "pillsFirst": 0,

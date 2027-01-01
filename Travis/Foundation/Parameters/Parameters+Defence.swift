@@ -90,6 +90,9 @@ final class FightChoiceParameters {
     /// Above 0, the distance in tiles within which the tank of the standard play
     /// style fights an enemy tank, in place of the distance of the style.
     @Parameter var huntReach: Float = 10
+    /// True when a tank leaves its attack on a live pillbox as soon as an enemy tank
+    /// hits it, unless a few more shells kill the pillbox.
+    @Parameter var leavesPillsUnderTankFire = true
 
     // MARK: Experiments
 
@@ -102,8 +105,10 @@ final class FightChoiceParameters {
     /// Above the low-shell mark, a fight that the tank need not take starts only
     /// with more shells than this.
     @Experiment var fightMinShells: Float = 0
-    /// A tank that an enemy tank hunts retreats when the enemy can take this many
-    /// hits more than the tank, and the way to a base costs less than its armour.
-    /// 0 keeps it in the fight until its armour is low.
+
+    /// A tank in a fight with an enemy tank retreats, at the highest retreat armour
+    /// or less, when the enemy can take this many hits more than the tank, and the
+    /// way to a base costs less than its armour. 0 keeps it in the fight until its
+    /// armour is low.
     @Experiment var breakOffHits: Float = 0
 }
