@@ -56,6 +56,9 @@ final class FortParameters {
     /// are in the game, and the builder lays a mine on the rubble. 0 turns this
     /// off.
     @Parameter var clearCover: Float = 12
+    /// True when the tank shoots such a wall only with the shells for a pillbox
+    /// attack left after it, unless an enemy tank is near the pillbox.
+    @Parameter var coverKeepsShells = true
     /// True when the tank drives to a tile from which it can shoot a wall that is
     /// cover against a friendly pillbox, when it cannot shoot the wall from where
     /// it is.

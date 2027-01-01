@@ -200,6 +200,21 @@ extension TravisBrain {
         }
     }
 
+    /// The shells that the tank keeps when it shoots a wall that is cover: those of
+    /// a pillbox attack (`Parameters.forts.coverKeepsShells`), or only those to
+    /// defend itself while an enemy tank is near a friendly pillbox and can use
+    /// the wall now.
+    private var coverShellReserve: Int32 {
+        let enemyIsNear = world.enemyTanks.contains { enemy in
+            world.pills.contains { $0.ownership == .friendly && $0.armorLevel > 0
+                && distance(enemy.position, $0.pos.vec2f) <= coverEnemyDistance }
+        }
+        return Parameters.forts.coverKeepsShells && !enemyIsNear ? Int32(pillAttackMinShells) : Int32(kLowShellsThreshold)
+    }
+    /// The distance in tiles from a friendly pillbox within which an enemy tank can
+    /// soon use a wall as cover.
+    private var coverEnemyDistance: Float { 20 }
+
     /// Returns the nearest wall within `clearCover` tiles that an attacker
     /// could fire from behind at a friendly pillbox, with the number of that
     /// pillbox and the tile to shoot it from, or nil when there is none or
@@ -210,7 +225,7 @@ extension TravisBrain {
     func coverWall() -> (pill: Int, wall: TilePos, firing: TilePos?)? {
         let reach = Parameters.forts.clearCover
         guard reach > 0, world.hasOpponents, tickCount >= landings.coverPausedUntil,
-              stocks.shells >= pillWallMinShells + Int32(kLowShellsThreshold),
+              stocks.shells >= pillWallMinShells + coverShellReserve,
               isOutOfPillFire else { return nil }
         var best: (pill: Int, wall: TilePos, firing: TilePos?, cost: Float)?
         for pill in world.pills where pill.ownership == .friendly && pill.armorLevel > 0

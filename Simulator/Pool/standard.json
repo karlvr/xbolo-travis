@@ -183,6 +183,7 @@
 "predictsPillFire": 0,
 "clearsIntruders": 0,
 "coversEachBase": 0,
+"coverKeepsShells": 0,
 "trustsSeenMines": 0,
 "usesBuilderDeaths": 0,
 "notesEnemyMines": 0,

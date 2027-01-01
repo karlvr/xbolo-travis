@@ -235,7 +235,10 @@ extension WorldModel {
     /// a tile next to a river counts too, when the way from `current` is a
     /// straight line over land. Returns nil when no tile is at least 2 tiles
     /// nearer to `work` than `current`.
-    func workStagingTile(for pill: TilePos, work: TilePos, current: TilePos) -> TilePos? {
+    /// - Parameter later: The work that comes after `work`. What the builder can
+    ///   reach on foot from `current`, it can also reach from the tile.
+    func workStagingTile(for pill: TilePos, work: TilePos, later: [TilePos], current: TilePos) -> TilePos? {
+        let onFoot = ([work] + later).filter { builderCanWalk(from: current.vec2f, to: $0) }
         var best: TilePos?
         var bestDistance = current.floatDistance(to: work) - 2
         for oy in -6...6 {
@@ -249,6 +252,7 @@ extension WorldModel {
                     guard Parameters.walls.stagingNearRivers, !around.contains(where: { isDeepWater(at: $0) }),
                           tankSpeed(on: tile) >= kGrassMaxSpeed, builderCanWalk(from: current.vec2f, to: tile) else { continue }
                 }
+                guard onFoot.allSatisfy({ builderCanWalk(from: tile.vec2f, to: $0) }) else { continue }
                 best = tile
                 bestDistance = d
             }

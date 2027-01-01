@@ -197,7 +197,7 @@ extension TravisBrain {
         }
         let progress = wallProgress(of: take)
         if endsWallWork(on: take, progress: progress, startTick: startTick, attack: &attack, pill: pill) { return }
-        if drivesToStaging(of: take, next: progress.missing.first, attack: &attack, pill: pill, cmd: cmd) { return }
+        if drivesToStaging(of: take, missing: progress.missing, attack: &attack, pill: pill, cmd: cmd) { return }
         orderWallWork(on: take, progress: progress, attack: &attack, pill: pill, cmd: cmd)
     }
 
@@ -284,16 +284,16 @@ extension TravisBrain {
     }
 
     /// Brings the tank to the tile where it waits for its builder, out of the
-    /// range of `pill` and near the work on `next`. Returns false when the tank is
-    /// there.
-    func drivesToStaging(of take: WallTake, next: TilePos?, attack: inout PillAttack, pill: PillInfo,
+    /// range of `pill` and near the first tile of `missing`, the work that is left in
+    /// its order. Returns false when the tank is there.
+    func drivesToStaging(of take: WallTake, missing: [TilePos], attack: inout PillAttack, pill: PillInfo,
                          cmd: GSRobotCommandState) -> Bool {
         // Wait out of range, on the line from the pillbox through the firing
         // spot. With `nearStaging`, the tank moves up to the out-of-range
         // tile nearest to the next job, so that the builder walks less: a
         // causeway turns river into road as it grows.
-        if Parameters.walls.nearStaging, gameState.builder == .inTank, let next,
-           let nearer = world.workStagingTile(for: pill.pos, work: next, current: take.staging) {
+        if Parameters.walls.nearStaging, gameState.builder == .inTank, let next = missing.first,
+           let nearer = world.workStagingTile(for: pill.pos, work: next, later: Array(missing.dropFirst()), current: take.staging) {
             NSLog("[Brain] Waiting nearer to the work at (%d, %d) for pillbox %d: (%d, %d)", next.x, next.y, pill.number,
                   nearer.x, nearer.y)
             attack.take?.staging = nearer
@@ -397,6 +397,12 @@ extension TravisBrain {
             return
         }
         let bridge = world.causewayTiles(from: take.spot, to: wall, staging: tankTile)
+        // No water from the middle of the tile to the wall: the line only touches the
+        // corner of a tile, and the game moves the builder round a corner.
+        if let bridge, bridge.isEmpty {
+            orderWall(wall, on: take, progress: progress, attack: &attack, pill: pill, cmd: cmd)
+            return
+        }
         // Without the trees for the bridge, the tank gets them and comes
         // back to the attack.
         if Parameters.walls.bridgeToWalls, let bridge, !bridge.isEmpty,
@@ -406,8 +412,7 @@ extension TravisBrain {
             return
         }
         NSLog("[Brain] The builder cannot reach the wall at (%d, %d): %@", wall.x, wall.y,
-              bridge == nil ? "no bridge" : bridge!.isEmpty ? "no water on the way"
-                : "a bridge of \(bridge!.count) tiles needs more trees")
+              bridge == nil ? "no bridge" : "a bridge of \(bridge!.count) tiles needs more trees")
         if take.coverWalls.contains(where: { !world.isWall(at: $0) }) {
             abandonPillAttack(pill)
             return

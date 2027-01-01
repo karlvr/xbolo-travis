@@ -3646,6 +3646,44 @@ games, because the builder refused the open bases.
 **Open:** at minute 20, 2.7 of the 5.6 bases still have no cover. Travis owns 3.7
 pillboxes then, so it needs more pillboxes sooner.
 
+## Take pillboxes sooner
+
+In the first 20 minutes of the 64 duels above, Travis started 15.8 attacks a game
+and captured about 4.5 pillboxes. He made 12.5 drives to refuel.
+
+**The builder passes the corner of a river tile.** The line from the tank to a planned
+wall often touched only the corner of a river tile. `builderCanWalk` refused that
+line, and `causewayTiles` found no water to bridge, so the attack dropped its walls:
+1.3 to 1.6 times a game. The game moves a builder round such a corner. The builder now
+goes to the wall when there is no water to bridge. A nearer waiting tile must also
+keep the reach on foot that the planned one has.
+
+**Old walls do not take the shells of an attack.** In 14 duels of 20 minutes, Travis
+gained 318 shells a game and fired 76 of them in pillbox attacks. Landing work, mostly
+shots at walls that are cover against a friendly pillbox, took 33. With
+`coverKeepsShells`, 20 shells must be left after such a wall, unless an enemy tank is
+within 20 tiles of a friendly pillbox.
+
+**64 duels against the version before, with hidden mines (seeds 3401):**
+
+| Per game | New | Before | Difference |
+|---|---|---|---|
+| Attacks with all walls built | 9.36 | 7.70 | |
+| Attacks in the open | 5.02 | 5.72 | |
+| Captures by minute 15 | 3.44 | 3.16 | +0.28 ± 0.18 |
+| Captures by minute 20 | 4.44 | 4.25 | +0.19 ± 0.26 |
+| Captures by minute 30 | 6.12 | 6.03 | +0.09 ± 0.43 |
+| Pillboxes held over the game | | | +0.04 ± 0.18 |
+| Bases at the end | 5.59 | 5.41 | +0.19 ± 0.34 |
+| Builders lost | 0.72 | 0.88 | −0.16 ± 0.13 |
+| Deaths | 5.83 | 5.55 | |
+
+The attacks use more walls, but the duels do not show that Travis takes pillboxes
+sooner. The gain of 0.3 to 0.5 in 28 short duels did not hold.
+
+**Open:** a death loses 61 shells a game, the largest loss outside pillbox attacks.
+About a third of the time goes to refuelling.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical
