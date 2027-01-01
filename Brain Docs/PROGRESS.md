@@ -3558,6 +3558,23 @@ So the longer trips for trees give the gain: +0.45 ± 0.10 pillboxes at minute 5
 
 A normal build ignores `XBTAKEPARAMS`. Use `Simulator/build-tuning.sh` to compare parameters.
 
+### Enemy pillboxes in the home
+
+In a 50-minute game, a person took each fort of Travis with a pillbox of their own inside it. Travis had no rule for such a pillbox: it stood next to one in its fire, and left another with 2 armour for a better firing spot. On a base, the builder did not repair a pillbox that the enemy pillbox covered.
+
+Now, all on:
+
+- `clearsIntruders`: an enemy pillbox that covers a friendly base comes before trees, raids and new bases, and a defence does not stand in its fire.
+- `pointBlankArmour` 4: the tank fires at a nearly dead pillbox from any distance.
+- `closeRepairTiles` 3: the builder repairs a pillbox next to the tank also with an enemy tank 5 to 10 tiles from it. On a base it also repairs in the range of a hostile pillbox, while the tank is out of that range.
+- A spike needs the stocks for a pillbox attack, and ends after 8 seconds without a safe way for the builder.
+
+`Drills/intruder.json`, 24 games of 4 minutes each: the enemy pillbox fell in 14 games against 4, with 2.71 deaths a game against 4.75. In the one failed game that was read in full, the tank had too few shells and died while it tried to refuel.
+
+64 duels against the version before (seeds 2501 on), minus that version: +0.07 ± 0.17 pillboxes held, −0.06 ± 0.32 bases held, 359 deaths against 379, −0.05 ± 0.14 builders lost. The tank started to clear its home 1.45 times a game.
+
+Still open: after a death the tank has no trees, so it cannot repair a pillbox until it finds some.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

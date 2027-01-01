@@ -18,6 +18,9 @@ struct SpikePlan {
     let stand: TilePos
     /// The tick at which the tank set out to place the spike.
     let startTick: Int
+    /// The tick since which the tank waits at `stand` for a safe way for the
+    /// builder, or nil.
+    var waitTick: Int?
 }
 
 /// The spikes that stand, and the tiles that failed.
@@ -35,6 +38,9 @@ struct SpikeMemory {
 extension TravisBrain {
     /// The steps that the tank may take to place a spike: 60 seconds.
     var spikeSteps: Int { 3000 }
+    /// The steps that the tank waits near a spike tile for a safe way for the
+    /// builder: 8 seconds.
+    var spikeWaitSteps: Int { 400 }
     /// The steps before the tank tries a failed spike tile again: 3 minutes.
     var spikeRetrySteps: Int { 9000 }
 
@@ -52,6 +58,7 @@ extension TravisBrain {
         guard stocks.pills > 0 else { throw GoalSkip("no spare pillbox") }
         guard stocks.trees >= pillTrees else { throw GoalSkip("too few trees to put a pillbox down") }
         guard gameState.builder == .inTank else { throw GoalSkip("the builder is out") }
+        guard readyToAttackPills else { throw GoalSkip("the tank lacks the stocks to go near an enemy fort") }
         let reach = WorldModel.pillRange - 0.5
         var best: (plan: SpikePlan, cost: Float)?
         for base in world.hostileBases {
@@ -134,7 +141,7 @@ extension TravisBrain {
     /// pillbox down. The spike ends when the pillbox stands, when the target
     /// pillbox or the base is gone, or when the time is over.
     func handleSpiking(cmd: GSRobotCommandState) {
-        guard case .spiking(let plan) = state else { return }
+        guard case .spiking(var plan) = state else { return }
         if world.pills.contains(where: { $0.pos == plan.spot && $0.ownership == .friendly }) {
             if let target = plan.target {
                 NSLog("[Brain] Spike at (%d, %d) stands: it shoots through pillbox %d at the base at (%d, %d)",
@@ -182,6 +189,15 @@ extension TravisBrain {
             }
         }
         if tankTile.floatDistance(to: plan.stand) <= 1 {
+            let since = plan.waitTick ?? tickCount
+            guard tickCount - since <= spikeWaitSteps else {
+                NSLog("[Brain] Spike at (%d, %d) ends: no safe way for the builder", plan.spot.x, plan.spot.y)
+                spikes.failedSpots.pause(plan.spot, for: spikeRetrySteps, at: tickCount)
+                endSpike()
+                return
+            }
+            plan.waitTick = since
+            state = .spiking(plan)
             cmd.decelerate = true
         } else if let path = route.path, !path.isEmpty {
             followPathOverRoads(path, cmd: cmd, tolerance: SteeringController.exactPath)

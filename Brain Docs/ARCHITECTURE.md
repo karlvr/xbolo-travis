@@ -588,6 +588,19 @@ A tank with fewer than `scarceTrees` goes up to `scarceTreeTiles` for forest: it
 needs trees for the walls of a take, for roads, and to put the pillbox down. With
 the trees for walls, it plans them before a fast pass (`wallsBeforePass`).
 
+### Enemy pillboxes in the home
+
+An enemy that wants a fort puts a pillbox of its own into it. That pillbox, an
+intruder, covers a friendly base and is nearer to it than to any base of an enemy
+(`isIntruder`). It fires at the tank in its own home and covers the enemy that
+takes the pillboxes there. So the tank attacks it, or refuels for the attack,
+before trees, raids and new bases (`clearsIntruders`). A defence does not stand
+in the fire of an intruder, and does not end an attack on one.
+
+The builder repairs a friendly pillbox in the range of an intruder while the tank
+is out of that range. Within `closeRepairTiles` of the tank, it also repairs one
+with an enemy tank near, but not within `closeRepairEnemyDistance`.
+
 ### Trees for a goal
 
 A goal that needs trees that the tank does not have starts a trip for trees

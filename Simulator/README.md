@@ -287,6 +287,12 @@ of each side over the game, its reserve (`gamestats.py`).
   stands far away. Use it for the rule that shoots such walls and mines the
   rubble: the brain logs each wall and each mine.
 
+- `Drills/intruder.json`: as `defended-supply.json`, with a pillbox of the
+  opponent 4 tiles from the robot's home base, inside its fort. Use it for
+  the work against an enemy pillbox in the home: the time until that pillbox
+  falls, and the pillboxes that the robot keeps. The robot starts with too few
+  shells for a full pillbox, so it must refuel near the opponent first.
+
 - `Drills/busy-enemy.json`: a 30-minute game on a larger map. The robot's
   home base is on the west, and the opponent's home base is near the middle.
   Two pillboxes of its owner cover each home. Five open bases lie on the

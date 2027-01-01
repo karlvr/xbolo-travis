@@ -91,6 +91,7 @@ extension TravisBrain {
         GoalRule(name: "agenda", start: TravisBrain.startAgendaGoal),
         GoalRule(name: "refuel an empty tank", start: TravisBrain.startEmptyRefuelGoal),
         GoalRule(name: "refuel behind walls", start: TravisBrain.startShelterGoal),
+        GoalRule(name: "enemy pillbox in the home", start: TravisBrain.startIntruderGoal),
         GoalRule(name: "trees for a goal", start: TravisBrain.startTreesForGoal),
         GoalRule(name: "tree stock", start: TravisBrain.startTreeStockGoal),
         GoalRule(name: "near dead pillbox", start: TravisBrain.startNearDeadPillGoal),

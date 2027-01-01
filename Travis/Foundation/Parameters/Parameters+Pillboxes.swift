@@ -158,6 +158,9 @@ final class SortieParameters {
     /// The nearest distance in tiles from which the tank starts to fire at a
     /// pillbox without walls. 0 lets it fire from any distance.
     @Parameter var minFireDistance: Float = 5.5
+    /// The armour of a pillbox at or below which the tank fires from any distance:
+    /// a drive to a better place takes more hits than the shells that it needs.
+    @Parameter var pointBlankArmour: Float = 4
     /// True when a tank that passes a live pillbox on its way to another one
     /// drives on when its armour gets low, instead of turning back there.
     @Parameter var driveOnPastPills = true

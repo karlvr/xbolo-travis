@@ -501,7 +501,8 @@ extension TravisBrain {
         // On the way to its spot, the tank can get a clear shot from much
         // nearer. There, nearly each shell of the pillbox hits it, so it
         // drives on.
-        let tooNear = attack.take == nil && dist - stopping < Parameters.sorties.minFireDistance
+        let tooNear = attack.take == nil && Float(pill.armorLevel) > Parameters.sorties.pointBlankArmour
+            && dist - stopping < Parameters.sorties.minFireDistance
         if canFire && atSpot && (firing || (dist - stopping <= pillFiringDistance && !tooNear)) {
             // Stand, turn the gun to the pillbox and fire.
             if !firing {

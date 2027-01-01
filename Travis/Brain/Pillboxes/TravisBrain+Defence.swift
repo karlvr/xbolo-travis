@@ -199,7 +199,7 @@ extension TravisBrain {
         case .attackingPill:
             // A pickup of a dead pillbox goes on: it would start again at
             // once, and end the defence.
-            guard !state.isUnderPillFire, !isOnSiege, pickupBeforeRefuel() == nil else { return }
+            guard !state.isUnderPillFire, !isOnSiege, !isAttackingIntruder, pickupBeforeRefuel() == nil else { return }
         case .refueling:
             guard stocks.armour >= fightMinArmour else { return }
         case .retreatingToRefuel, .escaping, .fightingTank, .angeringPill, .fetchingBuilder, .repairingPill, .spiking, .landingWork, .defending:
@@ -211,6 +211,7 @@ extension TravisBrain {
         }
         guard stocks.armour >= defendMinArmour, stocks.shells > Int32(kLowShellsThreshold),
               let threat = threatenedAsset(),
+              !intruderCovers(threat.defence.stand),
               !(state.kind == .refueling && threat.defence.stand == state.refuelBase?.pos),
               planPathToTarget(from: tankTile, to: threat.defence.stand) else { return }
         let what: String
@@ -251,6 +252,11 @@ extension TravisBrain {
     func handleDefending(cmd: GSRobotCommandState) {
         guard case .defending(var current) = state, stillHolds(current) else {
             NSLog("[Brain] The defended base or pillbox is lost")
+            endDefence()
+            return
+        }
+        if intruderCovers(current.stand) {
+            NSLog("[Brain] An enemy pillbox covers (%d, %d) — ending the defence", current.stand.x, current.stand.y)
             endDefence()
             return
         }

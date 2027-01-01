@@ -19,6 +19,12 @@ final class FortParameters {
     /// True when the builder stays in the tank while shells land on its way: the
     /// shells in flight, and the next shells of the pillboxes that fire at the tank.
     @Parameter var predictsPillFire = true
+    /// True when the tank attacks an enemy pillbox that covers a friendly base
+    /// before other work, and does not stand in its fire to defend.
+    @Parameter var clearsIntruders = true
+    /// Above 0, the builder repairs a friendly pillbox within this many tiles of
+    /// the tank also with an enemy tank near, when that tank is not very near.
+    @Parameter var closeRepairTiles: Float = 3
     /// True when an enemy builder near a friendly pillbox or a defended base is a
     /// threat to defend against, as an enemy tank is.
     @Parameter var defendFromBuilders = true

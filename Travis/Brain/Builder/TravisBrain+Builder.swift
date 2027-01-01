@@ -90,6 +90,9 @@ extension TravisBrain {
     /// The distance from an enemy tank within which the builder does not
     /// work. An enemy tank can shoot the builder.
     var builderEnemyDistance: Float { 10 }
+    /// As `builderEnemyDistance`, for a repair next to the tank: the builder is
+    /// out for about a second.
+    var closeRepairEnemyDistance: Float { 5 }
     /// The armour below which the builder repairs a friendly pillbox, and
     /// the distance from the base within which it does.
     var pillRepairBelow: Int { 12 }
@@ -334,7 +337,7 @@ extension TravisBrain {
         } else if let damaged = world.pills.first(where: { pill in
             pill.ownership == .friendly && pill.armorLevel < pillRepairBelow && mayRepair(pill)
                 && pill.pos.floatDistance(to: base.pos) <= pillRepairDistance
-                && builderIsSafe(at: pill.pos) && world.builderCanWalk(from: position, to: pill.pos)
+                && builderCanRepair(pill) && world.builderCanWalk(from: position, to: pill.pos)
         }), hasTrees(1, for: .repairPill) {
             // The builder repairs a damaged pillbox near the base, at about
             // 1 tree for each 4 armour.
@@ -549,17 +552,20 @@ extension TravisBrain {
     /// then no pillbox fires.
     func builderCanRepair(_ pill: PillInfo) -> Bool {
         guard Parameters.forts.repairsBlockers else { return builderIsSafe(at: pill.pos) }
-        return avoidsBuilderHazards(at: pill.pos)
+        let isClose = distance(pill.pos.vec2f, gameState.tankposition) <= Parameters.forts.closeRepairTiles
+        return avoidsBuilderHazards(at: pill.pos, enemyDistance: isClose ? closeRepairEnemyDistance : builderEnemyDistance)
             && (world.pillsThreatening(pill.pos).isEmpty || world.pillsInRange(tankTile).isEmpty)
     }
 
     /// Returns true when no enemy tank, shell, mine or fire line endangers a
     /// builder that walks from `origin` to `tile` and works there.
-    func avoidsBuilderHazards(at tile: TilePos, from origin: Vec2f? = nil) -> Bool {
+    /// - Parameter enemyDistance: The distance of an enemy tank from `tile` that is
+    ///   too near, or nil for `builderEnemyDistance`.
+    func avoidsBuilderHazards(at tile: TilePos, from origin: Vec2f? = nil, enemyDistance: Float? = nil) -> Bool {
         return !hazards.threatens(from: origin ?? lastTankPosition, to: tile, world: world)
             && !(Parameters.forts.predictsPillFire
                  && hazards.shellsThreaten(from: origin ?? lastTankPosition, to: tile, world: world))
-            && !world.enemyTanks.contains { distance($0.position, tile.vec2f) < builderEnemyDistance }
+            && !world.enemyTanks.contains { distance($0.position, tile.vec2f) < enemyDistance ?? builderEnemyDistance }
             && !world.routeCrossesFireLine(from: origin ?? lastTankPosition, to: tile.vec2f)
     }
 
