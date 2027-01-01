@@ -104,9 +104,20 @@ extension TravisBrain {
         guard Parameters.goals.agenda, isWeak(pill) else { return pillAttackMinArmour }
         // The estimate counts only the hits of `pill` itself.
         guard world.pillsCovering(pill).isEmpty else { return agendaMinArmour }
-        let needed = armourToFinish(pill, interval: pillHeat.fireInterval(of: pill.number), walls: walls)
+        var needed = armourToFinish(pill, interval: pillHeat.fireInterval(of: pill.number), walls: walls)
+        // One fast pass on an open lane kills a very weak pillbox, and costs
+        // few hits also when the pillbox is hot.
+        if Int(pill.armorLevel) <= passFinishArmour, Parameters.takePass.takeNet, needed > passFinishCost,
+           takeLaneWait(for: pill, near: gameState.tankposition) != nil {
+            needed = passFinishCost
+        }
         return min(agendaMinArmour, Int(max(needed, Parameters.sorties.weakPillArmour).rounded(.up)))
     }
+
+    /// The armour of a pillbox that one fast pass on an open lane kills, and the
+    /// armour that the tank needs for it: 2 hits, and 10 to get away.
+    var passFinishArmour: Int { 4 }
+    var passFinishCost: Float { 20 }
 
     /// The tiles from a pillbox within which the death of the tank counts as a
     /// death at that pillbox.

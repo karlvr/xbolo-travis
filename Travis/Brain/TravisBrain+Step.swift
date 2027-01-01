@@ -212,7 +212,7 @@ extension TravisBrain {
             repairs.paused.pause(number, for: repairTripPause, at: tickCount)
         case .gettingTrees(let trip):
             noteFailedTrees(at: trip.forest)
-            treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
+            treeSupply.tripPause.start(at: tankTile, for: treeTripRetrySteps, now: tickCount)
         case .spiking(let plan):
             spikes.failedSpots.pause(plan.spot, for: spikeRetrySteps, at: tickCount)
         case .fetchingBuilder:

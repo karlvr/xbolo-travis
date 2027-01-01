@@ -3529,6 +3529,35 @@ Alone (128 games), a build with an earlier form of the first and third rules and
 
 The tank left an attack because of tank fire 0.36 times a game, and died soon after in 0.05. Still open: the tank stays in a lost fight down to about 10 armour, and then it dies soon after in about 70% of its retreats.
 
+### Builder safety, earlier trees, and walls before a pass
+
+Rules from a game against a person, all on:
+
+- `predictsPillFire`: the builder stays in the tank while pillbox shells land on its way.
+- `plannedMine`: a tile counts as mined from the order to the builder on. Before, the tank could drive onto its own new mine.
+- `meetsParachute`: a free tank drives to the place where its new builder lands. A tank also goes on along its path when the builder walks back from ahead.
+- `keptBlockers` 1: the tank takes its other carried pillboxes to a base before its next attack.
+- `scarceTrees` 14 and `scarceTreeTiles` 40: below 14 trees, a stock trip goes up to 40 tiles for forest. These were 8 trees and 20 tiles.
+- `wallsBeforePass`: a tank with the trees for walls plans them before a fast pass, also on open ground.
+- A failed trip for trees blocks the next one for 30 seconds or 10 tiles (`TreeTripPause`).
+- A weak pillbox that covers a neutral base comes before the base. A pillbox with 4 armour or less on an open lane needs at most 20 armour.
+- The accurate driving stays on up to the base. At the maze base, the last 4 tiles take a median of 108 steps against 128.
+
+Alone, 96 games of 20 minutes each from the same starts, with a tuning build. The first row has all the other rules:
+
+| Version | Pillboxes at minute 5 | 10 | 20 | Deaths |
+|---|---|---|---|---|
+| Without the walls and tree rules | 1.88 | 4.60 | 10.00 | 0.36 |
+| `wallsBeforePass` | 1.93 | 4.51 | 9.85 | 0.44 |
+| And `scarceTrees` 14 | 1.93 | 4.47 | 9.91 | 0.43 |
+| And `scarceTreeTiles` 40 | 2.32 | 5.02 | 10.45 | 0.41 |
+
+So the longer trips for trees give the gain: +0.45 ± 0.10 pillboxes at minute 5 and +0.45 ± 0.20 at minute 20 against the first row. Walls before a pass made no measurable difference alone. They stay on because a pass often leaves a damaged pillbox behind. A table of the time per take had shown walls as much faster, but that did not hold over whole games.
+
+64 duels against the version before (seeds 2401 on), minus that version: +0.04 ± 0.18 pillboxes held, +0.04 ± 0.29 bases held, −0.36 ± 0.34 bases at the end, 373 deaths against 370, and **−0.44 ± 0.16 builders lost a game** (0.77 against 1.20). An earlier build without the mine, wall and tree rules lost as many builders as the version before (1.19 each, seeds 2301 on).
+
+A normal build ignores `XBTAKEPARAMS`. Use `Simulator/build-tuning.sh` to compare parameters.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

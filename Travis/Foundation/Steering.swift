@@ -337,7 +337,7 @@ class SteeringController {
                 ground.speed = kRubbleMaxSpeed
                 ground.penalty = 10
             } else if !onPath.contains(tile) {
-                if BuilderHazards.isMined(world.tile(at: tile)) { ground.penalty = 1 }
+                if world.holdsMine(tile) { ground.penalty = 1 }
                 if world.isWaterTile(at: tile) { ground.penalty = 0.1 }
             }
             return ground

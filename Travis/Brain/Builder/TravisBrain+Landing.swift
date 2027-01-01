@@ -315,7 +315,8 @@ extension TravisBrain {
                 let tile = TilePos(x: wall.x + dx, y: wall.y + dy)
                 let d = tile.floatDistance(to: wall)
                 guard d >= 2.5, d <= 4.5, tile.floatDistance(to: tankTile) < best?.dist ?? .infinity,
-                      !world.isWaterTile(at: tile), !world.isWall(at: tile), world.movementCost(at: tile) != nil,
+                      !world.isWaterTile(at: tile), !world.isWall(at: tile), !world.holdsMine(tile),
+                      world.movementCost(at: tile) != nil,
                       world.pillsInRange(tile).isEmpty, world.shellPathIsClear(from: tile.vec2f, to: wall) else { continue }
                 best = (tile, tile.floatDistance(to: tankTile))
             }

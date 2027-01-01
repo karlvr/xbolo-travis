@@ -75,7 +75,7 @@ extension TravisBrain {
     /// a boat, in the range of a hostile pillbox, or soon after a trip that
     /// failed.
     func startTreeTripOnTheWay(to pill: PillInfo, needed: Int32) -> Bool {
-        guard tickCount >= treeSupply.tripBlockedUntil, gameState.builder == .inTank, gameState.tankhasboat == 0,
+        guard !treeSupply.tripPause.isActive(at: tankTile, now: tickCount), gameState.builder == .inTank, gameState.tankhasboat == 0,
               isOutOfPillFire else { return false }
         let detour = Parameters.trees.treeDetourTiles
         let direct = pill.pos.floatDistance(to: tankTile)

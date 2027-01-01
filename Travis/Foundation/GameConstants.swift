@@ -43,6 +43,8 @@ func stoppingDistance(speed: Float) -> Float {
 
 // MARK: - Shells
 
+/// The speed of a new builder that comes down by parachute, in tiles per second.
+let kParachuteSpeed: Float = 0.375
 /// The speed of tank shells and pillbox shells, in tiles per second.
 let kShellVelocity: Float = 6.25
 /// The distance in tiles from the centre of a pillbox to the start of its

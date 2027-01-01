@@ -16,6 +16,9 @@ final class FortParameters {
     /// every posture, also in the range of a hostile pillbox. Pillboxes fire at
     /// tanks only.
     @Parameter var repairsBlockers = true
+    /// True when the builder stays in the tank while shells land on its way: the
+    /// shells in flight, and the next shells of the pillboxes that fire at the tank.
+    @Parameter var predictsPillFire = true
     /// True when an enemy builder near a friendly pillbox or a defended base is a
     /// threat to defend against, as an enemy tank is.
     @Parameter var defendFromBuilders = true

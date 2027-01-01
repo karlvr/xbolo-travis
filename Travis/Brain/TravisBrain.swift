@@ -276,6 +276,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
 
         runState(cmd: cmd)
         completeCommands(cmd: cmd)
+        world.notePlannedMine(cmd.buildercommand == .BUILDERMINE ? TilePos(x: Int(cmd.builderx), y: Int(cmd.buildery)) : nil,
+                              isBuilderOut: gameState.builder == .outside)
 
         startTreesBeforePillAttack(from: stateBefore)
         applyForcedGoal()

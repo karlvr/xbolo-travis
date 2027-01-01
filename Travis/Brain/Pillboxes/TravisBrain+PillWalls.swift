@@ -171,7 +171,9 @@ extension TravisBrain {
             return true
         }
         guard gameState.builder == .inTank, cmd.buildercommand == .BUILDERNILL,
-              let target = tiles.first(where: { world.builderCanWalk(from: gameState.tankposition, to: $0) }) else { return false }
+              let target = tiles.first(where: { world.builderCanWalk(from: gameState.tankposition, to: $0) }),
+              !Parameters.forts.predictsPillFire
+                || !hazards.shellsThreaten(from: gameState.tankposition, to: target, world: world) else { return false }
         let forest = target == spot && world.isForestTile(at: target)
         guard forest || hasTrees(2, for: .laneRoad) else { return false }
         NSLog("[Brain] Builder: %@ %@ (%d, %d) for pillbox %d", forest ? "trees" : "road",
@@ -422,6 +424,9 @@ extension TravisBrain {
     /// it.
     func orderWall(_ wall: TilePos, on take: WallTake, progress: WallProgress, attack: inout PillAttack, pill: PillInfo,
                    cmd: GSRobotCommandState) {
+        // The builder waits in the tank while shells land on its way.
+        if Parameters.forts.predictsPillFire,
+           hazards.shellsThreaten(from: gameState.tankposition, to: wall, world: world) { return }
         // The builder may fail on a tile that the brain sees wrong, such as a
         // hidden mine, or that it cannot reach. After a few tries a road is
         // left out, and a wall ends the walls of the attack.
@@ -579,7 +584,7 @@ extension TravisBrain {
             : attack.wallsPlanned && needsWalls ? "the planner found no walls"
             : attack.wallsPlanned ? "walls were planned before"
             : !needsWalls ? "walls are not needed"
-            : tickCount < treeSupply.tripBlockedUntil ? "too few trees, a trip failed lately"
+            : treeSupply.tripPause.isActive(at: tankTile, now: tickCount) ? "too few trees, a trip failed lately"
             : !isOutOfPillFire ? "too few trees, in range of a pillbox"
             : gameState.builder != .inTank ? "too few trees, the builder is out"
             : "too few trees, no forest in reach"

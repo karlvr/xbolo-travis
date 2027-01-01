@@ -42,6 +42,22 @@ class WorldModel {
         /// not wade.
         let enemyDistance: Float
     }
+    /// The tile on which the builder lays a mine now, or nil. It counts as mined
+    /// from the order on, before the map shows the mine.
+    private(set) var plannedMine: TilePos?
+
+    /// Notes the order of this step to the builder: the tile of a mine, or nil for
+    /// every other order and for none. `isBuilderOut` is true while the builder
+    /// still does an earlier order. Call this at the end of each step.
+    func notePlannedMine(_ tile: TilePos?, isBuilderOut: Bool) {
+        if tile != nil || !isBuilderOut { plannedMine = tile }
+    }
+
+    /// Returns true when `tile` shows a mine, or gets one from the builder now.
+    func holdsMine(_ tile: TilePos) -> Bool {
+        tile == plannedMine || BuilderHazards.isMined(self.tile(at: tile))
+    }
+
     /// True when the tank has the shells to shoot mines on its path.
     private(set) var canClearMines: Bool = false
     /// The tanks of players who are not allies, that the player sees now.

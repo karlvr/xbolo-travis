@@ -67,11 +67,11 @@ extension TravisBrain {
     }
 
     /// The trees below which the tank goes farther for more.
-    private var scarceTrees: Int32 { 8 }
+    private var scarceTrees: Int32 { Int32(Parameters.trees.scarceTrees) }
 
     /// The distance in tiles within which a stock trip looks for forest:
     /// `Parameters.trees.treeStockTiles`, or `Parameters.trees.scarceTreeTiles` for a
-    /// tank with too few trees for one wall, one road and one repair.
+    /// tank with fewer than `Parameters.trees.scarceTrees`.
     var treeStockReach: Float {
         stocks.trees < scarceTrees ? max(Parameters.trees.treeStockTiles, Parameters.trees.scarceTreeTiles) : Parameters.trees.treeStockTiles
     }
@@ -83,7 +83,7 @@ extension TravisBrain {
     func startTreeStockTrip() throws(GoalSkip) {
         guard Parameters.trees.treeStock > 0, Parameters.trees.treeStockTiles > 0 else { throw .off }
         guard stocks.trees < treeStockTarget else { throw GoalSkip("the tank has enough trees") }
-        guard tickCount >= treeSupply.stockBlockedUntil, tickCount >= treeSupply.tripBlockedUntil else {
+        guard tickCount >= treeSupply.stockBlockedUntil, !treeSupply.tripPause.isActive(at: tankTile, now: tickCount) else {
             throw GoalSkip("a trip for trees failed a short time ago")
         }
         guard isReadyForTreeStockTrip() else {

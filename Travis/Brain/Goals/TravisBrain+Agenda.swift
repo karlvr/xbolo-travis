@@ -145,8 +145,9 @@ extension TravisBrain {
     func startAgendaGoal(_ scan: GoalScan) throws(GoalSkip) {
         guard Parameters.goals.agenda else { throw .off }
         // A carried pillbox goes to a home base without cover before the next
-        // attack: a death would drop it.
-        let delivers = pillDelivery()?.purpose == .home
+        // attack: a death would drop it. So do more pillboxes than the tank
+        // keeps as cover, to any base.
+        let delivers = pillDelivery().map { $0.purpose == .home || carriesSparePills } ?? false
         let savesPills = canSaveCarriedPills()
         let agenda = agendaEntries()
         for entry in agenda.entries {
@@ -168,7 +169,7 @@ extension TravisBrain {
             return
         }
         if delivers, agenda.entries.contains(where: { $0.kind == .finish }) {
-            throw GoalSkip("a carried pillbox goes to a home base first")
+            throw GoalSkip("a carried pillbox goes to a base first")
         }
         guard agenda.needsStocks.isEmpty else {
             let pills = agenda.needsStocks.map(String.init).joined(separator: ", ")

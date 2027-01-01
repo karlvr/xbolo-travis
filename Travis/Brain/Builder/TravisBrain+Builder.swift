@@ -557,6 +557,8 @@ extension TravisBrain {
     /// builder that walks from `origin` to `tile` and works there.
     func avoidsBuilderHazards(at tile: TilePos, from origin: Vec2f? = nil) -> Bool {
         return !hazards.threatens(from: origin ?? lastTankPosition, to: tile, world: world)
+            && !(Parameters.forts.predictsPillFire
+                 && hazards.shellsThreaten(from: origin ?? lastTankPosition, to: tile, world: world))
             && !world.enemyTanks.contains { distance($0.position, tile.vec2f) < builderEnemyDistance }
             && !world.routeCrossesFireLine(from: origin ?? lastTankPosition, to: tile.vec2f)
     }

@@ -212,6 +212,10 @@ final class TakePassParameters {
     /// ground (see `NeuralTakePass`), and the brain plans no walls for a pillbox
     /// with an open lane.
     @Parameter var takeNet = true
+    /// True when a tank with the trees for walls plans them before a pass, also for
+    /// a pillbox with an open lane. Without the trees, or without a plan, the pass
+    /// comes first.
+    @Parameter var wallsBeforePass = true
     /// The armour below which the brain takes the tank back from the pass
     /// controller.
     @Parameter var takeNetFloor: Float = 10
@@ -286,6 +290,10 @@ final class PickupParameters {
     /// True when a tank that carries a pillbox attacks a live one only when it
     /// expects little damage, and otherwise puts its pillboxes down first.
     @Parameter var protectCarriedPills = true
+    /// The carried pillboxes that the tank keeps as cover for its next attacks. It
+    /// takes the others to a base before it attacks again, because a death drops
+    /// them all. 0 keeps every pillbox while an attack can use one.
+    @Parameter var keptBlockers: Float = 1
 
     // MARK: Experiments
 

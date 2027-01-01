@@ -44,6 +44,8 @@ struct BuilderHazards {
     private(set) var hiddenMines = false
     /// The game tick of the last update.
     private(set) var tick = 0
+    /// The position of the tank at the last update, at which pillboxes fire.
+    private var tankPosition = Vec2f(x: 0, y: 0)
     /// The last tick at which each tile was shown to be free of mines: the
     /// tank drove onto it, or it was a wall.
     private var cleared: [TilePos: Int] = [:]
@@ -52,6 +54,7 @@ struct BuilderHazards {
     /// true when an opponent is in the game.
     mutating func update(gameState: GSRobotGameState, opponents: Bool) {
         tick = Int(gameState.tick)
+        tankPosition = gameState.tankposition
         hiddenMines = gameState.hiddenmines && opponents
         let all = UnsafeBufferPointer(start: gameState.shells, count: Int(gameState.shellscount))
         let perTick = kShellVelocity / Float(kTicksPerSec)
@@ -92,6 +95,53 @@ struct BuilderHazards {
             if hiddenMines && i > 0 && !isCleared(pos) { return true }
         }
         return false
+    }
+
+    /// Returns true when a shell in flight, or the next shell of a hostile
+    /// pillbox, may explode near a builder that walks in a straight line from
+    /// `origin` to `tile`. Use this for an order that must wait only while
+    /// shells land there.
+    func shellsThreaten(from origin: Vec2f, to tile: TilePos, world: WorldModel) -> Bool {
+        let end = tile.vec2f
+        return shells.contains { shell in
+            let line = Self.flightLine(of: shell, world: world)
+            return Self.linesAreNear(origin, end, line.start, line.end, margin: Self.shellMargin)
+        } || expectedLandings(world: world).contains {
+            Self.segmentDistance(from: $0, origin, end) < Self.landingMargin
+        }
+    }
+
+    /// The distance in tiles beyond the range of a pillbox within which the tank
+    /// counts as its target: a tank at the edge can drift back in.
+    static let rangeEdge: Float = 0.5
+
+    /// Returns the points where the next shells of the hostile pillboxes in range
+    /// of the tank land. A pillbox fires at the tank only. Its shell explodes on
+    /// the first thing that stops it, on the tank, or at the end of its reach.
+    func expectedLandings(world: WorldModel) -> [Vec2f] {
+        guard !world.isDeepForest(at: tilePosFromVec2f(tankPosition)) else { return [] }
+        var landings: [Vec2f] = []
+        for pill in world.pills where pill.ownership == .hostile && pill.armorLevel > 0 {
+            let centre = pill.pos.vec2f
+            let away = distance(centre, tankPosition)
+            guard away > 0.5, away <= WorldModel.pillRange + Self.rangeEdge else { continue }
+            let direction = Vec2f(x: (tankPosition.x - centre.x) / away, y: (tankPosition.y - centre.y) / away)
+            func point(_ travelled: Float) -> Vec2f {
+                Vec2f(x: centre.x + direction.x * travelled, y: centre.y + direction.y * travelled)
+            }
+            var travelled = kPillShellStart
+            var stop: Vec2f?
+            while stop == nil, travelled < WorldModel.pillRange {
+                let tile = tilePosFromVec2f(point(travelled))
+                if tile != pill.pos, world.stopsLandShell(world.tile(at: tile)) || world.isShellBlock(at: tile) {
+                    stop = point(travelled)
+                }
+                travelled += 0.25
+            }
+            if stop.map({ distance(centre, $0) > away }) ?? true { landings.append(tankPosition) }
+            landings.append(stop ?? point(WorldModel.pillRange))
+        }
+        return landings
     }
 
     /// Returns true when a shell that the tank fires now may kill its
@@ -148,6 +198,16 @@ struct BuilderHazards {
         }
         return (shell.position, Vec2f(x: shell.position.x + direction.x * shellReach,
                                       y: shell.position.y + direction.y * shellReach))
+    }
+
+    /// Returns true when a point of the line from `a` to `b` is within `margin`
+    /// tiles of the line from `c` to `d`.
+    private static func linesAreNear(_ a: Vec2f, _ b: Vec2f, _ c: Vec2f, _ d: Vec2f, margin: Float) -> Bool {
+        let steps = max(Int(distance(a, b) / 0.25), 1)
+        return (0...steps).contains { i in
+            let t = Float(i) / Float(steps)
+            return segmentDistance(from: Vec2f(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t), c, d) < margin
+        }
     }
 
     private static func segmentDistance(from point: Vec2f, _ a: Vec2f, _ b: Vec2f) -> Float {

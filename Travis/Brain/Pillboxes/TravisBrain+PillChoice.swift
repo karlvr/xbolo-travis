@@ -62,6 +62,13 @@ extension TravisBrain {
         return limit > 0 && Float(stocks.pills) >= limit
     }
 
+    /// True when the tank carries more pillboxes than it keeps as cover for
+    /// attacks (`Parameters.pickup.keptBlockers`): the others go to a base first.
+    var carriesSparePills: Bool {
+        let kept = Parameters.pickup.keptBlockers
+        return kept > 0 && Parameters.pickup.protectCarriedPills && Float(stocks.pills) > kept
+    }
+
     /// The armour with which a tank that carries pillboxes attacks a live one,
     /// and the most hits that it accepts without walls.
     var carryingAttackArmour: Int32 { 30 }

@@ -241,6 +241,8 @@ strategy is quick expansion or attrition. The care is careful or fast.
 
 Quick expansion takes pillboxes fast. The tank keeps one carried pillbox to
 block shells, and it puts 1 pillbox at each friendly base. It builds no fort.
+With more pillboxes on board than `keptBlockers`, it takes the others to a base
+before its next attack, because a death drops them all.
 Attrition builds forts (4 pillboxes at each base of the fort group, delivery
 of carried pillboxes to the fort, angry pillboxes) and puts 2 pillboxes at
 the other bases.
@@ -537,6 +539,23 @@ hostile pillbox covers it, no enemy tank is within 10 tiles of it, and the
 walk from the tank to it does not come within a tile of a fire line (see
 Fire lines). The same check applies on a base and away from it.
 
+The builder also stays in the tank while shells land on its way
+(`predictsPillFire`): the shells in flight, and the next shell of each hostile
+pillbox with the tank in its range or at the edge of it
+(`BuilderHazards.expectedLandings`). A pillbox fires only at tanks, and its
+shell explodes on the first thing that stops it, on the tank, or at the end of
+its reach. So the ground near a tank that leaves the range is the most
+dangerous place for its builder.
+
+A tile counts as mined from the order to the builder on
+(`WorldModel.plannedMine`), so that the tank does not plan a way over its own
+new mine.
+
+After a death of the builder, the brain works out where and when the new one
+lands (`builderLanding`): it flies in a straight line at a constant speed to the
+tile of the tank at the time of the death. A free tank drives there in time
+for the landing (`meetsParachute`).
+
 The tree budget (`treeBudget`) is what the brain needs now: 4 trees for each
 carried pillbox, 2 for each wall that the next pillbox take needs, 20 when a
 goal needs a boat, and 20 for roads and repairs, at most 40. A full stock of
@@ -565,6 +584,10 @@ explore, to attack a pillbox or to a hostile base. A race for a base, a
 retreat, an escape and a fight keep the plain paths. With opponents, duels
 showed that the detours cost more than the trees give.
 
+A tank with fewer than `scarceTrees` goes up to `scarceTreeTiles` for forest: it
+needs trees for the walls of a take, for roads, and to put the pillbox down. With
+the trees for walls, it plans them before a fast pass (`wallsBeforePass`).
+
 ### Trees for a goal
 
 A goal that needs trees that the tank does not have starts a trip for trees
@@ -577,7 +600,8 @@ pillbox covers, with no enemy tank within 10 tiles and a path of low cost. It
 stops within 1.8 tiles of the tile and sends the builder for trees. The trip
 ends when the tank has the trees that the goal needs and its tree budget, after
 40 seconds, or when a hostile pillbox covers the tank. A trip that ends
-without the trees that the goal needs blocks new trips for 30 seconds, and
+without the trees that the goal needs blocks new trips for 30 seconds, or until
+the tank is 10 tiles away (`TreeTripPause`), and
 the goal then goes on as before, for example with an abandoned attack. After
 a trip for a take, the brain goes back to the attack. After the other trips
 it chooses its goal again.

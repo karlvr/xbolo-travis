@@ -226,7 +226,7 @@ extension TravisBrain {
     /// friendly base and the tank does not put its pillboxes down before it
     /// attacks (`Parameters.pickup.protectCarriedPills`).
     private func fortDeliveryBase() -> BaseInfo? {
-        guard buildsForts || (Parameters.pickup.protectCarriedPills && !blockerHasUse),
+        guard buildsForts || (Parameters.pickup.protectCarriedPills && (!blockerHasUse || carriesSparePills)),
               canPlacePill, gameState.builder != .dead, let fort = fortBase(near: tankTile),
               let nearest = world.nearestSafeFriendlyBase(to: tankTile) else { return nil }
         func isOpen(_ base: BaseInfo) -> Bool {

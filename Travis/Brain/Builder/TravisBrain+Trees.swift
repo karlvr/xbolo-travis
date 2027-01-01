@@ -26,6 +26,27 @@ struct TreeTrip {
     var pausedAttack: PillAttack?
 }
 
+/// The pause after a trip for trees that failed. It ends after a time, or when
+/// the tank is far from the place where the trip failed: other forest is near
+/// there.
+struct TreeTripPause {
+    /// The distance in tiles from the place of the failure at which the pause
+    /// ends.
+    private static let reach: Float = 10
+    private var failure: (place: TilePos, end: Int)?
+
+    /// Starts a pause of `steps` steps from the step `now` at `place`.
+    mutating func start(at place: TilePos, for steps: Int, now: Int) {
+        failure = (place, now + steps)
+    }
+
+    /// Returns true when a tank at `place` makes no trip at the step `now`.
+    func isActive(at place: TilePos, now: Int) -> Bool {
+        guard let failure else { return false }
+        return now < failure.end && failure.place.floatDistance(to: place) < Self.reach
+    }
+}
+
 /// The supply of trees: the pauses between trips, and the map of the tiles near
 /// forest.
 struct TreeSupply {
@@ -34,8 +55,8 @@ struct TreeSupply {
     var forestStopTick: Int?
     /// The step before which the tank does not stop at forest again.
     var forestStopBlockedUntil = 0
-    /// The step count before which the brain does not start a trip for trees.
-    var tripBlockedUntil = 0
+    /// The pause in which the brain does not start a trip for trees.
+    var tripPause = TreeTripPause()
     /// The step before which no stock trip for trees starts (see `startTreeStockTrip`).
     var stockBlockedUntil = 0
     /// The tiles within `treeDetourRadius` of forest, and the step count at
@@ -278,7 +299,7 @@ extension TravisBrain {
     ///   or nil. Safe forest within `treeStopReach` tiles of it is on the
     ///   way: the trip may cost as much more as the drive to the target.
     func startTreeTrip(needed: Int32, resumesPillAttack: Bool, isIdle: Bool = false, toward target: TilePos? = nil) -> Bool {
-        guard stocks.trees < needed, tickCount >= treeSupply.tripBlockedUntil,
+        guard stocks.trees < needed, !treeSupply.tripPause.isActive(at: tankTile, now: tickCount),
               gameState.builder == .inTank, gameState.tankhasboat == 0,
               isOutOfPillFire else { return false }
         let candidates = world.forestTiles(near: tankTile, within: treeTripReach)
@@ -311,7 +332,7 @@ extension TravisBrain {
         NSLog("[Brain] No trip for trees: %d forest tiles near, %d near the target, cheapest path %.0f",
               candidates.count, stopCandidates.count, cheapest)
         route.path = nil
-        treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
+        treeSupply.tripPause.start(at: tankTile, for: treeTripRetrySteps, now: tickCount)
         return false
     }
 
@@ -383,7 +404,7 @@ extension TravisBrain {
     private func finishTreeTrip(_ trip: TreeTrip) {
         NSLog("[Brain] Trees: %d after the trip for %d", stocks.trees, trip.neededTrees)
         if stocks.trees < trip.neededTrees {
-            treeSupply.tripBlockedUntil = tickCount + treeTripRetrySteps
+            treeSupply.tripPause.start(at: tankTile, for: treeTripRetrySteps, now: tickCount)
         }
         route.restart()
         state = trip.pausedAttack.map { .attackingPill($0) } ?? .scanning

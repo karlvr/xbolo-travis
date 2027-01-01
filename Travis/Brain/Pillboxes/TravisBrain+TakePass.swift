@@ -102,12 +102,16 @@ extension TravisBrain {
         return true
     }
 
-    /// Returns true when the tank carries a pillbox that can be cover, and the
-    /// attack has neither planned its walls nor chosen a firing spot yet. A
-    /// pillbox that dies with hardly a hit needs no cover.
+    /// Returns true when the tank has cover for the attack, a carried pillbox or
+    /// the trees for walls (`Parameters.takePass.wallsBeforePass`), and the attack
+    /// has neither planned its walls nor chosen a firing spot yet. A pillbox that
+    /// dies with hardly a hit needs no cover.
     func plansCoverFirst(_ attack: PillAttack, pill: PillInfo) -> Bool {
-        return Parameters.pickup.protectCarriedPills && stocks.pills > 0 && gameState.builder != .dead
-            && !attack.wallsPlanned && attack.spot == nil && attack.pass == nil && !isSafeTakeInTheOpen(pill)
+        guard gameState.builder != .dead, !attack.wallsPlanned, attack.spot == nil, attack.pass == nil,
+              !isSafeTakeInTheOpen(pill) else { return false }
+        if Parameters.pickup.protectCarriedPills, stocks.pills > 0 { return true }
+        return Parameters.takePass.wallsBeforePass && gameState.builder == .inTank
+            && stocks.trees >= Int32(2 * wallTakeWalls) && Int(pill.armorLevel) > passFinishArmour
     }
 
     /// Returns true when `pill` has an open lane (see `takeLaneWait`) and

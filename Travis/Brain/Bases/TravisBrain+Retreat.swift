@@ -179,7 +179,7 @@ extension TravisBrain {
 
         // Follow path to friendly base
         if let path = route.path, !path.isEmpty {
-            followPathBreakingWalls(path, cmd: cmd, tolerance: SteeringController.travelTolerance)
+            followPathBreakingWalls(path, cmd: cmd, tolerance: SteeringController.exactPath)
         } else {
             // No path to friendly base — stop and wait for the next scheduled replan
             cmd.decelerate = true

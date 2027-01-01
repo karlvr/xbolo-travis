@@ -99,7 +99,8 @@ extension TravisBrain {
     /// behind on land when the tank goes on water. The builder walks to the
     /// tank where it is now, so in travel the tank drives straight toward a
     /// builder along its path until it is `builderMeetDistance` tiles away,
-    /// when the line to the builder is clear for a tank. Otherwise it
+    /// when the line to the builder is clear for a tank. When it is not, and the
+    /// builder is ahead along the path, the tank follows the path. Otherwise it
     /// brakes. A fetch plans a
     /// path to the builder instead. After `builderMaxWait` steps of waiting,
     /// the tank does not wait for `builderWaitPause` steps.
@@ -146,6 +147,9 @@ extension TravisBrain {
             }
             return
         }
+        // Something blocks the straight line, but the path leads towards the
+        // builder: the tank drives on along it.
+        if meetsBuilderOnTheWay, far, !reachesWater, builderIsAlongPath() { return }
         standForBuilder(cmd: cmd)
     }
 
@@ -208,14 +212,17 @@ extension TravisBrain {
     /// meet it stops.
     var builderMeetDistance: Float { 1.5 }
 
-    /// True when the tank may leave its path to meet its builder: it travels
-    /// or waits for trees. On a base, at a boat site or in range of a base
+    /// True when the tank may leave its path to meet its builder: it travels,
+    /// waits for trees, or drives to the firing spot of a pillbox attack. On a base, at a boat site or in range of a base
     /// that it attacks, the tank stays where it is.
     var meetsBuilderOnTheWay: Bool {
         switch state {
         case .scanning, .navigatingToBase, .exploring, .retreatingToRefuel, .gettingTrees:
             return true
-        case .attackingBase, .refueling, .escaping, .attackingPill, .fightingTank, .buildingBoat, .angeringPill,
+        case .attackingPill(let attack):
+            if case .approaching = attack.phase { return true }
+            return false
+        case .attackingBase, .refueling, .escaping, .fightingTank, .buildingBoat, .angeringPill,
              .fetchingBuilder, .repairingPill, .spiking, .landingWork, .defending, .shootingBuilder:
             return false
         }
@@ -228,6 +235,7 @@ extension TravisBrain {
     /// builder walks to the tank in a straight line, so a river or a wall can
     /// stop it, and it enters the tank freely only within 0.75 tiles.
     func considerFetchingBuilder() {
+        considerMeetingParachute()
         guard gameState.builder == .outside, let since = builderWatch.outSince else { return }
         let builderTile = tilePosFromVec2f(gameState.builderposition)
         // Within 0.75 tiles of the tank, the builder walks in freely.
@@ -305,6 +313,41 @@ extension TravisBrain {
         return best?.tile
     }
 
+    /// The tile on which the new builder lands, and the steps until then. Nil while
+    /// no builder of this player is in the air. A parachute flies in a straight
+    /// line at a constant speed.
+    var builderLanding: (tile: TilePos, steps: Int)? {
+        guard gameState.builder == .dead else { return nil }
+        let tile = TilePos(x: Int(gameState.buildertargetx), y: Int(gameState.buildertargety))
+        guard tile.x > 0, tile.y > 0 else { return nil }
+        return (tile, Int(distance(gameState.builderposition, tile.vec2f) / kParachuteSpeed * Float(kTicksPerSec)))
+    }
+
+    /// The steps before the landing at which the tank wants to be at the landing
+    /// tile.
+    private var landingMargin: Int { 50 }
+
+    /// Starts the drive to the landing tile of the new builder when the tank is
+    /// free, and the drive takes about as long as the rest of the flight. The
+    /// tank keeps its other goals until then.
+    private func considerMeetingParachute() {
+        guard Parameters.builder.meetsParachute, state.kind == .scanning || state.kind == .exploring,
+              let landing = builderLanding, isOutOfPillFire, !shouldRetreat(), fightOrFlight.threat == nil,
+              gameState.tankhasboat == 0, !landingIsClosed(landing.tile), world.pillsThreatening(landing.tile).isEmpty,
+              tickCount >= builderWatch.waitPausedUntil else { return }
+        let away = landing.tile.floatDistance(to: tankTile)
+        guard landing.steps <= Int(away) * fetchTicksPerWaypoint + landingMargin,
+              planPathToTarget(from: tankTile, to: landing.tile), let path = route.path else { return }
+        let drive = path.waypoints.count * fetchTicksPerWaypoint / 2
+        guard landing.steps <= drive + landingMargin else { return }
+        NSLog("[Brain] Meeting the new builder at (%d, %d): it lands in %d steps, the drive takes about %d", landing.tile.x,
+              landing.tile.y, landing.steps, drive)
+        noteRule("meetParachute")
+        builderWatch.meetingTile = nil
+        builderWatch.fetchDeadline = tickCount + max(fetchTimeout, landing.steps + path.waypoints.count * fetchTicksPerWaypoint)
+        state = .fetchingBuilder
+    }
+
     /// Starts the drive to `tile`, where the tank meets its builder. When no path
     /// leads there, the tank goes on without the builder for a while.
     private func startBuilderFetch(at tile: TilePos) {
@@ -365,6 +408,10 @@ extension TravisBrain {
     /// shut in by a wall on its own tile, and then the tank shoots the wall.
     func handleFetchingBuilder(cmd: GSRobotCommandState) {
         let builder = gameState.builderposition
+        if let landing = builderLanding, tickCount <= builderWatch.fetchDeadline, isOutOfPillFire {
+            driveToMeetBuilder(at: landing.tile, cmd: cmd)
+            return
+        }
         if gameState.builder != .outside || tickCount > builderWatch.fetchDeadline {
             if gameState.builder == .outside {
                 NSLog("[Brain] Cannot fetch the builder")

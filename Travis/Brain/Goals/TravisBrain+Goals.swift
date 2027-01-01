@@ -248,7 +248,7 @@ extension TravisBrain {
     }
 
     private func startPillDeliveryGoal(_ scan: GoalScan) throws(GoalSkip) {
-        guard scan.hasNoNeutralTarget || carriesPillsToPlace else { throw GoalSkip("a neutral base comes first") }
+        guard scan.hasNoNeutralTarget || carriesPillsToPlace || carriesSparePills else { throw GoalSkip("a neutral base comes first") }
         guard let delivery = pillDelivery()?.base else {
             throw GoalSkip("no pillbox that the builder can put down, or no base for it")
         }
@@ -371,6 +371,18 @@ extension TravisBrain {
 
     private func startBaseGoal(_ scan: GoalScan) throws(GoalSkip) {
         guard let target = scan.target else { throw GoalSkip("no base to take") }
+        // A weak pillbox that fires at the base comes first: the tank refuels,
+        // and then finishes it. The drive to the base would only cost hits.
+        if let weak = world.pillsExposing(target.pos).first(where: isWeak),
+           !isUnreachable(weak.pos), !pillMemory.paused.isPaused(weak.pos, at: tickCount),
+           agendaEntries().needsStocks.contains(weak.number),
+           let base = usefulRefuelBase(near: tankTile), base.pos != target.pos {
+            NSLog("[Brain] Refuelling to finish pillbox %d (armour %d), which covers the base at (%d, %d)", weak.number,
+                  weak.armorLevel, target.pos.x, target.pos.y)
+            noteRule("refuelToFinish")
+            startRefuel(at: base)
+            return
+        }
         NSLog("[Brain] Target: %@ base at (%d, %d)", "\(target.ownership)", target.pos.x, target.pos.y)
         noteRule("targetBase")
         planPathToTarget(from: tankTile, to: target.pos, breakWalls: true)

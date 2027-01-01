@@ -63,8 +63,12 @@ final class TreeParameters {
     /// The greatest distance in tiles of the forest of a trip for the tree stock.
     /// With 0, the stock makes no trips.
     @Parameter var treeStockTiles: Float = 10
-    /// As `treeStockTiles`, for a tank that has nearly no trees.
-    @Parameter var scarceTreeTiles: Float = 20
+    /// The trees below which the tank goes farther for more. Enough to take one
+    /// pillbox: its walls, some road, and the trees to put it down at a base. A
+    /// tank without them carries the pillbox round, and a death drops it.
+    @Parameter var scarceTrees: Float = 14
+    /// As `treeStockTiles`, for a tank with fewer than `scarceTrees`.
+    @Parameter var scarceTreeTiles: Float = 40
     /// Above 0, the builder chooses the forest for its harvest on the way by time:
     /// forest within this many tiles of the tank that it can cut while the tank
     /// drives on, without a wait of the tank.
@@ -157,6 +161,9 @@ final class RoadParameters {
 final class BuilderParameters {
     /// True when the tank drives to a new builder that lands by parachute.
     @Parameter var fetchLandedBuilder = true
+    /// True when a free tank drives to the landing tile of its new builder in time
+    /// for the landing.
+    @Parameter var meetsParachute = true
     /// True when the tank fetches a builder that is cut off from it in the range
     /// of a hostile pillbox: it meets the builder out of range.
     @Parameter var fetchStrandedBuilder = true
