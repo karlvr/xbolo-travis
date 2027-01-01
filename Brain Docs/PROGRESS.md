@@ -3722,6 +3722,28 @@ for each version. These deaths fell, but the duels do not show fewer deaths in a
 about half of the deaths in a tank fight, the tank had 5 armour or more less than the
 enemy when the fight began.
 
+## Fights that the tank need not take
+
+In the 64 duels above, each tank had 8.8 fights a game with an enemy tank. A tank that
+chose a fight at 15 or more armour behind died in 68% of them (0.80 a game), against 22%
+of the level fights that it chose (0.56 a game). A fight that it had to take, because the
+flight cost more than its armour, ended in death in 94% (0.78 a game).
+
+With `declineHits` 2, the tank does not start a fight that it need not take when the
+enemy can take 2 hits more. With `declineRefuelTiles` 20, it also goes to a near base.
+
+**56 duels of 20 minutes for each version, with hidden mines (seeds 3901):**
+
+| | Deaths | Pillboxes captured | Bases held |
+|---|---|---|---|
+| Declines and goes on | +0.71 ± 0.26 | −0.11 ± 0.21 | −0.08 ± 0.12 |
+| Declines and refuels | +0.96 ± 0.26 | −0.21 ± 0.19 | +0.02 ± 0.09 |
+
+Both versions died more often, so the rule is off. In the 20 seconds after a declined
+fight, the tank refuelled in about 5% of the cases. It died in about a quarter, fought
+all the same in 15 to 30%, and nothing followed in about half. A fight from behind is
+probably a sign that the tank met the enemy with little armour.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

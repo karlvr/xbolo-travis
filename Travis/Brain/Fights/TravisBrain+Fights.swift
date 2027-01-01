@@ -196,6 +196,10 @@ extension TravisBrain {
             .filter { mustFight || !posture.carriesPills || ($0.carries && fightOrFlight.isAsStrong) }
             .min { $0.dist < $1.dist }
         guard let enemy = near else { return }
+        if !mustFight && !enemy.carries && !huntsBuilderless(enemy.tank.player) && isOutmatched(by: enemy.tank.player) {
+            declineFight(with: enemy.tank.player)
+            return
+        }
         if enemy.carries {
             NSLog("[Brain] The tank of player %d carries %d pillboxes", enemy.tank.player,
                   pillsCarried(by: enemy.tank.player))
@@ -208,6 +212,31 @@ extension TravisBrain {
         noteRule(mustFight ? "mustFight" : "fight")
         if mustFight { fight.committedUntil = gameState.tick + fightCommitTicks }
         state = .fightingTank(player: enemy.tank.player)
+    }
+
+    /// Returns true when the tank of `player` can take at least
+    /// `Parameters.fights.declineHits` hits more than the tank.
+    func isOutmatched(by player: Int) -> Bool {
+        let margin = Parameters.fights.declineHits
+        guard margin > 0, fightOrFlight.threat?.player == player else { return false }
+        return fightOrFlight.enemyHitsLeft - fightOrFlight.hitsLeft >= margin
+    }
+
+    /// Leaves out a fight that the tank would probably lose. With
+    /// `Parameters.fights.declineRefuelTiles`, a traveling tank then refuels on a
+    /// base within that distance, so that it meets the enemy with full armour.
+    private func declineFight(with player: Int) {
+        fight.cooldownUntil = gameState.tick + fightCooldownTicks
+        let refuelsFor = [.scanning, .navigatingToBase, .exploring, .gettingTrees].contains(state.kind)
+            && Parameters.fights.declineRefuelTiles > 0
+        let base = refuelsFor ? rankedRefuelBases(near: tankTile).first?.base : nil
+        let isNear = base.map { $0.pos.floatDistance(to: tankTile) <= Parameters.fights.declineRefuelTiles } ?? false
+        NSLog("[Brain] No fight with the tank of player %d: %d armour against about %.0f%@", player, stocks.armour,
+              fightOrFlight.threat?.armour ?? -1, isNear ? " — refuelling first" : "")
+        if isNear {
+            noteRule("declineFight")
+            transitionToRetreat()
+        }
     }
 
     /// Lets `fightController` control the tank in a fight with the enemy tank

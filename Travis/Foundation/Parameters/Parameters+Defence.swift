@@ -127,6 +127,13 @@ final class FightChoiceParameters {
 
     // MARK: Experiments
 
+    /// Above 0, the tank does not start a fight that it need not take when the
+    /// enemy tank can take at least this many hits more. 0 turns this off. A tank
+    /// that carries pillboxes or lost its builder is worth the risk.
+    @Experiment var declineHits: Float = 0
+    /// The distance in tiles within which a tank that declines a fight goes to a
+    /// base to refuel. 0 lets it go on with its goal.
+    @Experiment var declineRefuelTiles: Float = 0
     /// True when the robot asks every other player for an alliance at the start.
     /// Use this only in tests of alliances.
     @Experiment var askAlliances = false
