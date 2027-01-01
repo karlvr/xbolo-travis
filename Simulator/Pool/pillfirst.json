@@ -188,6 +188,7 @@
 "dropsCoveredBases": 0,
 "nearEnemyTiles": 0,
 "luresWithNeutralPills": 0,
+"escapesThroughForest": 0,
 "trustsSeenMines": 0,
 "usesBuilderDeaths": 0,
 "notesEnemyMines": 0,

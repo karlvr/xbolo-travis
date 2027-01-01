@@ -86,6 +86,9 @@ final class FortParameters {
 
 /// The fights with other tanks and their builders, and the alliances.
 final class FightChoiceParameters {
+    /// True when the path of a tank that flees from an enemy tank counts deep forest
+    /// as safe from that tank, because the forest hides the tank.
+    @Parameter var escapesThroughForest = true
     /// True when the tank shoots a neutral pillbox while an enemy tank is nearer to
     /// it, so that the pillbox fires fast at the enemy.
     @Parameter var luresWithNeutralPills = true

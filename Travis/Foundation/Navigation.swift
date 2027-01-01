@@ -106,11 +106,17 @@ class Pathfinder {
     /// pillbox for a damaged tank.
     static let tankDangerWeight: Float = 8
 
+    /// The distance in tiles from which an enemy tank does not see a tank in deep
+    /// forest: 3 tiles, and 1 for the movement of both tanks.
+    static let forestSightRange: Float = 4
+
     /// Returns the danger of `pos` from the enemy tanks of `tankThreats`.
     private func tankDanger(at pos: TilePos) -> Float {
         var total: Float = 0
         for threat in tankThreats {
             let d = distance(pos.vec2f, threat.position)
+            // An enemy tank does not see a tank in deep forest that is this far away.
+            if Parameters.fights.escapesThroughForest, d > Self.forestSightRange, world.isDeepForest(at: pos) { continue }
             if d < Self.tankDangerRange {
                 total += threat.weight * Self.tankDangerWeight * (1 - d / Self.tankDangerRange)
             }

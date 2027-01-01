@@ -3813,6 +3813,40 @@ All of it is within chance. The rule is on because nothing is worse.
 
 Both are experiments and are off.
 
+## Escapes through forest
+
+A tank that hides in forest died within 30 seconds in 50 of 211 cases (128 duels): 25 times
+before it left the hiding place, in the cases read mostly on the way there or in a new
+fight, 21 times after the enemy tank came near, and 4 times after the other ends.
+
+**More hiding did not help.** 56 duels of 20 minutes each, new minus old:
+
+| Per game | `hideArmour` 20 | and `hidingReach` 12 |
+|---|---|---|
+| Deaths | +0.14 ± 0.11 | −0.32 ± 0.30 |
+| Bases held | +0.01 ± 0.00 | −0.29 ± 0.12 |
+| Builders lost | −0.04 ± 0.04 | +0.32 ± 0.19 |
+
+Both values stay as they were.
+
+**Routes through forest.** The path of a tank that flees counted each tile near the enemy
+tank as dangerous, also deep forest, where the enemy does not see it. With
+`escapesThroughForest`, deep forest more than 4 tiles from the enemy tank is safe.
+
+**128 duels against the version before, with hidden mines:**
+
+| Per game, new minus old | Seeds 4601 | Seeds 4701 |
+|---|---|---|
+| Deaths | +0.23 ± 0.12 | −0.05 ± 0.10 |
+| Bases at the end | +0.03 ± 0.34 | −0.12 ± 0.32 |
+| Pillboxes held over the game | +0.01 ± 0.19 | −0.01 ± 0.17 |
+| Captures by minute 30 | +0.09 ± 0.09 | −0.19 ± 0.15 |
+| Builders lost | −0.09 ± 0.16 | +0.03 ± 0.14 |
+
+Over all 128 duels, the deaths differ by +0.09 ± 0.08. There is no gain. The rule is on
+because it is not significantly worse. Switch it off first if a tank in a game with a
+person dies in slow forest.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical
