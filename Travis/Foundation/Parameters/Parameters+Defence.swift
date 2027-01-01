@@ -86,6 +86,9 @@ final class FortParameters {
 
 /// The fights with other tanks and their builders, and the alliances.
 final class FightChoiceParameters {
+    /// True when the tank leaves the range of a hot pillbox that it does not attack
+    /// as soon as that pillbox can fire at it.
+    @Parameter var leavesHotFire = true
     /// The armour at or below which a hunted tank hides in forest also when it
     /// does not retreat to a far base. Below 0, it does not.
     @Parameter var hideArmour: Float = -1

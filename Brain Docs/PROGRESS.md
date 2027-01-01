@@ -3684,6 +3684,44 @@ sooner. The gain of 0.3 to 0.5 in 28 short duels did not hold.
 **Open:** a death loses 61 shells a game, the largest loss outside pillbox attacks.
 About a third of the time goes to refuelling.
 
+## Deaths by pillboxes near enemy bases
+
+In the 64 duels above, Travis died 5.83 times a game. The last hit came from a pillbox
+1.88 times, and from a tank or an unknown source 3.91 times. In 70 of 101 deaths with 3
+or more pillbox hits, the pillbox was hot. The median time between its hits was 11
+ticks, so it takes 40 armour in less than 2 seconds.
+
+**Raids on covered bases.** Travis raids only bases that no pillbox covers. But a player
+sees a pillbox that an enemy moved only from near. Travis saw it on the way, and went on.
+Each hit on a base heats the pillboxes of its owner near it. He attacked a covered base
+0.51 times a game and died within 10 seconds in 77% of these attacks, against 1% at
+other bases. With `dropsCoveredBases`, he leaves the base when he sees the pillbox.
+
+**Hot pillboxes.** With `leavesHotFire`, the tank leaves the range of a hot pillbox that
+it does not attack as soon as the pillbox can fire at it. Alone, it did not cut deaths
+(+0.25 ± 0.42 in 56 duels of 20 minutes): the tank is often too deep in the range. A
+first version also ran in the step between two goals and interrupted attacks.
+
+**64 duels against the version before, with hidden mines (seeds 3801):**
+
+| Per game | New | Before | Difference |
+|---|---|---|---|
+| Attacks on covered bases | 0 | 0.50 | |
+| Deaths by a hot pillbox outside an attack | 0.43 | 0.96 | |
+| Deaths by a hot pillbox in an attack | 0.31 | 0.16 | |
+| Deaths | 5.91 | 6.03 | −0.12 ± 0.50 |
+| Bases at the end | 5.31 | 5.69 | −0.38 ± 0.38 |
+| Bases held over the game | | | −0.17 ± 0.26 |
+| Pillboxes held over the game | | | +0.04 ± 0.19 |
+| Builders lost | 0.94 | 1.00 | −0.06 ± 0.15 |
+
+The rows on covered bases and hot pillboxes count the first robot of each duel, 32 games
+for each version. These deaths fell, but the duels do not show fewer deaths in all.
+
+**Open:** two thirds of the deaths end with a hit by a tank or an unknown source. In
+about half of the deaths in a tank fight, the tank had 5 armour or more less than the
+enemy when the fight began.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

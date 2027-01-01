@@ -110,6 +110,9 @@ final class GoalParameters {
 
 /// The choice of the next base, and raids on hostile bases.
 final class BaseParameters {
+    /// True when the tank leaves a hostile base that it goes for as soon as it sees
+    /// that a live hostile pillbox covers it.
+    @Parameter var dropsCoveredBases = true
     /// The live friendly pillboxes within 4 tiles of a base that make it a held
     /// base for `holdCore`.
     @Parameter var corePills: Float = 2

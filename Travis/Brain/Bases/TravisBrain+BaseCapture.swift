@@ -76,6 +76,8 @@ extension TravisBrain {
             return
         }
 
+        if dropsCoveredBase(target) { return }
+
         // Check if we've arrived at the target.
         // Use tile adjacency (Manhattan distance) not Euclidean distance,
         // because Euclidean < 2.0 can mean "close but with a wall between us".
@@ -159,6 +161,8 @@ extension TravisBrain {
             return
         }
 
+        if dropsCoveredBase(target) { return }
+
         let distToTarget = distance(gameState.tankposition, target.pos.vec2f)
 
         // A base with less than 10 armour does not stop the tank: drive onto
@@ -216,6 +220,22 @@ extension TravisBrain {
             NSLog("[Brain] Out of shells at a base with about %.0f armour — refuelling", estimate)
             transitionToRetreat()
         }
+    }
+
+    /// Ends the drive to the hostile base `target` when a live hostile pillbox
+    /// covers it, and returns true. The player sees a pillbox that an enemy moved
+    /// only from near, so the tank can find one on its way. Each hit on a base
+    /// makes the pillboxes of its owner near it fire faster, and they then kill the
+    /// tank in a few seconds.
+    private func dropsCoveredBase(_ target: BaseInfo) -> Bool {
+        guard Parameters.bases.dropsCoveredBases, world.base(at: target.pos)?.ownership == .hostile,
+              let pill = world.pillsInRange(target.pos).first else { return false }
+        NSLog("[Brain] Pillbox %d covers the enemy base at (%d, %d) — leaving the base, with %d armour, %.1f tiles from the pillbox",
+              pill.number, target.pos.x, target.pos.y, stocks.armour, distance(gameState.tankposition, pill.pos.vec2f))
+        route.unreachable.pause(target.pos, for: Route.unreachableCooldown, at: tickCount)
+        route.path = nil
+        state = .scanning
+        return true
     }
 
     /// Steers the tank onto the hostile base `target` and returns true. When

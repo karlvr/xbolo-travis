@@ -232,7 +232,9 @@ extension TravisBrain {
     func considerSupplies() {
         // A boat that leaves the fire goes on until it is out: a retreat would
         // end the escape, and the fire would start it again.
-        let underPillFire = state.isUnderPillFire || (state.kind == .escaping && gameState.tankhasboat != 0)
+        // The same holds for a tank that leaves the fire of a hot pillbox.
+        let underPillFire = state.isUnderPillFire
+            || (state.kind == .escaping && (gameState.tankhasboat != 0 || hotPillThatFires != nil))
         fightOrFlight = makeFightOrFlight()
         if let log = FlightLog.shared {
             log.explore(&fightOrFlight, override: &flightOverride, tick: gameState.tick, player: Int(gameState.playernumber))
@@ -269,6 +271,43 @@ extension TravisBrain {
             planPathToTarget(from: tankTile, to: safe)
             state = .escaping(to: safe)
         }
+    }
+
+    /// The hot hostile pillbox that fires at the tank on its tile, or nil. With
+    /// `Parameters.fights.leavesHotFire` off, it is always nil.
+    var hotPillThatFires: PillInfo? {
+        guard Parameters.fights.leavesHotFire else { return nil }
+        return world.pillsThreatening(tankTile).first { world.hotPills.contains($0.number) }
+    }
+
+    /// Leaves the range of a hot pillbox that the tank does not attack. Such a
+    /// pillbox takes all the armour of a tank in a few seconds, so the tank goes at
+    /// once, not when its armour is low. It leaves the base that it went for alone
+    /// for a while. A tank that attacks a pillbox or drives to a base to refuel
+    /// weighs the fire itself.
+    func considerLeavingHotFire() {
+        switch state {
+        case .attackingPill, .escaping, .retreatingToRefuel, .refueling:
+            return
+        case .scanning:
+            // The next goal can be an attack on this same pillbox.
+            return
+        default:
+            break
+        }
+        guard let pill = hotPillThatFires, let safe = world.nearestSafeTile(from: tankTile) else { return }
+        NSLog("[Brain] Pillbox %d is hot and fires at the tank in the state %@ — leaving its range, with %d armour",
+              pill.number, "\(state.kind)", stocks.armour)
+        switch state {
+        case .navigatingToBase(let base), .attackingBase(let base):
+            route.unreachable.pause(base.pos, for: Route.unreachableCooldown, at: tickCount)
+        case .fightingTank:
+            fight.cooldownUntil = gameState.tick + fightCooldownTicks
+        default:
+            break
+        }
+        planPathToTarget(from: tankTile, to: safe)
+        state = .escaping(to: safe)
     }
 
     /// Runs the handler of the current state.

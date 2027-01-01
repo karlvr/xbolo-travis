@@ -51,6 +51,7 @@ extension TravisBrain {
     static let interruptions: [GoalInterruption] = [
         GoalInterruption(name: "supplies", consider: considerSupplies),
         GoalInterruption(name: "fire on the boat", consider: considerLeavingFireInBoat),
+        GoalInterruption(name: "hot pillbox", consider: considerLeavingHotFire),
         GoalInterruption(name: "fight", consider: considerFight),
         GoalInterruption(name: "angry pillbox", consider: considerAngeringPill),
         GoalInterruption(name: "fire line", consider: considerLeavingFireLine),
