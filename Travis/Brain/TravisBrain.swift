@@ -196,6 +196,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     var hazards = BuilderHazards()
     /// The times of the last threats from other players.
     var threatWatch = ThreatWatch()
+    /// Where the player last saw each enemy tank.
+    var enemySightings = EnemySightings()
     /// The estimated armour of each enemy tank.
     var enemyWatch = EnemyWatch()
     /// The hits for each second of chase that each enemy tank lands.

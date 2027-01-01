@@ -158,6 +158,7 @@ extension TravisBrain {
                   !pillMemory.paused.isPaused(pill.pos, at: tickCount), isWanted(pill) else { return false }
             if pill.armorLevel == 0 { return true }
             if savesPills, !isSafeTake(pill) { return false }
+            if Parameters.pillChoice.skipsNearEnemy, enemyCanInterfere(at: pill) { return false }
             let interval = pillHeat.fireInterval(of: pill.number)
             // A tank that spawns in a boat in the range of a hot pillbox dies.
             let spawnsNear = interval < PillHeatTracker.calmInterval
@@ -182,6 +183,7 @@ extension TravisBrain {
                 - opens - prepared + repairCost(of: pill)
                 // A pillbox that an enemy tank weakened is worth a visit.
                 + (pill.armorLevel > agendaWeakArmour ? enemyClaimCost(at: pill.pos, from: tankTile) : 0)
+                + (enemyCanInterfere(at: pill) ? Parameters.pillChoice.nearEnemyTiles : 0)
         }
         // The cheapest pillbox that the tank has a way to shoot. A way costs
         // more than a plain spot, and the search for it is slow, so the brain
@@ -211,6 +213,17 @@ extension TravisBrain {
         guard let target = best?.pill, target.armorLevel > 0 else { return best?.pill }
         return gatePill(onWayTo: target, from: tankTile, among: candidates) ?? target
     }
+
+    /// Returns true when an enemy tank was seen a short time ago so near to `pill`
+    /// that it can probably attack the tank during an attack on the pillbox or on
+    /// the way to a base after it. A weak pillbox is worth the risk: it falls fast.
+    func enemyCanInterfere(at pill: PillInfo) -> Bool {
+        pill.armorLevel > agendaWeakArmour
+            && enemySightings.wasSeen(near: pill.pos, within: Parameters.pillChoice.nearEnemyReach,
+                                      inLast: enemySightingSteps, at: tickCount)
+    }
+    /// The steps for which a sighting of an enemy tank counts: 20 seconds.
+    private var enemySightingSteps: Int { 1000 }
 
     /// Returns true when a wall from the last walled attack on `pill` still
     /// stands, so that the next attack needs less work.

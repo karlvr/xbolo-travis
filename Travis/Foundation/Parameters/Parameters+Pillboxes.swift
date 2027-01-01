@@ -307,6 +307,11 @@ final class PickupParameters {
 
 /// The choice of the next pillbox to attack.
 final class PillChoiceParameters {
+    /// The extra cost in tiles of a pillbox near which an enemy tank was seen a
+    /// short time ago. 0 turns this off.
+    @Parameter var nearEnemyTiles: Float = 40
+    /// The distance in tiles from a pillbox within which a sighting counts.
+    @Parameter var nearEnemyReach: Float = 22
     /// The distance in tiles from a live pillbox at which the way to another
     /// pillbox counts as past it, so that the tank takes it first. 0 switches the
     /// rule off.
@@ -353,6 +358,9 @@ final class PillChoiceParameters {
 
     // MARK: Experiments
 
+    /// True when the tank does not attack a pillbox near which an
+    /// enemy tank was seen a short time ago (`nearEnemyReach`).
+    @Experiment var skipsNearEnemy = false
     /// True when a pillbox that covers the way in to the target and is no stronger
     /// becomes the target.
     @Experiment var shooterFirst = false

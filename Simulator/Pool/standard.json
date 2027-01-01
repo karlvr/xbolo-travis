@@ -186,6 +186,7 @@
 "coverKeepsShells": 0,
 "leavesHotFire": 0,
 "dropsCoveredBases": 0,
+"nearEnemyTiles": 0,
 "trustsSeenMines": 0,
 "usesBuilderDeaths": 0,
 "notesEnemyMines": 0,

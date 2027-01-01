@@ -95,6 +95,7 @@ extension TravisBrain {
                   enemyWatch.armour(of: player, at: gameState.tick))
         }
         threatWatch.update(world: world, tank: gameState.tankposition, step: tickCount)
+        enemySightings.update(enemies: world.enemyTanks, step: tickCount)
         posture = Posture.choose(hasOpponents: world.hasOpponents, threats: threatWatch,
                                  carriedPills: Int(stocks.pills), at: tickCount,
                                  alwaysAttrition: PlayStyle.current.alwaysBuildsForts)

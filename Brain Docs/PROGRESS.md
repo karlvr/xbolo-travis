@@ -3744,6 +3744,35 @@ fight, the tank refuelled in about 5% of the cases. It died in about a quarter, 
 all the same in 15 to 30%, and nothing followed in about half. A fight from behind is
 probably a sign that the tank met the enemy with little armour.
 
+## Pillboxes away from the enemy tank
+
+A tank that began a fight with less than 30 armour had lost the largest share of its
+armour, 38% of the hits, to a pillbox that it attacked. In 128 duels, Travis attacked a
+pillbox 2.2 times a game with the enemy tank less than 25 tiles away. He then died within
+40 seconds in 33% of these attacks and took the pillbox in 31%. With the enemy farther
+away, he died in 9% and took the pillbox in 46%.
+
+A player sees only 14 tiles from its tank. `EnemySightings` remembers the last place of
+each enemy tank. With `nearEnemyTiles` 40, a pillbox within 22 tiles of a sighting in the
+last 20 seconds costs 40 tiles more. A weak pillbox does not cost more.
+`skipsNearEnemy` leaves such a pillbox out. In 56 duels of 20 minutes it did not clearly
+cut deaths (−0.07 ± 0.31) and leaned to fewer pillboxes (−0.29 ± 0.22), so it is off.
+
+**64 duels against the version before, with hidden mines (seeds 4101):**
+
+| Per game | New | Before | Difference |
+|---|---|---|---|
+| Deaths | 5.59 | 5.97 | −0.38 ± 0.26 |
+| Bases at the end | 5.64 | 5.36 | +0.28 ± 0.30 |
+| Pillboxes held over the game | | | +0.10 ± 0.15 |
+| Captures by minute 30 | 6.28 | 5.87 | +0.41 ± 0.26 |
+| Builders lost | 1.06 | 0.97 | +0.09 ± 0.17 |
+
+Most values lean to the new version, but none is clear of chance.
+
+**Open:** an attack with the enemy tank within 10 tiles ends in death in about half of the
+cases, 0.6 times a game. The enemy probably comes after the attack begins.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical
