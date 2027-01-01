@@ -181,7 +181,7 @@ extension TravisBrain {
             return
         }
 
-        if Parameters.fights.leavesPillsUnderTankFire, isShotByTank, !attack.underFire, !deathRefuel.isActive,
+        if Parameters.fights.leavesPillsUnderTankFire, isShotByTank, !attack.underFire, !enemyDrawsFire(of: pill), !deathRefuel.isActive,
            pill.armorLevel > shotSortieShells {
             NSLog("[Brain] Leaving the attack on pillbox %d: an enemy tank shoots, the tank has %d armour", pill.number,
                   stocks.armour)

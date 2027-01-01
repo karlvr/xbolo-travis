@@ -196,6 +196,8 @@ extension TravisBrain {
             .filter { mustFight || !posture.carriesPills || ($0.carries && fightOrFlight.isAsStrong) }
             .min { $0.dist < $1.dist }
         guard let enemy = near else { return }
+        if Parameters.fights.avoidsFightsInPillFire, !isOutOfPillFire,
+           !mustFight || fightOrFlight.isAsStrong { return }
         if !mustFight && !enemy.carries && !huntsBuilderless(enemy.tank.player) && isOutmatched(by: enemy.tank.player) {
             declineFight(with: enemy.tank.player)
             return

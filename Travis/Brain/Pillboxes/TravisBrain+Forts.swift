@@ -318,35 +318,63 @@ extension TravisBrain {
         default:
             break
         }
-        guard buildsForts || !spikes.spots.isEmpty, gameState.tankhasboat == 0, stocks.shells > Int32(kLowShellsThreshold) + 3 else { return }
+        guard buildsForts || !spikes.spots.isEmpty || Parameters.fights.luresWithNeutralPills,
+              gameState.tankhasboat == 0, stocks.shells > Int32(kLowShellsThreshold) + 3 else { return }
         let tank = gameState.tankposition
         // An angry pillbox fires fast at the enemy tank, and its shells hit
         // each tank on the way.
         guard !world.isOnFireLine(tank, margin: WorldModel.fireLineClearance) else { return }
         let candidates = world.pills.filter { pill in
-            pill.ownership == .friendly && pill.armorLevel >= angryMinArmour && (buildsForts || spikes.spots.contains(pill.pos))
-                && pillHeat.fireInterval(of: pill.number) > angryInterval
+            (pill.ownership == .friendly && pill.armorLevel >= angryMinArmour && (buildsForts || spikes.spots.contains(pill.pos))
                 && world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) <= WorldModel.pillRange }
+                || stocks.armour >= neutralLureArmour && enemyDrawsFire(of: pill))
+                && pillHeat.fireInterval(of: pill.number) > angryInterval
                 && distance(tank, pill.pos.vec2f) >= 1.5
                 && aiming.canReach(tile: pill.pos, from: tank)
                 && world.shellPathIsClear(from: tank, to: pill.pos)
         }
         guard let pill = candidates.min(by: { distance(tank, $0.pos.vec2f) < distance(tank, $1.pos.vec2f) }) else { return }
-        NSLog("[Brain] Enemy tank near friendly pillbox %d at (%d, %d) — making it angry", pill.number, pill.pos.x, pill.pos.y)
+        NSLog("[Brain] Enemy tank near %@ pillbox %d at (%d, %d) — making it angry",
+              pill.ownership == .friendly ? "friendly" : "neutral", pill.number, pill.pos.x, pill.pos.y)
         route.path = nil
         state = .angeringPill(number: pill.number, startTick: tickCount)
     }
 
-    /// Stands and shoots the friendly pillbox until it fires fast, the enemy
-    /// tank leaves its range, or the time is over.
+    /// Returns true when an enemy tank takes the fire of the neutral pillbox `pill`
+    /// in place of the tank. A pillbox fires only at the nearest tank that it sees,
+    /// and a neutral one fires at every player. So while the enemy is nearer, each
+    /// shell at the pillbox makes it fire faster at the enemy. With
+    /// `Parameters.fights.luresWithNeutralPills` off, it is always false.
+    func enemyDrawsFire(of pill: PillInfo) -> Bool {
+        guard Parameters.fights.luresWithNeutralPills, pill.owner < 0, pill.armorLevel > 0 else { return false }
+        let own = distance(gameState.tankposition, pill.pos.vec2f)
+        return world.enemyTanks.contains { enemy in
+            let away = distance(enemy.position, pill.pos.vec2f)
+            return away <= WorldModel.pillRange && away + fireDrawMargin < own
+                && !enemy.isHidden && !world.isDeepForest(at: tilePosFromVec2f(enemy.position))
+        }
+    }
+    /// The tiles by which an enemy tank must be nearer to a neutral pillbox, so that
+    /// it stays the target while both tanks move.
+    private var fireDrawMargin: Float { 1 }
+    /// The least armour with which the tank stands to shoot a neutral pillbox while
+    /// an enemy tank is near.
+    private var neutralLureArmour: Int32 { 20 }
+
+    /// Stands and shoots the pillbox until it fires fast, the enemy tank leaves
+    /// its range, or the time is over. It stops shooting a neutral pillbox as soon
+    /// as the enemy tank no longer draws its fire.
     func handleAngeringPill(cmd: GSRobotCommandState) {
-        guard case .angeringPill(let number, let startTick) = state, let pill = world.pill(number: number), pill.ownership == .friendly else {
+        guard case .angeringPill(let number, let startTick) = state, let pill = world.pill(number: number),
+              pill.ownership == .friendly || enemyDrawsFire(of: pill) else {
             endAngeringPill()
             return
         }
         let enemyNear = world.enemyTanks.contains { distance($0.position, pill.pos.vec2f) <= WorldModel.pillRange + 1 }
         let onFireLine = world.isOnFireLine(gameState.tankposition)
-        if pillHeat.fireInterval(of: pill.number) <= angryInterval || !enemyNear || pill.armorLevel < angryMinArmour
+        if pillHeat.fireInterval(of: pill.number) <= angryInterval || !enemyNear
+            || (pill.ownership == .friendly && pill.armorLevel < angryMinArmour)
+            || (pill.ownership != .friendly && stocks.armour < neutralLureArmour)
             || tickCount - startTick > angryTimeout || stocks.shells <= Int32(kLowShellsThreshold) || onFireLine {
             if onFireLine {
                 NSLog("[Brain] The tank is on the fire line of pillbox %d — stop making it angry", pill.number)
@@ -401,6 +429,14 @@ extension TravisBrain {
 
     private func endAngeringPill() {
         route.planSoon()
+        // The tank stays the one farther from an angry neutral pillbox: it leaves
+        // the range, and the enemy tank takes the fire.
+        if case .angeringPill(let number, _) = state, let pill = world.pill(number: number), pill.ownership != .friendly,
+           !isOutOfPillFire, let safe = world.nearestSafeTile(from: tankTile) {
+            planPathToTarget(from: tankTile, to: safe)
+            state = .escaping(to: safe)
+            return
+        }
         state = .scanning
     }
 }

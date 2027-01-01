@@ -278,7 +278,11 @@ extension TravisBrain {
     /// `Parameters.fights.leavesHotFire` off, it is always nil.
     var hotPillThatFires: PillInfo? {
         guard Parameters.fights.leavesHotFire else { return nil }
-        return world.pillsThreatening(tankTile).first { world.hotPills.contains($0.number) }
+        // A fight with a tank is worse under the fire of any pillbox, hot or not.
+        let anyFire = Parameters.fights.leavesPillsToFight && state.kind == .fightingTank
+        return world.pillsThreatening(tankTile).first {
+            (anyFire || world.hotPills.contains($0.number)) && !enemyDrawsFire(of: $0)
+        }
     }
 
     /// Leaves the range of a hot pillbox that the tank does not attack. Such a

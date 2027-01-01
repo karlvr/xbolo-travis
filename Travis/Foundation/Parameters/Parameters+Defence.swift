@@ -86,6 +86,9 @@ final class FortParameters {
 
 /// The fights with other tanks and their builders, and the alliances.
 final class FightChoiceParameters {
+    /// True when the tank shoots a neutral pillbox while an enemy tank is nearer to
+    /// it, so that the pillbox fires fast at the enemy.
+    @Parameter var luresWithNeutralPills = true
     /// True when the tank leaves the range of a hot pillbox that it does not attack
     /// as soon as that pillbox can fire at it.
     @Parameter var leavesHotFire = true
@@ -127,6 +130,12 @@ final class FightChoiceParameters {
 
     // MARK: Experiments
 
+    /// True when the tank leaves the range of each hostile pillbox that fires at it
+    /// during a fight with an enemy tank, and then fights on.
+    @Experiment var leavesPillsToFight = false
+    /// True when the tank does not start a fight that it need not take while a
+    /// hostile pillbox can fire at it.
+    @Experiment var avoidsFightsInPillFire = false
     /// Above 0, the tank does not start a fight that it need not take when the
     /// enemy tank can take at least this many hits more. 0 turns this off. A tank
     /// that carries pillboxes or lost its builder is worth the risk.

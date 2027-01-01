@@ -3773,6 +3773,46 @@ Most values lean to the new version, but none is clear of chance.
 **Open:** an attack with the enemy tank within 10 tiles ends in death in about half of the
 cases, 0.6 times a game. The enemy probably comes after the attack begins.
 
+## Neutral pillboxes as a weapon
+
+In 64 duels, an enemy tank came within 10 tiles during an attack on a pillbox about once a
+game, and Travis died within 30 seconds in 53% of these cases. Over 192 duels he died in
+55% of the fights that he chose near a hostile pillbox, in 48% with no pillbox near, and in
+27% near a friendly one.
+
+**The trick of the user:** a neutral pillbox fires only at the nearest tank that it sees. So
+shoot it while the enemy tank is nearer, and the enemy takes the fire. With
+`luresWithNeutralPills`, Travis does this when the enemy is at least 1 tile nearer and he
+has 20 armour or more. He then leaves the range. He also goes on with his attack on such a
+pillbox under the fire of the tank, and he does not run from it. The drill is
+`Simulator/Drills/neutral-lure.json`.
+
+The chance is rare: 12 times in 64 duels. In these cases the pillbox hit the enemy 1.67
+times and Travis 1.00 times. He does not drive to a place that makes the enemy the nearer
+tank.
+
+**64 duels against the version before, with hidden mines (seeds 4401):**
+
+| Per game | New | Before | Difference |
+|---|---|---|---|
+| Deaths | 6.03 | 6.22 | −0.19 ± 0.18 |
+| Bases at the end | 5.61 | 5.36 | +0.25 ± 0.41 |
+| Pillboxes held over the game | | | +0.05 ± 0.16 |
+| Captures by minute 30 | | | +0.12 ± 0.15 |
+| Builders lost | 0.62 | 0.69 | −0.06 ± 0.14 |
+
+All of it is within chance. The rule is on because nothing is worse.
+
+**Two rules that did not help, in 56 duels of 20 minutes each:**
+
+| Per game | `leavesPillsToFight` | `avoidsFightsInPillFire` |
+|---|---|---|
+| Deaths | +0.04 ± 0.25 | +0.04 ± 0.23 |
+| Captures | +0.39 ± 0.31 | +0.18 ± 0.23 |
+| Kills | −0.82 ± 0.24 | −0.18 ± 0.25 |
+
+Both are experiments and are off.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

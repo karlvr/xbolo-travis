@@ -626,7 +626,7 @@ extension TravisBrain {
                     attack.deathWaitSince = nil
                 }
             }
-        } else if Parameters.fights.leavesPillsUnderTankFire, isShotByTank,
+        } else if Parameters.fights.leavesPillsUnderTankFire, isShotByTank, !enemyDrawsFire(of: pill),
                   attack.firingPillArmour - Int(attack.firingShells - stocks.shells) > shotSortieShells {
             // The fire of two sides costs more than the pillbox is worth.
             attack.finishing = false
@@ -637,7 +637,7 @@ extension TravisBrain {
                           reason: stocks.armour <= ceaseArmour ? "armour" : "shells")
         } else if let take = attack.take, wallsAreSpent(take, pill: pill) {
             endPillSortie(&attack, pill: pill, dist: dist, reason: "walls")
-        } else if attack.take == nil, !attack.finishing, burstIsOver(attack, pill: pill, dist: dist) {
+        } else if attack.take == nil, !attack.finishing, !enemyDrawsFire(of: pill), burstIsOver(attack, pill: pill, dist: dist) {
             // Without walls, the hits come faster with each hit on the
             // pillbox. The tank leaves after a burst, while its shells are
             // still in flight.
