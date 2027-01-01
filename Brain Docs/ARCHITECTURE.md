@@ -617,6 +617,14 @@ for the pillboxes of that enemy within `builderlessPillReach` before it gets tre
 or bases, and it fights that tank from as far away as one that carries pillboxes
 (`usesBuilderDeaths`).
 
+### One pillbox for each base first
+
+A base without a pillbox falls to any tank with some shells, and a covered one
+seldom falls. So while a friendly base within `openBaseReach` has no cover and has
+room for a pillbox, a covered base gets no second one (`coversEachBase`), and the
+carried pillboxes go to the base without cover (`PillDelivery.Purpose.openBase`).
+After that, the limits of `pillLimit` apply.
+
 ### What an enemy builder shows
 
 A builder is in sight where its tank or its mine is not.

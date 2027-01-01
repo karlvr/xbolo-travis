@@ -3608,6 +3608,44 @@ the rules win more.
 **Use `--hidden-mines` in duels.** The simulator shows all mines by default, but the
 game against a person hid them. Duels before this section had visible mines.
 
+## Keep more bases
+
+A person won a game by taking the bases of Travis without a pillbox, and then the
+others with spikes. In 64 duels (seeds 2801), Travis lost 6.2 bases a game without
+cover and 0.09 with a pillbox near them.
+
+**Cover each base first.** Outside the phase that secures the home, all carried
+pillboxes went to one fort base. Travis put 1.1 second pillboxes a game at a base
+while another one had no cover. With `coversEachBase`, a covered base gets no second
+pillbox while a base within 45 tiles has no cover and has room.
+
+**Hidden mines stopped the builder.** In a game that hides mines, the builder went
+only to tiles that the tank had driven over in the last minute, because each other
+tile could hold a mine. So it refused most pillboxes, trees and repairs. The person
+hosts with hidden mines, and the duels showed all mines, so no test found it. With
+`trustsSeenMines`, the builder avoids only the mines that the player sees or
+suspects (`SuspectedMines`). It can now die on a mine laid out of sight.
+
+**64 duels against the version before, with hidden mines (seeds 3001):**
+
+| Per game | New | Before | Difference |
+|---|---|---|---|
+| Bases at the end | 5.95 | 5.00 | +0.95 ± 0.46 |
+| Bases held over the game | | | +0.30 ± 0.31 |
+| Covered bases held over the game | | | +0.34 ± 0.14 |
+| Pillboxes held over the game | | | +0.09 ± 0.19 |
+| Builders lost | 0.78 | 0.95 | −0.17 ± 0.15 |
+| Deaths | 5.84 | 5.61 | |
+| Orders for trees on a base or a trip (“trees at”) | 43.9 | 20.3 | |
+| Repairs of pillboxes | 2.86 | 0.62 | |
+| Second pillboxes while a base had no cover | 0.48 | 1.03 | |
+
+The duels measure both rules together. Alone, the first rule changed 2 of 14 short
+games, because the builder refused the open bases.
+
+**Open:** at minute 20, 2.7 of the 5.6 bases still have no cover. Travis owns 3.7
+pillboxes then, so it needs more pillboxes sooner.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

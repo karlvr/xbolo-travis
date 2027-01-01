@@ -74,8 +74,9 @@ struct BuilderHazards {
     }
 
     /// Returns true when a builder that walks in a straight line from
-    /// `origin` to `tile` may meet a shell in flight, a visible mine, or a
-    /// tile that may hold a hidden mine.
+    /// `origin` to `tile` may meet a shell in flight, or a visible or suspected
+    /// mine. Without `Parameters.forts.trustsSeenMines`, each tile that the tank
+    /// did not drive over lately may hold a hidden mine.
     func threatens(from origin: Vec2f, to tile: TilePos, world: WorldModel) -> Bool {
         let end = tile.vec2f
         let lines = shells.map { Self.flightLine(of: $0, world: world) }
@@ -92,7 +93,7 @@ struct BuilderHazards {
             last = pos
             if Self.isMined(world.tile(at: pos)) { return true }
             // The tank stands on the first tile, so it holds no mine.
-            if hiddenMines && i > 0 && !isCleared(pos) { return true }
+            if hiddenMines && !Parameters.forts.trustsSeenMines && i > 0 && !isCleared(pos) { return true }
         }
         return false
     }

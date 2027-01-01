@@ -22,6 +22,13 @@ final class FortParameters {
     /// True when the tank attacks an enemy pillbox that covers a friendly base
     /// before other work, and does not stand in its fire to defend.
     @Parameter var clearsIntruders = true
+    /// True when each friendly base near the tank gets a first pillbox before
+    /// another base gets a second one.
+    @Parameter var coversEachBase = true
+    /// True when the builder avoids only the mines that the player sees or
+    /// suspects, in a game that hides the mines of other players. Without it, the
+    /// builder works only where the tank drove in the last minute.
+    @Parameter var trustsSeenMines = true
     /// Above 0, the builder repairs a friendly pillbox within this many tiles of
     /// the tank also with an enemy tank near, when that tank is not very near.
     @Parameter var closeRepairTiles: Float = 3

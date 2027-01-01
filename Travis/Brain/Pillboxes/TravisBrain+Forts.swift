@@ -26,6 +26,8 @@ struct PillDelivery {
     enum Purpose {
         /// They cover a home base without cover.
         case home
+        /// They cover another base without cover.
+        case openBase
         /// They add to the fort.
         case fort
     }
@@ -92,6 +94,9 @@ extension TravisBrain {
     /// `pairPills` pillboxes, which counts more than one base alone. Returns
     /// 0 when the bases already have their pillboxes.
     func pillLimit(around base: BaseInfo, fort: BaseInfo?) -> Int {
+        // A base falls without a pillbox, and seldom falls with one. So each base
+        // gets its first pillbox before another one gets its second.
+        if Parameters.forts.coversEachBase, isDefended(base), openBaseToCover() != nil { return 0 }
         let target = pillTarget(for: base, fort: fort)
         let pairPills = Int(Parameters.forts.pairPills)
         guard pairPills > target, let partner = world.friendlyBases.first(where: {
@@ -104,6 +109,21 @@ extension TravisBrain {
         }.count
         guard shared < pairPills else { return 0 }
         return max(target, near + 1)
+    }
+
+    /// The distance in tiles from the tank within which a base without cover gets
+    /// a carried pillbox before a covered base does.
+    var openBaseReach: Float { 45 }
+
+    /// Returns the nearest friendly base without cover where the tank can put a
+    /// carried pillbox down, or nil when there is none within `openBaseReach`.
+    func openBaseToCover() -> BaseInfo? {
+        guard world.hasOpponents, canPlacePill else { return nil }
+        return world.friendlyBases
+            .filter { $0.pos.floatDistance(to: tankTile) <= openBaseReach && !isDefended($0)
+                && world.pillsThreatening($0.pos).isEmpty && !isUnreachable($0.pos) }
+            .sorted { $0.pos.floatDistance(to: tankTile) < $1.pos.floatDistance(to: tankTile) }
+            .first { pillSpot(around: $0, fort: nil) != nil }
     }
 
     /// The shells that the tank needs to shoot a wall to rubble (5), and some
@@ -211,10 +231,21 @@ extension TravisBrain {
 
     /// Returns where the tank takes its carried pillboxes, or nil when it cannot
     /// put them down now. Every rule about carried pillboxes goes by this
-    /// answer. A home base without cover comes before the fort.
+    /// answer. A home base without cover comes first, then another base without
+    /// cover, and then the fort.
     func pillDelivery() -> PillDelivery? {
         if let home = openHomeBase() { return PillDelivery(base: home, purpose: .home) }
+        if Parameters.forts.coversEachBase, mayPlaceCarriedPills, let open = openBaseToCover() {
+            return PillDelivery(base: open, purpose: .openBase)
+        }
         return fortDeliveryBase().map { PillDelivery(base: $0, purpose: .fort) }
+    }
+
+    /// True when the tank puts carried pillboxes down at a base now: it does not
+    /// need them as cover for attacks.
+    private var mayPlaceCarriedPills: Bool {
+        (buildsForts || (Parameters.pickup.protectCarriedPills && (!blockerHasUse || carriesSparePills)))
+            && gameState.builder != .dead
     }
 
     /// Returns the friendly base where the tank puts its carried pillboxes
@@ -226,8 +257,7 @@ extension TravisBrain {
     /// friendly base and the tank does not put its pillboxes down before it
     /// attacks (`Parameters.pickup.protectCarriedPills`).
     private func fortDeliveryBase() -> BaseInfo? {
-        guard buildsForts || (Parameters.pickup.protectCarriedPills && (!blockerHasUse || carriesSparePills)),
-              canPlacePill, gameState.builder != .dead, let fort = fortBase(near: tankTile),
+        guard mayPlaceCarriedPills, canPlacePill, let fort = fortBase(near: tankTile),
               let nearest = world.nearestSafeFriendlyBase(to: tankTile) else { return nil }
         func isOpen(_ base: BaseInfo) -> Bool {
             return world.pillsThreatening(base.pos).isEmpty && !isUnreachable(base.pos)

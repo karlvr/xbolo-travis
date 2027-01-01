@@ -251,11 +251,17 @@ extension TravisBrain {
 
     private func startPillDeliveryGoal(_ scan: GoalScan) throws(GoalSkip) {
         guard scan.hasNoNeutralTarget || carriesPillsToPlace || carriesSparePills else { throw GoalSkip("a neutral base comes first") }
-        guard let delivery = pillDelivery()?.base else {
+        guard let plan = pillDelivery() else {
             throw GoalSkip("no pillbox that the builder can put down, or no base for it")
         }
-        NSLog("[Brain] Taking %d pillboxes to the fort base at (%d, %d)", stocks.pills, delivery.pos.x, delivery.pos.y)
+        let delivery = plan.base
         noteRule("pillDelivery")
+        if plan.purpose == .openBase {
+            NSLog("[Brain] Taking %d pillboxes to the base without cover at (%d, %d)", stocks.pills, delivery.pos.x, delivery.pos.y)
+            startRefuel(at: delivery)
+            return
+        }
+        NSLog("[Brain] Taking %d pillboxes to the fort base at (%d, %d)", stocks.pills, delivery.pos.x, delivery.pos.y)
         if let fort = fortBase(near: tankTile), !baseGroup(of: fort).contains(where: { $0.number == delivery.number }) {
             NSLog("[Brain] The fort base at (%d, %d) has no free tile — pillboxes go to another base", fort.pos.x, fort.pos.y)
         }
