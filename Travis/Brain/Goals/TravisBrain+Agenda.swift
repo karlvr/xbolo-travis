@@ -106,6 +106,7 @@ extension TravisBrain {
                 let covered = dead.filter { $0.number != pill.number && $0.pos.floatDistance(to: pill.pos) <= WorldModel.pillRange }
                 let weakness = 1 - Float(pill.armorLevel) / Float(agendaWeakArmour + 1)
                 let value = agendaFinishValue * weakness + agendaCoverValue * Float(covered.count) - repairCost(of: pill)
+                    + (isBuilderless(pill.owner) ? builderlessFinishValue : 0)
                 entries.append(AgendaEntry(kind: .finish, pill: pill.number, value: value, cost: cost))
             } else if pill.ownership == .friendly, pill.armorLevel > 0, pill.armorLevel <= agendaRepairArmour,
                       (try? checkRepairTrip(to: pill, isStart: true)) != nil {

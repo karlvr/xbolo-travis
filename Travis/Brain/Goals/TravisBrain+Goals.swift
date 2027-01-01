@@ -92,6 +92,7 @@ extension TravisBrain {
         GoalRule(name: "refuel an empty tank", start: TravisBrain.startEmptyRefuelGoal),
         GoalRule(name: "refuel behind walls", start: TravisBrain.startShelterGoal),
         GoalRule(name: "enemy pillbox in the home", start: TravisBrain.startIntruderGoal),
+        GoalRule(name: "pillbox of an enemy without a builder", start: TravisBrain.startBuilderlessPillGoal),
         GoalRule(name: "trees for a goal", start: TravisBrain.startTreesForGoal),
         GoalRule(name: "tree stock", start: TravisBrain.startTreeStockGoal),
         GoalRule(name: "near dead pillbox", start: TravisBrain.startNearDeadPillGoal),
@@ -488,6 +489,13 @@ extension TravisBrain {
     /// on foot, other islands need a boat.
     private func startExploreUnseenGoal(_ scan: GoalScan) throws(GoalSkip) {
         guard hasUnseenTargetsToFind else { throw GoalSkip("the reachable map is seen") }
+        // Against an opponent, each pillbox counts: a search for more of them waits
+        // while the tank knows one that it can take now. A search for bases does
+        // not wait, because a base goes to the first tank there.
+        if Parameters.goals.pillsBeforeSearch, world.hasOpponents, world.unseenBases == 0, readyToAttackPills,
+           pickTargetPill(includeLive: true) != nil {
+            throw GoalSkip("a known pillbox comes before a search")
+        }
         noteRule("exploreUnseen")
         if !(exploration.byBoat && startBoatTrip(scan)) {
             transitionToExploring()

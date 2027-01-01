@@ -61,7 +61,21 @@ class WorldModel {
     /// True when the tank has the shells to shoot mines on its path.
     private(set) var canClearMines: Bool = false
     /// The tanks of players who are not allies, that the player sees now.
+    /// A tank that hides in forest is among them while its builder showed the
+    /// place lately (`isHidden`).
     private(set) var enemyTanks: [EnemyTank] = []
+    /// The enemy tanks that hide in forest.
+    private(set) var hiddenTanks = HiddenTanks()
+    /// The places of the tanks that hide in forest, by player.
+    private var hiddenPlaces: [Int: Vec2f] = [:]
+    /// The mines that enemy builders probably laid. `tile(at:)` shows them.
+    private(set) var suspectedMines = SuspectedMines()
+
+    /// Forgets where the tank of `player` hides. Use this when its builder died.
+    func forgetHiddenTank(of player: Int) { hiddenTanks.forget(player) }
+
+    /// Notes a shot of the tank at a mine on `tile`.
+    func noteMineShot(at tile: TilePos, tick: Int) { suspectedMines.noteShot(at: tile, tick: tick) }
     /// The motion of the visible enemy tanks over the last ticks.
     private var tankMotion = TankMotionTracker()
     /// The builders of players who are not allies, out of their tanks, that
@@ -320,6 +334,7 @@ class WorldModel {
                                   owner: Int(pill.owner)))
         }
 
+        readEnemyBuilders(gameState)
         fireLines = makeFireLines()
 
         let signature = pills.flatMap { [$0.pos.x, $0.pos.y, $0.ownership == .hostile ? 1 : 0, $0.armorLevel] }
@@ -338,8 +353,54 @@ class WorldModel {
               pos.y >= 0, pos.y < height else {
             return .unknownTile
         }
-        return tiles[pos.y * width + pos.x]
+        return suspectedMines.kind(of: pos, seenAs: tiles[pos.y * width + pos.x])
     }
+
+    /// Adds what the enemy builders show: hidden mines, and tanks in forest.
+    private func readEnemyBuilders(_ gameState: GSRobotGameState) {
+        let tick = Int(gameState.tick)
+        if Parameters.fights.notesEnemyMines, gameState.hiddenmines, let tiles {
+            let found = suspectedMines.update(
+                builders: enemyBuilders,
+                seen: { pos in
+                    guard pos.x >= 0, pos.x < self.width, pos.y >= 0, pos.y < self.height else { return .unknownTile }
+                    return tiles[pos.y * self.width + pos.x]
+                },
+                driven: gameState.tankalive && !hasBoat ? tilePosFromVec2f(gameState.tankposition) : nil, at: tick)
+            for tile in found { NSLog("[Brain] An enemy builder probably laid a mine at (%d, %d)", tile.x, tile.y) }
+        }
+        if Parameters.fights.findsHiddenTanks {
+            for tank in enemyTanks {
+                guard let place = hiddenPlaces[tank.player] else { continue }
+                NSLog("[Brain] The tank of player %d shows itself %.1f tiles from where it hid", tank.player,
+                      distance(place, tank.position))
+            }
+            let hidden = hiddenTanks.update(
+                builders: enemyBuilders, visible: Set(enemyTanks.map(\.player)), tank: gameState.tankposition,
+                isForest: { self.isForestTile(at: tilePosFromVec2f($0)) },
+                isInView: { self.isInPlainView($0, from: gameState.tankposition) }, at: tick)
+            for tank in hidden where hiddenPlaces[tank.player] == nil {
+                NSLog("[Brain] The tank of player %d hides in the forest at (%.1f, %.1f), tick %d", tank.player,
+                      tank.position.x, tank.position.y, tick)
+            }
+            hiddenPlaces = Dictionary(hidden.map { ($0.player, $0.position) }, uniquingKeysWith: { $1 })
+            enemyTanks += hidden
+        }
+    }
+
+    /// Returns true when the player sees a builder at `point`, with some margin: it
+    /// is well inside the view of the tank at `tank` or of a friendly pillbox.
+    func isInPlainView(_ point: Vec2f, from tank: Vec2f) -> Bool {
+        func covers(_ centre: Vec2f, _ reach: Float) -> Bool {
+            abs(centre.x - point.x) <= reach && abs(centre.y - point.y) <= reach
+        }
+        return covers(tank, Self.tankViewReach)
+            || pills.contains { $0.ownership == .friendly && $0.armorLevel > 0 && covers($0.pos.vec2f, Self.pillViewReach) }
+    }
+    /// The reach of the view of a tank on each axis, less a margin of 2 tiles.
+    private static let tankViewReach: Float = 12
+    /// The reach of the view of a pillbox on each axis, less a margin of a tile.
+    private static let pillViewReach: Float = 6
 
     /// The distance from the tank, in tiles, within which forest counts as
     /// trees for river roads on the way.

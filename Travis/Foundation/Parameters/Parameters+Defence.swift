@@ -102,6 +102,15 @@ final class FightChoiceParameters {
     /// True when a tank leaves its attack on a live pillbox as soon as an enemy tank
     /// hits it, unless a few more shells kill the pillbox.
     @Parameter var leavesPillsUnderTankFire = true
+    /// True when the tank attacks the pillboxes and the tank of an enemy whose
+    /// builder is dead before other work.
+    @Parameter var usesBuilderDeaths = true
+    /// True when a tile where an enemy builder worked without a visible result
+    /// counts as mined.
+    @Parameter var notesEnemyMines = true
+    /// True when an enemy tank in forest counts as seen at the place where its
+    /// builder left it or went back into it.
+    @Parameter var findsHiddenTanks = true
 
     // MARK: Experiments
 

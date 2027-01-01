@@ -3575,6 +3575,39 @@ Now, all on:
 
 Still open: after a death the tank has no trees, so it cannot repair a pillbox until it finds some.
 
+## What an enemy builder shows
+
+In a game against a person, the enemy lost its builder four times and Travis never
+used it. The person also hid in forest, and laid a mine that probably killed a
+builder of Travis later. The person reports that Travis saw the builder both times.
+
+**Rules.** An enemy without a builder: attack its pillboxes before trees and bases,
+and fight its tank from farther away (`usesBuilderDeaths`). A tile on which an enemy
+builder worked without a visible result counts as mined (`notesEnemyMines`). A tank
+in forest counts as seen where its builder left it or went back into it
+(`findsHiddenTanks`). The game passes its announcements on to robots, from the
+version in `GAME_VERSION`.
+
+**A rule that lost.** With `pillsBeforeSearch`, a known pillbox came before every
+search for unseen targets. The tank then stopped looking for bases in the opening:
+−0.96 ± 0.31 bases held over 64 duels (seeds 2601), and a base behind from minute 3.
+The rule now waits until the player has seen every base.
+
+**Duels against the version before**, 64 for each row:
+
+| Version | Bases held | Pillboxes held | Builders lost |
+|---|---|---|---|
+| Builder deaths, corrected search rule (seeds 2701) | +0.04 ± 0.25 | +0.06 ± 0.20 | 1.05 against 1.05 |
+| The same with mines and hidden tanks, hidden mines on (seeds 2801) | +0.11 ± 0.32 | −0.05 ± 0.20 | 0.61 against 0.62 |
+
+The guesses are right: all 36 suspected mines had an order in the log of the
+opponent, and 54 of 56 hidden tanks showed themselves within 2 tiles of the guess.
+No builder death was noted in the 28 games without one. The duels do not show that
+the rules win more.
+
+**Use `--hidden-mines` in duels.** The simulator shows all mines by default, but the
+game against a person hid them. Duels before this section had visible mines.
+
 ## Decisions
 
 - **Learned parts only where the data has a known answer.** The classical

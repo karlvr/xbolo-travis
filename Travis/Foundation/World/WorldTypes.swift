@@ -116,6 +116,8 @@ struct EnemyTank {
     /// The turn rate in radians per second, positive when the heading angle
     /// grows, or 0 while the tank is new in sight.
     let turnRate: Float
+    /// True when forest hides the tank, and its builder showed the place.
+    var isHidden = false
 }
 
 // MARK: - Enemy Builder

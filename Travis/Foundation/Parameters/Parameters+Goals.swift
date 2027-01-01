@@ -36,6 +36,9 @@ final class GoalParameters {
     /// up, a weak pillbox to finish, more so when it covers a dead one, and a
     /// damaged friendly pillbox to repair.
     @Parameter var agenda = true
+    /// True when, against an opponent, a known pillbox that the tank can take comes
+    /// before a search for pillboxes that the player has not seen.
+    @Parameter var pillsBeforeSearch = true
     /// Above 0, a player with opponents plays in phases: it takes this many home
     /// bases near each other, covers them with pillboxes, and then expands. When a
     /// home base loses its cover, it covers the home again.

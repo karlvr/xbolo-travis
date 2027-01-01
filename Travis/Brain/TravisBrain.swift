@@ -132,6 +132,8 @@ public class TravisBrain: NSObject, GSRobotProtocol {
     var lastBuilderJobName = "none"
     /// The shots at enemy builders.
     var builderHunt = BuilderHunt()
+    /// The players whose builder is dead.
+    var builderDeaths = BuilderDeaths()
     /// The boat that the brain builds or needs.
     var boat = BoatWork()
     /// The last choice of a goal, for the log.
@@ -265,6 +267,7 @@ public class TravisBrain: NSObject, GSRobotProtocol {
         observeGame()
         noteBoatChange()
         observeSurroundings()
+        observeBuilderDeaths()
         abandonGoalWhenLost()
         lastTankTile = tankTile
         updateRefuelsByDeath()

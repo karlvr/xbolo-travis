@@ -436,6 +436,7 @@ extension TravisBrain {
         cmd.gunup = aim.gunup
         cmd.gundown = aim.gundown
         cmd.fire = aim.fire
+        if aim.fire { world.noteMineShot(at: mine, tick: Int(gameState.tick)) }
         return true
     }
 

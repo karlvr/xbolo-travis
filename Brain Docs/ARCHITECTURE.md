@@ -39,6 +39,9 @@ The brain has two layers:
 | `BuilderForecast.swift` | Predicts the path of an enemy builder for a shot at it: a builder walks straight to a job, works there for 20 ticks, and walks straight back to its tank, at the speed of the terrain under it. A shell flies only twice as fast as a builder walks on grass, so the shot aims at the point where the shell meets the builder on that path. |
 | `ProgressTracker.swift` | Finds a stuck tank from its position, its angle, the tick and `tankobstructed`. A tank that turns against a wall is not stuck. |
 | `TileTraffic.swift` | Counts how often the tank drives onto each tile on foot, to find the places for roads. |
+| `BuilderDeaths.swift` | Keeps track of the enemies whose builder is dead. |
+| `World/SuspectedMines.swift` | Works out where enemy builders lay mines that the game hides. |
+| `World/HiddenTanks.swift` | Works out where enemy tanks hide in forest. |
 | `BuilderHazards.swift` | Keeps track of the shells in flight, the visible mines and the tiles that may hold a hidden mine, so that the builder goes out only when its walk is safe, and the tank does not fire when its shell would land near its builder. |
 | `BuilderPlace.swift` | Names where the builder is: in the tank, outside, or dead. |
 | `Cooldowns.swift` | The things that the brain leaves alone until a later step, such as a place that the tank could not reach. |
@@ -600,6 +603,32 @@ in the fire of an intruder, and does not end an attack on one.
 The builder repairs a friendly pillbox in the range of an intruder while the tank
 is out of that range. Within `closeRepairTiles` of the tank, it also repairs one
 with an enemy tank near, but not within `closeRepairEnemyDistance`.
+
+### Enemies without a builder
+
+An enemy whose builder is dead cannot repair its pillboxes or build cover until
+the new one has come down by parachute. `BuilderDeaths` notes a death when a
+builder goes out of sight in plain view away from its tank, or comes down by
+parachute. It also reads the announcements of the game (`messages`), which cover
+the deaths out of its sight.
+
+For `BuilderDeaths.absence`, or until the builder walks in sight, the tank goes
+for the pillboxes of that enemy within `builderlessPillReach` before it gets trees
+or bases, and it fights that tank from as far away as one that carries pillboxes
+(`usesBuilderDeaths`).
+
+### What an enemy builder shows
+
+A builder is in sight where its tank or its mine is not.
+
+- **Hidden mines** (`SuspectedMines`, `notesEnemyMines`): when an enemy builder
+  works on a tile and the tile looks the same afterwards, it probably laid a mine.
+  `WorldModel.tile(at:)` then gives the mined kind of the tile, so paths, builder
+  jobs and mine shots treat it as a mine in sight. The mark goes when the tile
+  changes, when the tank drives over it, or when a shot there changes nothing.
+- **Hidden tanks** (`HiddenTanks`, `findsHiddenTanks`): a tank in forest is where
+  its builder came out or went back in. It counts as an enemy tank in sight
+  (`EnemyTank.isHidden`) for 10 seconds, or until it shows itself.
 
 ### Trees for a goal
 

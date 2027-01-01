@@ -229,7 +229,7 @@ extension TravisBrain {
     /// its cost (`Parameters.pillChoice.repairedPillTiles`).
     func repairCost(of pill: PillInfo) -> Float {
         let weight = Parameters.pillChoice.repairedPillTiles
-        guard weight > 0 else { return 0 }
+        guard weight > 0, !isBuilderless(pill.owner) else { return 0 }
         return weight * Float(pillRepairs.recentRepairs(of: pill.number, at: gameTick))
     }
 

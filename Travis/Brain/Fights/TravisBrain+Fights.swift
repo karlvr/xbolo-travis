@@ -191,7 +191,7 @@ extension TravisBrain {
         let near = world.enemyTanks
             .map { (tank: $0, dist: distance(gameState.tankposition, $0.position),
                     carries: carrierReach > 0 && pillsCarried(by: $0.player) > 0) }
-            .filter { $0.dist <= ($0.carries ? max(carrierReach, fightEngageDistance) : fightEngageDistance)
+            .filter { $0.dist <= ($0.carries || huntsBuilderless($0.tank.player) ? max(carrierReach, fightEngageDistance) : fightEngageDistance)
                 && hasClearShot(at: $0.tank) }
             .filter { mustFight || !posture.carriesPills || ($0.carries && fightOrFlight.isAsStrong) }
             .min { $0.dist < $1.dist }
@@ -226,7 +226,7 @@ extension TravisBrain {
             return
         }
         let carries = pillsCarried(by: state.opponent ?? -1) > 0 && Parameters.fights.huntCarriers > 0
-        let reach = carries ? max(fightDisengageDistance, Parameters.fights.huntCarriers + 2.5) : fightDisengageDistance
+        let reach = carries || state.opponent.map(huntsBuilderless) ?? false ? max(fightDisengageDistance, Parameters.fights.huntCarriers + 2.5) : fightDisengageDistance
         guard let enemy = fightTarget,
               distance(gameState.tankposition, enemy.position) <= reach,
               gameState.tick - fight.clearTick < fightBlockedTicks,
